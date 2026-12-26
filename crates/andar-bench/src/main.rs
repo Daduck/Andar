@@ -72,18 +72,22 @@ fn demo(dir: &Path, p: Profile, seed: u64) -> io::Result<()> {
 }
 
 fn saved(dir: &Path) -> io::Result<(Profile, u64)> {
-    let run: Value = serde_json::from_slice(&fs::read(dir.join("run.json"))?)?;
+    let run = environment::saved(dir, LIMIT)?;
     let input = &run["input"];
     let profile = Profile::parse(input["profile"].as_str().unwrap_or_default())?;
     let seed = input["seed"].as_u64().ok_or(Error::other("missing seed"))?;
-    if *input != manifest(profile, seed) || fs::metadata(dir.join("failures.jsonl"))?.len() != 0 {
+    if run.as_object().is_none_or(|r| r.len() != 2)
+        || *input != manifest(profile, seed)
+        || fs::metadata(dir.join("failures.jsonl"))?.len() != 0
+    {
         return Err(Error::other("invalid run metadata or recorded failures"));
     }
     Ok((profile, seed))
 }
 
 fn compare(dir: &Path, policies: &str) -> io::Result<()> {
-    saved(dir)?;
+    let (p, seed) = saved(dir)?;
+    simulate(dir, p, seed, false)?;
     let names: Vec<_> = policies.split(',').collect();
     if names
         .iter()
@@ -125,6 +129,10 @@ fn main() -> io::Result<()> {
   compare --run DIR [--policies lru,clock,scan-resistant] Read a demo summary
   codec   --run DIR                                      Test LZ4 on a file run"
         );
+        return Ok(());
+    }
+    if args == ["identity"] {
+        println!("{}", environment::identity()?);
         return Ok(());
     }
     if args.first().is_some_and(|s| s == "__trial") {

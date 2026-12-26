@@ -325,7 +325,10 @@ fn saved(dir: &Path) -> io::Result<(Profile, Layout)> {
         half: p.half,
     };
 
-    if run["budget"] != p.slots * PAGE
+    if run != environment::saved(dir, layout.file_bytes() + (16 << 20))?
+        || run.as_object().is_none_or(|r| r.len() != 9)
+        || run["os_cache"] != "uncontrolled after writing and verification"
+        || run["budget"] != p.slots * PAGE
         || run["file_bytes"] != layout.file_bytes()
         || run["payload_bytes"] != p.half as usize * 2 * PAGE
         || fs::metadata(dir.join("failures.jsonl"))?.len() != 0
@@ -337,14 +340,24 @@ fn saved(dir: &Path) -> io::Result<(Profile, Layout)> {
     Ok((p, layout))
 }
 
-fn check_counts(data: &Value, requests: u32) -> io::Result<()> {
+fn check_counts(data: &Value, requests: u32, seconds: f64) -> io::Result<()> {
     let field = |name: &str| {
         data[name]
             .as_u64()
             .ok_or(Error::other("missing file counter"))
     };
     let reads = field("file_reads")?;
-    if field("requests")? != u64::from(requests)
+    let rate = data["requests_per_second"]
+        .as_f64()
+        .ok_or(Error::other("invalid throughput"))?;
+    let expected = f64::from(requests) / seconds;
+    if data.as_object().is_none_or(|v| v.len() != 9)
+        || seconds <= 0.0
+        || !expected.is_finite()
+        || rate <= 0.0
+        || (rate - expected).abs() > 1e-12 * expected
+        || field("p99_ns")? as f64 > seconds * 1e9 + 1.0
+        || field("requests")? != u64::from(requests)
         || reads
             .checked_add(field("shared")?)
             .and_then(|n| n.checked_add(data["cache_hits"].as_u64()?))
@@ -354,6 +367,50 @@ fn check_counts(data: &Value, requests: u32) -> io::Result<()> {
         || field("p95_ns")? > field("p99_ns")?
     {
         return Err(Error::other("inconsistent file counters"));
+    }
+    Ok(())
+}
+
+pub(super) fn check_metrics(row: &Value, p: Profile) -> io::Result<()> {
+    let seconds = row["seconds"]
+        .as_f64()
+        .ok_or(Error::other("invalid time"))?;
+    let warm = row["warm_seconds"]
+        .as_f64()
+        .ok_or(Error::other("invalid warmup"))?;
+    if !["device_bytes", "os_cache_hits"]
+        .iter()
+        .all(|k| row.get(k).is_some_and(Value::is_null))
+        || !row
+            .get("cpu_seconds")
+            .is_some_and(|v| v.is_null() || v.as_f64().is_some_and(|n| n >= 0.0))
+        || !row
+            .get("peak_rss_bytes")
+            .is_some_and(|v| v.is_null() || v.as_u64().is_some_and(|n| n > 0))
+        || row["B"]["file_reads"] != p.half
+        || row["errors"] != 0
+        || row["timeouts"] != 0
+    {
+        return Err(Error::other("invalid measurement or unsupported counter"));
+    }
+    for (part, count, time) in [
+        ("warmup", p.warm(), warm),
+        ("A", p.points, seconds),
+        ("B", p.half, seconds),
+        ("all", p.points + p.half, seconds),
+    ] {
+        check_counts(&row[part], count, time)?;
+        if (row["policy"] == "direct" && row[part]["file_reads"] != count)
+            || (row["depth"] == 1 && row[part]["shared"] != 0)
+        {
+            return Err(Error::other("impossible shared or cached read"));
+        }
+    }
+    for field in ["cache_hits", "shared", "file_reads"] {
+        let get = |part: &str| row[part][field].as_u64().unwrap();
+        if get("A") + get("B") != get("all") {
+            return Err(Error::other("inconsistent dataset totals"));
+        }
     }
     Ok(())
 }
@@ -370,8 +427,12 @@ pub fn verify(dir: &Path) -> io::Result<()> {
     let mut csv = format!("{HEADER}\n");
     for depth in DEPTHS {
         for (index, name) in ORDER.into_iter().enumerate() {
-            let row: Value =
-                serde_json::from_str(lines.next().ok_or(Error::other("missing trial"))?)?;
+            let line = lines.next().ok_or(Error::other("missing trial"))?;
+            let row: Value = serde_json::from_str(line)?;
+            if row.as_object().is_none_or(|r| r.len() != 18) || serde_json::to_string(&row)? != line
+            {
+                return Err(Error::other("invalid trial schema"));
+            }
             let engine = Engine::open(dir, layout, name, p.slots * PAGE)?;
             let (bytes, slots) = engine.allocation();
             if row["depth"] != depth
@@ -386,20 +447,7 @@ pub fn verify(dir: &Path) -> io::Result<()> {
             {
                 return Err(Error::other("invalid trial, budget or scan"));
             }
-            for (part, count) in [
-                ("warmup", p.warm()),
-                ("A", p.points),
-                ("B", p.half),
-                ("all", p.points + p.half),
-            ] {
-                check_counts(&row[part], count)?;
-            }
-            for field in ["cache_hits", "shared", "file_reads"] {
-                let get = |part: &str| row[part][field].as_u64().unwrap();
-                if get("A") + get("B") != get("all") {
-                    return Err(Error::other("inconsistent dataset totals"));
-                }
-            }
+            check_metrics(&row, p)?;
             // Concurrent scheduling is variable. Only serial counters can be replayed exactly.
             if depth == 1 {
                 let mut hits = 0;

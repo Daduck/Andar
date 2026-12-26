@@ -27,7 +27,13 @@ Metadata counts inline cache state and arrays excluding the simulated payload,
 allocator overhead and evaluator. failures.jsonl must be empty on success.
 
 Keep raw output local. A replay verifies deterministic artifacts against the
-generator and policies in this checkout. It cannot authenticate provenance.
+generator and policies in the original executable. Keep that binary for
+verification. Use the original build to read older artifacts. Both verify
+and compare reject changes to the recorded build (including the executable
+digest, embedded Git revision, toolchain and lockfile). File verification
+checks rate and duration consistency and rejects invented device counters.
+An isolated folder alone cannot prove who produced it or authenticate
+plausible timing values. Scored work needs independent dispatch records.
 For timing claims use an A/A check then at least five alternating pairs, report
 median and spread, and keep hardware, warmup and offered load fixed. Never
 clear a shared host cache for a trial. Candidate code has no permission to

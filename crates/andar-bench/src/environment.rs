@@ -1,11 +1,54 @@
 use serde_json::{Value, json};
 use std::{env::consts, io, path::Path, process::Command};
 
-fn output(program: &str, args: &[&str]) -> Option<String> {
-    let out = Command::new(program).args(args).output().ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+pub fn identity() -> io::Result<Value> {
+    let py = if cfg!(windows) { "python" } else { "python3" };
+    let digest = Command::new(py)
+        .args([
+            "-I",
+            "-c",
+            "import sys,hashlib; print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())",
+        ])
+        .arg(std::env::current_exe()?)
+        .output()?;
+    if !digest.status.success() {
+        return Err(io::Error::other("cannot identify benchmark binary"));
+    }
+    Ok(json!({"os":consts::OS,"arch":consts::ARCH,
+        "commit":env!("ANDAR_COMMIT"),"dirty":env!("ANDAR_DIRTY")=="true",
+        "rustc":env!("ANDAR_RUSTC"),"lock":include_str!("../../../Cargo.lock"),
+        "target":env!("ANDAR_TARGET"),"profile":env!("ANDAR_PROFILE"),
+        "opt":env!("ANDAR_OPT_LEVEL"),
+        "binary_sha256":String::from_utf8_lossy(&digest.stdout).trim()}))
+}
+
+pub fn saved(dir: &Path, limit: u64) -> io::Result<Value> {
+    let bytes = std::fs::read(dir.join("run.json"))?;
+    let run: Value = serde_json::from_slice(&bytes)?;
+    let mut expected = identity()?;
+    let host = &run["environment"]["host"];
+    let job = &run["environment"]["job"];
+    expected["file_limit_bytes"] = json!(limit);
+    expected["host"] = host.clone();
+    expected["job"] = json!(std::env::var("ANDAR_JOB").ok());
+    if run["environment"] != expected
+        || (!job.is_null() && !job.is_string())
+        || host["free_bytes"].as_u64().is_none_or(|n| n < limit)
+        || !host["release"].is_string()
+        || host.as_object().is_none_or(|h| h.len() != 6)
+        || !["filesystem", "storage", "virtualization"]
+            .iter()
+            .all(|k| host.get(k).is_some_and(|v| v.is_null() || v.is_string()))
+        || !host
+            .get("ram_bytes")
+            .is_some_and(|v| v.is_null() || v.as_u64().is_some_and(|n| n > 0))
+        || serde_json::to_vec_pretty(&run)? != bytes
+    {
+        return Err(io::Error::other(
+            "invalid environment or different evaluator",
+        ));
+    }
+    Ok(run)
 }
 
 pub fn prepare(dir: &Path, limit: u64) -> io::Result<Value> {
@@ -42,9 +85,9 @@ print(json.dumps(data))"#;
             "need at least {limit} free bytes"
         )));
     }
-    Ok(
-        json!({"os":consts::OS,"arch":consts::ARCH,"host":host,"file_limit_bytes":limit,
-      "commit":output("git",&["rev-parse","HEAD"]),"dirty":output("git",&["status","--porcelain"]).map(|s|!s.is_empty()),
-      "rustc":output("rustc",&["-V"]),"lock":include_str!("../../../Cargo.lock")}),
-    )
+    let mut env = identity()?;
+    env["host"] = host;
+    env["file_limit_bytes"] = json!(limit);
+    env["job"] = json!(std::env::var("ANDAR_JOB").ok());
+    Ok(env)
 }

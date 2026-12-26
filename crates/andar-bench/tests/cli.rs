@@ -60,6 +60,29 @@ fn file_matrix_and_corruption() {
     )
     .unwrap();
     assert!(!run(&["verify", "--run"]).status.success());
+    for (field, value) in [
+        ("/seconds", "-1"),
+        ("/A/requests_per_second", "-1"),
+        ("/B/requests_per_second", "17.0"),
+        ("/device_bytes", "0"),
+        ("/os_cache_hits", "20"),
+        ("/warm_seconds", "0"),
+        ("/cpu_seconds", "-1"),
+        ("/peak_rss_bytes", "0"),
+        ("/A/p99_ns", "1000000000000"),
+    ] {
+        let mut changed = rows[0].clone();
+        *changed.pointer_mut(field).unwrap() = serde_json::from_str(value).unwrap();
+        fs::write(
+            &path,
+            results.replacen(results.lines().next().unwrap(), &changed.to_string(), 1),
+        )
+        .unwrap();
+        assert!(
+            !run(&["verify", "--run"]).status.success(),
+            "accepted {field}"
+        );
+    }
     fs::write(path, results).unwrap();
     let codec = run(&["codec", "--run"]);
     assert!(codec.status.success());
@@ -104,6 +127,23 @@ fn roundtrip_and_fail_closed() {
     assert!(!call(&["compare", "--policies", "bogus", "--run"]));
     let verify = ["verify", "--run"];
     assert!(call(&verify));
+    let path = root.join("run.json");
+    let original = fs::read(&path).unwrap();
+    let mut run: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    run["environment"]["commit"] = "wrong-revision".into();
+    run["environment"]["dirty"] = false.into();
+    fs::write(&path, serde_json::to_vec_pretty(&run).unwrap()).unwrap();
+    assert!(!call(&verify), "accepted false revision");
+    fs::write(path, original).unwrap();
+    let path = root.join("summary.csv");
+    let original = fs::read_to_string(&path).unwrap();
+    fs::write(
+        &path,
+        original.replacen("alone,lru,1000,", "alone,lru,1,", 1),
+    )
+    .unwrap();
+    assert!(!call(&["compare", "--run"]), "displayed unchecked counts");
+    fs::write(path, original).unwrap();
     for name in [
         "results.jsonl",
         "summary.csv",
