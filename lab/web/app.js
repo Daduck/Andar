@@ -162,8 +162,8 @@ function panel(rows, id) {
     const current = series.at(-1).s;
     const label = text();
     label.append(text("","swatch f"+colors[candidate]),title(candidate));
-    const best = series.filter(r => r.s.confirmed === true && r.s.delta != null)
-      .sort((a,b) => b.s.delta-a.s.delta)[0];
+    const best = series.filter(r => r.s.confirmed === true && r.s.median != null)
+      .sort((a,b) => b.s.median-a.s.median)[0];
     const verdict = series.at(-1).a.decision;
     const spread = "Median " + signed(current.median) + " · n=" + current.count +
       " · IQR " + signed(current.low) + " to " + signed(current.high);
@@ -171,7 +171,9 @@ function panel(rows, id) {
       box("line",label,make("strong",signed(current.delta),tone(current.delta))),
       small(fmt(current.reference,5) + " → " + fmt(current.value,5)),
       small(spread),small(title(current.outcome) + " · Best confirmed " +
-        (best ? signed(best.s.delta) : "pending"))));
+        (best ? signed(best.s.median) : "pending")),
+      ...(c.checked_against ? [small("Checked against " + c.checked_against)] : []),
+      ...(verdict ? [text(title(verdict),"badge " + (verdict.includes("missed") ? "bad" : ""))] : [])));
   }
   const values = rows.filter(r => r.s.delta != null);
   const titleLine = box("",make("h3",title(s.workload) + " · " + measures[metric]),
@@ -234,7 +236,7 @@ function render() {
   const opened = new Set([...document.querySelectorAll("details[open]")].map(d => d.id));
   const focus = document.activeElement?.closest("details")?.id;
   const applied = [...$("filters").elements].filter(el => el.value).length;
-  $("toggle").textContent = applied ? "Filters � "+applied : "Filters";
+  $("toggle").textContent = applied ? "Filters · "+applied : "Filters";
   observer.disconnect();
   const groups = new Map(), trials = [];
   const selected = data.filter(c => match("campaign",c.alias) && match("machine",c.machine)

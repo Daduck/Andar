@@ -8,13 +8,13 @@ from unittest.mock import patch
 from . import evidence as e, history, public
 
 
-def sample(db, cfg):
+def sample(db, cfg, counts=(80, 110)):
     # Synthetic publication test only. Never mix with research journals.
     identity = {"build": {"os": "linux"}, "host": "/private/test/path"}
     with patch.object(e, "identity", return_value=identity), patch.object(e, "input_hash", return_value="x"):
         history.create(db, cfg)
     name = cfg["campaign"]
-    for i, count in enumerate([80, 110]):
+    for i, count in enumerate(counts):
         with history.transaction(db):
             h = history.History(db, name)
             req = h.request(i)
@@ -52,6 +52,22 @@ class Publication(unittest.TestCase):
             changed.events[-1]["payload"]["scores"][0].update(extra)
             with self.assertRaises(e.Invalid):
                 public.project(changed, "test")
+
+    def test_independent_confirmation(self):
+        cfg = json.loads((e.ROOT / "experiments/local.json").read_bytes())
+        for name, seeds, counts in [("primary", [42, 2], (80, 81)),
+                                     ("repeat", [13, 14], (82, 83)),
+                                     ("negative", [41, 12], (120, 110))]:
+            sample(self.db, cfg | dict(campaign=name, seeds=seeds), counts)
+            history.append(self.db, name, "finished")
+        with self.assertRaises(e.Invalid):
+            public.confirm(self.db, "primary", "primary")
+        public.confirm(self.db, "primary", "repeat")
+        public.confirm(self.db, "negative", "repeat")
+        views = public.snapshot([self.root])["campaigns"]
+        self.assertTrue(views[1]["attempts"][-1]["scores"][0]["confirmed"])
+        self.assertNotIn("confirmed", views[3]["attempts"][-1]["scores"][0])
+        self.assertEqual(views[1]["state"], "finished")
 
     def test_publication_is_atomic(self):
         original = public.publish(self.root)

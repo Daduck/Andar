@@ -78,7 +78,7 @@ def project(h, machine):
         e.require(event["version"] == 1 and event["campaign"] == cfg["campaign"])
         stamp = datetime.fromisoformat(event["utc"]).isoformat(timespec="milliseconds")
         if job is None:
-            e.require(state in (*history.STOPS, "pause", "resume", "created"))
+            e.require(state in (*history.STOPS, "pause", "resume", "created", "confirmation"))
             continue
         data = event["payload"]
         key = number(job), number(index)
@@ -140,6 +140,36 @@ def project(h, machine):
                 reason=reason, scan_limit=cfg.get("scan_limit_seconds"))
 
 
+def confirmed_scores(original, repeat, left, right):
+    """Confirmation is per metric. It never replaces a reference or pools samples."""
+    for h in (original, repeat):
+        e.require(h.control == "finished" and len(h.latest) == len(h.jobs)
+                  and all(a["state"] == "accepted" for a in h.latest.values()), "incomplete")
+    a, b = original.config, repeat.config
+    e.require(original.plan["identity"] == repeat.plan["identity"]
+              and set(a["seeds"]).isdisjoint(b["seeds"])
+              and all(a[k] == b[k] for k in a if k not in ("seeds", "campaign")), "incompatible")
+
+    def estimates(view):
+        return {(trial["depth"], trial["reference"], s["candidate"], s["workload"], s["metric"]): s
+                for trial in view["attempts"] if trial["stage"] in ("simulation", "comparison")
+                for s in trial["scores"]}
+
+    second = estimates(right)
+    for key, score in estimates(left).items():
+        if key in second and score["outcome"] == second[key]["outcome"] == "improved":
+            score["confirmed"] = True
+
+
+def confirm(db, name, against):
+    with history.transaction(db):
+        original, repeat = history.History(db, name), history.History(db, against)
+        e.require(not any(r["state"] == "confirmation" for r in original.events),
+                  "already reviewed")
+        confirmed_scores(original, repeat, project(original, "local"), project(repeat, "local"))
+        history.append(db, name, "confirmation", against=against)
+
+
 def snapshot(roots):
     campaigns, machines, seen = [], {}, set()
     for root in roots:
@@ -156,7 +186,13 @@ def snapshot(roots):
                 key = (machine, row[0])
                 e.require(key not in seen, "duplicate history")
                 seen.add(key)
-                campaigns.append(project(h, machine))
+                view = project(h, machine)
+                for event in h.events:
+                    if event["state"] == "confirmation":
+                        repeat = history.History(db, event["payload"]["against"])
+                        confirmed_scores(h, repeat, view, project(repeat, machine))
+                        view["checked_against"] = repeat.config["campaign"]
+                campaigns.append(view)
     return dict(version=1, campaigns=campaigns)
 
 

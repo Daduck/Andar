@@ -13,6 +13,9 @@ def main():
     parser.add_argument("--root", type=Path, default=e.ROOT / "runs/lab")
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("init").add_argument("definition", type=Path)
+    review = commands.add_parser("confirm")
+    review.add_argument("campaign")
+    review.add_argument("--against", required=True)
     for action in ("run", "pause", "resume", "cancel", "status"):
         commands.add_parser(action).add_argument("campaign")
     for action in ("export", "serve"):
@@ -37,6 +40,9 @@ def main():
                 name = config["campaign"]
             else:
                 name = args.campaign
+                if args.action == "confirm":
+                    from .public import confirm
+                    confirm(db, name, args.against)
                 if args.action in ("pause", "resume", "cancel"):
                     history.control(db, name, args.action)
                 if args.action in ("run", "resume", "cancel"):

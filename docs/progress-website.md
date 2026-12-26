@@ -32,6 +32,16 @@ A pending best means no independently confirmed result is available.
 Verified trials do not promote themselves. Scheduling and distributed
 worker details depend on later milestones.
 
+To record a separate check, reserve different seeds in a second definition
+before testing. Change only the alias and seeds. Complete both campaigns
+on the same build and host. After review use
+`python -m lab confirm first --against holdout` with the actual aliases.
+The journal keeps this link even for a negative result. The site labels
+the original median confirmed only for matching metrics, depth, candidate,
+workload and reference that improved in both complete series. A metric
+can be confirmed while a different guardrail fails. The link never promotes
+a policy or combines measurements across runs.
+
 ## Delivery
 
 Start with a local read-only website at a stable URL on the coordinator.

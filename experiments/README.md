@@ -181,7 +181,7 @@ builds before attributing an effect to the detector, lock or scheduler.
 
 ## Mixed order study
 
-Hypothesis for [4a](concurrency.json) · Concurrent lookups may break the
+Hypothesis for [4a](concurrency.json) Â· Concurrent lookups may break the
 sequential detector and admit more B pages. Contention may offset reduced
 file traffic even when admission is effective. Hold the engine fixed.
 Run the [coordinator](campaigns.md#run-locally) with `experiments/concurrency.json`

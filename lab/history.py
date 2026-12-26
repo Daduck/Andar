@@ -117,6 +117,8 @@ class History:
         self.seconds = self.cpu = 0
         for row in self.events[1:]:
             if row["job"] is None:
+                if row["state"] == "confirmation":
+                    continue
                 self.control = row["state"]
                 continue
             self.latest[row["job"]] = row
