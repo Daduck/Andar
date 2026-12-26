@@ -52,7 +52,8 @@ def identity():
             and build["binary_sha256"] == file_hash([BENCH])
             and build["lock"].encode() == (ROOT / "Cargo.lock").read_bytes(),
             "build")
-    return dict(build=build, evaluator=file_hash(sorted((ROOT / "lab").glob("*.py"))),
+    evaluator = digest({p.name: p.read_text(encoding="utf-8") for p in (ROOT / "lab").glob("*.py")})
+    return dict(build=build, evaluator=evaluator,
                 host=digest([platform.node(), platform.platform(), os.cpu_count()]))
 
 

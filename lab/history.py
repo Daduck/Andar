@@ -97,12 +97,16 @@ def append(db, name, state, job=None, attempt=None, **data):
 def create(db, config):
     validate(config)
     identity = e.identity()
+    append(db, config["campaign"], "created", config=config, identity=identity, jobs=schedule(config))
+
+
+def schedule(config):
     layer = "study:" + config["workload"] if "workload" in config else config["layer"]
     jobs = [dict(seed=s, inputs=e.input_hash(config["profile"], s, layer))
             for s in config["seeds"]]
     if config["layer"] == "buffered":
         jobs = list(paired.jobs(config, jobs[0]["inputs"]))
-    append(db, config["campaign"], "created", config=config, identity=identity, jobs=jobs)
+    return jobs
 
 
 def events(db, name):

@@ -1,0 +1,90 @@
+from copy import deepcopy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from . import evidence as e, fleet as f, history as h, receipt
+
+
+class Fleet(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.db = f.connect(Path(tmp.name))
+        self.addCleanup(self.db.close)
+        self.cfg = json.loads((e.ROOT / "experiments/local.json").read_bytes())
+        self.cfg["seeds"] = [42]
+        self.identity = dict(build=dict(dirty=False, profile="release", os="linux", commit="test",
+                                        lock="lock", binary_sha256="a"*64), evaluator="test", host="test")
+        self.scores = [dict(workload=c, candidate=p, metric="source_bytes", value=8192, reference=16384)
+                       for c in e.CASES for p in e.CANDIDATES]
+        self.spec = dict(config=self.cfg, revision=receipt.revision(self.identity),
+                         jobs=[dict(inputs="test", seed=42)], expected=[self.scores])
+        allowance = {k: 2 * self.cfg["limits"][k] for k in f.UNITS}
+        options = dict(budget=allowance, ttl=10, revision=self.spec["revision"])
+        self.db.execute("INSERT INTO pool VALUES(1,?)", (e.encode(options),))
+        f.queue(self.db, self.spec)
+        self.auth = {}
+        for alias, group in [("one", "host"), ("vm", "host"), ("two", "other")]:
+            code = f.invite(self.db, alias, group)
+            self.auth[alias] = dict(alias=alias, token=alias * 20)
+            caps = dict(**self.cfg["limits"], layers=["simulation"], lanes=2, allowed=[e.digest(self.cfg)])
+            reg = dict(code=code, info=dict(identity=self.identity, caps=caps))
+            self.send(alias, "enroll", **reg)
+            with self.assertRaises(e.Invalid):
+                self.send(alias, "enroll", **reg)
+
+    def send(self, alias, op="claim", at=0, **extra):
+        msg = dict(**self.auth[alias], op=op, window=900, free=1024)
+        with h.transaction(self.db):
+            return f.exchange(self.db, msg | extra, at)["status"]
+
+    def pack(self):
+        plan = dict(config=self.cfg, identity=self.identity, jobs=self.spec["jobs"])
+        req = dict(version=1, campaign="first", series=e.digest(plan), profile="small", layer="simulation",
+                   reference="lru", candidates=list(e.CANDIDATES), job=0, attempt=1, seed=42, inputs="test")
+        data = dict(reason=None, seconds=1, cpu=2, peak=100, scores=deepcopy(self.scores), binding=e.digest(req))
+        return dict(series=e.digest(plan), state="finished", size=99,
+                    rows=[dict(job=0, attempt=1, state="accepted", data=data)])
+
+    def test_loss_fencing_and_delivery(self):
+        self.assertEqual(self.send("one"), "active")
+        self.assertEqual(self.send("one", "beat", 9, name="first", gen=1, progress=0), "active")
+        self.assertEqual(self.send("two", at=11), "idle")
+        self.assertEqual(self.send("vm", at=20), "fenced")
+        self.assertEqual(self.send("two", at=20), "active")
+        self.assertEqual(f.remaining(self.db)["trials"], 0)
+        proof = self.pack()
+        self.assertEqual(self.send("one", "submit", 21, gen=1, name="first", proof=proof), "late")
+        for expected in ("accepted", "duplicate", "conflict"):
+            self.assertEqual(self.send("two", "submit", 22, gen=2, name="first", proof=proof), expected)
+            if expected == "duplicate":
+                proof["size"] += 1
+        self.assertEqual(h.History(self.db, "first").trials, 1)
+        self.assertEqual(f.remaining(self.db)["trials"], 11)
+
+    def test_no_partial_import(self):
+        self.send("one")
+        proof = self.pack()
+        proof["rows"][0]["data"]["scores"][-1]["value"] = 0
+        self.assertEqual(self.send("one", "submit", name="first", gen=1, proof=proof), "invalid")
+        self.assertEqual(h.events(self.db, "first"), [])
+        self.send("two")
+        self.assertEqual(self.send("two", "submit", name="first", gen=2, proof={}), "invalid")
+        self.assertEqual(f.remaining(self.db)["seconds"], 0)
+
+    def test_caps_controls_and_revocation(self):
+        f.control(self.db, "pause", "first")
+        self.assertEqual(self.send("one"), "idle")
+        f.control(self.db, "resume", "first")
+        self.assertEqual(self.send("one", free=0), "local-limit")
+        self.assertEqual(self.send("one", window=10), "local-limit")
+        self.assertEqual(self.send("one"), "active")
+        f.control(self.db, "revoke", "one")
+        with self.assertRaises(e.Invalid):
+            self.send("one")
+        self.assertEqual(self.send("two"), "active")
+        f.control(self.db, "cancel", "first")
+        self.assertEqual(self.send("two", "beat", gen=2, name="first"), "stop")
+        self.assertEqual(self.send("two", "submit", gen=2, name="first", proof={}), "late")
