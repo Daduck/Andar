@@ -65,7 +65,7 @@ def window(journal, now):
 def reserve(db, j, root):
     cfg, job = j.cfg, j.pending
     stage = job["stage"]
-    lanes = job.get("depth", 1)
+    lanes = job.get("depth", 1) + 1  # Charge a helper as in the v1 worker.
     space = {"snapshot": 600, "overhead": 40, "preflight": 12}.get(stage, 1)
     duration = min(60 if stage in ("snapshot", "preflight") else 15,
                    cfg["seconds"] - j.used["seconds"],
@@ -73,13 +73,14 @@ def reserve(db, j, root):
     if "arm" in job:
         duration = min(duration, cfg["arm_seconds"] - j.cost[job["arm"]])
     reason = None
+    journal_mib = (root / "history.sqlite").stat().st_size / MIB
     if j.used["trials"] >= cfg["trials"]:
         reason = "trials"
     elif duration <= 0:
         reason = "time-or-cpu"
     elif cfg["memory_mib"] < 64:
         reason = "memory"
-    elif (cfg["disk_mib"] < j.used["disk_mib"] + (root / "history.sqlite").stat().st_size / MIB + space + 16
+    elif (cfg["disk_mib"] < j.used["disk_mib"] + journal_mib + space + 16
           or shutil.disk_usage(root).free < (space + 16) * MIB):
         reason = "disk"
     if reason:
@@ -181,7 +182,7 @@ def main():
     init.add_argument("--hours", nargs=2, type=int, metavar=("START", "STOP"))
     for name in (*log.FIELDS, "arm_seconds", "memory_mib", "interval", "patience"):
         init.add_argument("--" + name.replace("_", "-"), type=int)
-    for action in ("run", "pause", "resume", "cancel", "status"):
+    for action in ("run", "pause", "resume", "cancel", "status", "verify"):
         cmds.add_parser(action)
     opts = vars(parser.parse_args())
     action, root = opts.pop("action"), opts.pop("root")
@@ -190,8 +191,21 @@ def main():
             if action == "init":
                 with slot.exclusive():
                     log.create(db, log.config(**opts), e.identity())
+            elif not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='search'").fetchone():
+                raise e.Invalid("initialize the search root first")
+            elif action == "verify":
+                from .search_verify import verify
+                with history.single_worker(root), slot.exclusive():
+                    verify(db, root)
             elif action in ("pause", "resume", "cancel"):
                 log.change(db, action)
+                if action == "cancel":
+                    try:
+                        with history.single_worker(root), history.transaction(db):
+                            log.recover(db, log.Journal(db))
+                    except sqlite3.OperationalError as exc:
+                        if "locked" not in str(exc):
+                            raise
             if action in ("run", "resume"):
                 run(db, root)
             print(e.encode(log.Journal(db).summary()))

@@ -2,6 +2,7 @@
 
 from collections import Counter
 import json
+import time
 from . import evidence as e, history, search_plan as plan
 
 STOP = ("cancel", "failed", "finished", "exhausted")
@@ -28,14 +29,16 @@ def config(preset, **settings):
 
 
 def add(db, state, **data):
-    db.execute("INSERT INTO search(utc,state,data) VALUES(unixepoch(),?,?)",
-               (state, e.encode(data)))
+    db.execute("INSERT INTO search(utc,state,data) VALUES(?,?,?)",
+               (int(time.time()), state, e.encode(data)))
 
 
 def create(db, cfg, identity):
     with history.transaction(db):
         db.execute("CREATE TABLE search(seq INTEGER PRIMARY KEY,utc INTEGER NOT NULL,"
                    "state TEXT NOT NULL,data TEXT NOT NULL)")
+        db.execute("CREATE INDEX search_controls ON search(seq) WHERE state NOT IN "
+                   "('reserved','accepted','interrupted')")
         for op in ("UPDATE", "DELETE"):
             db.execute(f"CREATE TRIGGER search_{op} BEFORE {op} ON search "
                        "BEGIN SELECT RAISE(ABORT,'append only'); END")
@@ -59,6 +62,7 @@ class Journal:
         self.used = Counter()
         self.cost = Counter()
         self.results = []
+        self.accepted_ids = []
         self.losses = []
         self.active = None
         self.last_round = 0
@@ -73,7 +77,8 @@ class Journal:
                 self.flow = plan.schedule(self.cfg)
                 self.pending = next(self.flow)
             if state == "reserved":
-                e.require(not self.active and data["job"] == self.pending, "dispatch")
+                e.require(not self.active and data["job"] == self.pending and
+                          data["attempt"] == self.used["trials"] + 1, "dispatch")
                 self.active = data
                 self.used["trials"] += 1
             elif state in ("accepted", "interrupted", "failed"):
@@ -81,11 +86,17 @@ class Journal:
             if state not in ("reserved", "accepted", "interrupted"):
                 self.state, self.reason = state, data.get("reason")
 
+        e.require(self.state != "finished" or (not self.active and self.pending is None), "incomplete")
+
     def finish(self, state, data, utc):
         e.require(self.active is not None, "dispatch")
         job = self.active["job"]
-        self.active = None
         seconds = data["seconds"]
+        e.require(0 <= seconds and data["cpu_seconds"] == seconds * self.active["lanes"]
+                  and data["peak"] >= 0 and data["disk"] >= 0, "accounting")
+        if state == "accepted":
+            self.accepted_ids.append(self.active["attempt"])
+        self.active = None
         self.used.update(seconds=seconds, cpu_seconds=data["cpu_seconds"], disk_mib=data["disk"])
         self.used["memory_mib"] = max(self.used["memory_mib"], data["peak"])
         if "arm" in job:

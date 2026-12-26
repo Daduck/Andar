@@ -85,6 +85,8 @@ def project(db, index):
     next_at = None if terminal or state == "pause" else search.window(j, updated)
     used = {k: public.number(j.used[k]) for k in ("trials", "seconds", "cpu_seconds",
                                                   "memory_mib", "disk_mib")}
+    used["disk_mib"] += (db.execute("PRAGMA page_count").fetchone()[0] *
+                         db.execute("PRAGMA page_size").fetchone()[0] / (1024 * 1024))
     if j.active:
         duration = public.number(j.active["duration"])
         used["seconds"] += duration

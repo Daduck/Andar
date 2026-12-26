@@ -57,7 +57,7 @@ class Recovery(TestCase):
         self.assertEqual(j.state, "pause")
         self.assertEqual(j.pending["candidate"], "lru")
         self.assertEqual(j.used["seconds"], 15)
-        self.assertEqual(j.used["cpu_seconds"], 15)
+        self.assertEqual(j.used["cpu_seconds"], 30)
         self.assertEqual(j.used["trials"], 1)
         log.change(self.db, "resume")
         search.reserve(self.db, j, self.root)
@@ -107,3 +107,44 @@ class Recovery(TestCase):
         self.assertEqual(report.decision(job, metrics), "engine target missed")
         metrics[report.TAIL].update(outcome="regressed", median=-7)
         self.assertEqual(report.decision(job, metrics), "A guardrail missed")
+
+
+    def test_bad_accounting_and_cancel(self):
+        log.create(self.db, log.config("check"), {})
+        j = log.Journal(self.db)
+        search.reserve(self.db, j, self.root)
+        log.change(self.db, "cancel")
+        log.recover(self.db, j)
+        self.assertEqual(log.control(self.db), "cancel")
+        with self.assertRaises(e.Invalid):
+            j.finish("interrupted", dict(seconds=1, cpu_seconds=0, peak=1, disk=0), 0)
+
+    def test_stagnation_freezes_selection(self):
+        flow = plan.screens(log.config("series", patience=1))
+        job = next(flow)
+        count = 0
+        while True:
+            result = {f"{w}/{k}": dict(source_bytes=8192, policy=job["candidate"],
+                                        slots=1, cache_bytes=8192) for w, k in plan.CELLS}
+            count += job["stage"] == "screen"
+            try:
+                job = flow.send(result)
+            except StopIteration as stop:
+                self.assertEqual(stop.value, dict.fromkeys(plan.ARMS, plan.SPACE[0]))
+                break
+        self.assertEqual(count, 4)
+
+    def test_budget_and_noise_extensions(self):
+        log.create(self.db, log.config("series", cpu_seconds=4), {})
+        j = log.Journal(self.db)
+        search.reserve(self.db, j, self.root)
+        self.assertEqual(j.active["duration"], 2)
+
+        def pairs(seconds, scale):
+            ref = dict(seconds=seconds, A=dict(p99_ns=100, requests_per_second=100))
+            other = dict(seconds=seconds, A=dict(p99_ns=scale, requests_per_second=100))
+            return [dict(reference=ref, candidate=other)] * 5
+
+        self.assertFalse(plan.unstable(pairs(.2, 100)))
+        self.assertTrue(plan.unstable(pairs(.05, 100)))
+        self.assertTrue(plan.unstable(pairs(.2, 110)))
