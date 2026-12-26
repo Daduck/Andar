@@ -1,0 +1,84 @@
+// Run with playwright-cli run-code --filename lab/browser-check.js against the local site.
+// All fixtures live in the browser. The campaign journal is never modified.
+async page => {
+  const expect = (condition, label) => { if (!condition) throw Error(label); };
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  const live = await page.request.get(page.url().split("#")[0]+"progress.json");
+  expect(live.ok(), "missing snapshot");
+  const actual = await live.json();
+  expect(actual.campaigns.some(c => c.attempts.some(a => a.state === "accepted")), "no real data");
+  expect(!/private-test|[A-Z]:\\|\/home\/|\.sqlite|hostname|binary_sha256|Cargo.lock/i.test(JSON.stringify(actual)),
+         "unexpected private field");
+  const base = page.url().split("#")[0];
+  const fixture = (baseline, name) => {
+    const run = {alias:name, machine:"Linux 1", profile:"small", layer:"buffered",
+      state:"finished", queued:0, total:2, seconds:5, remaining:{seconds:60,trials:5},
+      updated:"2026-01-03T10:00:00.000+00:00", scan_limit:10};
+    run.attempts = ["accepted","expired","accepted","superseded","invalid"].map((state,i) => {
+      const row = {time:"2026-01-0"+(i+1)+"T10:00:00.000+00:00", hours:i/3600, seq:i,
+        job:i===0?0:1, attempt:i || 1, seconds:1, state, reference:baseline, stage:"comparison",
+        seed:42, depth:1, candidate:"scan-resistant", reason:i===4?"checksum":"late", scores:[]};
+      const score = (metric,reference,value,delta) => ({workload:"mixed",candidate:"scan-resistant",
+        metric,reference,value,delta,count:1,median:delta,low:delta,high:delta,
+        outcome:delta>0?"improved":"regressed",confirmed:i===0});
+      if (state==="accepted") row.scores = [
+        score("file_bytes",100,i===0?80:110,i===0?20:-10),
+        score("A_requests_per_second",100,110,10),score("A_p99_ns",10,12,-20),
+        score("device_bytes",null,null,null)];
+      return row;
+    });
+    return run;
+  };
+  const sample = {version:1,campaigns:[fixture("lru","fixture-a"),fixture("clock","fixture-b")]};
+  let fresh = true;
+  await page.route("**/progress.json", route => route.fulfill({
+    json:sample, headers:{"X-Fresh":fresh?"1":"0"}
+  }));
+  try {
+    for (const width of [1366,375]) {
+      await page.setViewportSize({width,height:900});
+      await page.goto(base);
+      await page.getByText("Connected",{exact:true}).waitFor();
+      const panels = page.locator(".panel");
+      expect(await panels.count()===2 && await page.locator(".point").count()===4, "series or exclusions");
+      const content = await page.locator("#charts").innerText();
+      for (const text of ["vs LRU","vs CLOCK","−10%","Best confirmed +20%"])
+        expect(content.includes(text), text);
+      await page.locator("#toggle").click();
+      await page.locator("#campaign").selectOption("fixture-a");
+      expect(await panels.count()===1, "campaign filter");
+      await page.locator("#metric").selectOption("A_requests_per_second");
+      expect((await panels.innerText()).includes("+10%"),"throughput sign");
+      await page.locator("#metric").selectOption("A_p99_ns");
+      expect((await panels.innerText()).includes("−20%"),"latency sign");
+      await page.locator("#metric").selectOption("device_bytes");
+      expect((await panels.innerText()).includes("Unavailable") && !await page.locator(".point").count(),
+             "unknown data");
+      await page.locator("#axis").selectOption("hours");
+      await page.locator("#metric").selectOption("bytes");
+      await page.locator(".panel summary").focus();
+      await page.keyboard.press("Enter");
+      expect(await page.locator(".panel table").isVisible(), "keyboard table");
+      await page.locator("#outcome").selectOption("invalid");
+      await page.locator("#trials summary").click();
+      expect((await page.locator("#trials").innerText()).includes("checksum"), "reason");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "overflow");
+      await page.locator("#reset").click();
+      expect(await page.locator("#trials summary").count()===10,"missing attempts");
+      expect(!await page.locator('button:not(#reset,#more,#toggle)').count(), "control");
+    }
+    fresh = false;
+    await page.getByText("Stale data",{exact:true}).waitFor({timeout:16000});
+    expect(await page.locator(".panel").count()===2,"lost snapshot");
+    fresh = true;
+    sample.campaigns.pop();
+    await page.getByText("Connected",{exact:true}).waitFor({timeout:10000});
+    expect(await page.locator(".panel").count()===1,"refresh");
+    expect(!errors.length,errors.join(", "));
+    return "Desktop, mobile, signed metrics, retries, stale state and recovery passed";
+  } finally {
+    await page.unroute("**/progress.json");
+    await page.goto(base);
+  }
+}

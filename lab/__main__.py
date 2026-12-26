@@ -15,9 +15,22 @@ def main():
     commands.add_parser("init").add_argument("definition", type=Path)
     for action in ("run", "pause", "resume", "cancel", "status"):
         commands.add_parser(action).add_argument("campaign")
+    for action in ("export", "serve"):
+        cmd = commands.add_parser(action)
+        cmd.add_argument("--include", type=Path, action="append", default=[])
+        if action == "serve":
+            cmd.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     try:
         with closing(history.connect(args.root)) as db:
+            if args.action == "export":
+                from .public import publish
+                print(len(publish(args.root, args.include)), "bytes exported")
+                return
+            if args.action == "serve":
+                from .server import serve
+                serve(args.root, args.include, args.port)
+                return
             if args.action == "init":
                 config = json.loads(args.definition.read_bytes())
                 history.create(db, config)

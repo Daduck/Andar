@@ -1,16 +1,43 @@
 # Progress website
 
-**Planned for E2.** The website answers three questions. What is running?
+The website answers three questions. What is running?
 Which changes helped or hurt? Can the evidence be reproduced? It covers
 many campaigns over time. The existing per-run HTML report remains available
 offline for detailed simulation analysis.
 
+## Run locally
+
+Start `python -m lab serve` at the repository root and open
+[the monitor](http://127.0.0.1:8765/). Run a [campaign](../experiments/campaigns.md#run-locally)
+in another terminal. Keep the same port and lab root when restarting.
+The process binds only to IPv4 loopback. Use Ctrl+C to stop the server.
+The worker can continue independently. Run `python -m lab export` to rebuild
+`runs/lab/progress.json` without starting HTTP.
+
+Use `python -m lab --root runs/alternate serve --include runs/previous`
+to compare trusted local journals. Additional roots are opened read-only.
+Give every campaign on a machine a unique alias. These are local views
+of completed or active studies. There is no network submission endpoint.
+Machine numbers are aliases assigned in journal order. A guest OS on the
+same host is a separate measurement environment.
+
+The first view shows simulation and policy comparisons. Expand campaign
+details for budgets. Use Filters and select Stage to isolate calibration,
+A/A or observer overhead. The trial history retains every stage by default.
+Graphs show individual pairs. The side panel reports the last visible pair
+and cumulative series statistics through that pair, including earlier
+observations before a date filter. Expand the table for exact observations
+and the trial for per-database results and observed order replay.
+A pending best means no independently confirmed result is available.
+Verified trials do not promote themselves. Scheduling and distributed
+worker details depend on later milestones.
+
 ## Delivery
 
 Start with a local read-only website at a stable URL on the coordinator.
-Generate a small versioned snapshot from the [campaign history](../experiments/campaigns.md).
-Refresh it after each recorded event and poll from the browser. Target a
-visible update within 60 seconds while connected. Keep the last complete
+Regenerate a versioned snapshot from the [campaign history](../experiments/campaigns.md)
+every five seconds. The browser polls every five seconds. Allow up to
+60 seconds for an event to become visible while connected. Keep the last complete
 snapshot if generation fails. Show the data timestamp, last successful
 refresh and an explicit stale indicator when two refresh intervals pass
 without a successful freshness check.
