@@ -1,0 +1,166 @@
+mod report;
+use andar_bench::{
+    environment,
+    replay::replay,
+    workload::{self, Case, Profile},
+};
+use andar_core::{PAGE, cache::Policy};
+use serde_json::{Value, json};
+use std::{
+    env, fs,
+    io::{self, Error},
+    path::Path,
+};
+
+const LIMIT: u64 = 64 << 20;
+fn manifest(p: Profile, seed: u64) -> Value {
+    json!({"format":1,"generator":1,"rng":"SplitMix64","page_bytes":PAGE,"pages":p.half*2,
+        "profile":p.name,"seed":seed,"slots":p.slots,"mode":"simulation","warm_points":p.warm(),
+        "method":"one source read per miss, equal page slots, no prefetch"})
+}
+
+fn simulate(dir: &Path, p: Profile, seed: u64, create: bool) -> io::Result<()> {
+    let mut report = report::Report::new(p, seed);
+    for case in Case::ALL {
+        let path = dir.join(case.name());
+        if create {
+            let (trace, oracle) = workload::encode(p, seed, case);
+            fs::write(path.with_extension("trace"), trace)?;
+            fs::write(path.with_extension("oracle"), oracle)?;
+        }
+        let trace = workload::decode(
+            p,
+            seed,
+            case,
+            &fs::read(path.with_extension("trace"))?,
+            &fs::read(path.with_extension("oracle"))?,
+        )?;
+        let mut group = Vec::new();
+        for policy in Policy::ALL {
+            group.push(replay(p, case, policy, &trace)?);
+        }
+        report.add(p, &group);
+    }
+    report.html.push_str("</main></html>");
+    for (name, data) in report.artifacts() {
+        let path = dir.join(name);
+        if create {
+            fs::write(path, data)?;
+        } else if fs::read(path)? != data.as_bytes() {
+            return Err(Error::other(format!("{name} differs from replay")));
+        }
+    }
+    Ok(())
+}
+
+fn demo(dir: &Path, p: Profile, seed: u64) -> io::Result<()> {
+    let environment = environment::prepare(dir, LIMIT)?;
+    let path = dir.join("failures.jsonl");
+    fs::write(&path, "")?;
+    let run = json!({"input":manifest(p,seed),"environment":environment});
+    fs::write(dir.join("run.json"), serde_json::to_string_pretty(&run)?)?;
+    if let Err(e) = simulate(dir, p, seed, true) {
+        fs::write(
+            path,
+            json!({"step":"replay","error":e.to_string()}).to_string(),
+        )?;
+        return Err(e);
+    }
+    println!("Created {}", dir.join("report.html").display());
+    Ok(())
+}
+
+fn saved(dir: &Path) -> io::Result<(Profile, u64)> {
+    let run: Value = serde_json::from_slice(&fs::read(dir.join("run.json"))?)?;
+    let input = &run["input"];
+    let profile = Profile::parse(input["profile"].as_str().unwrap_or_default())?;
+    let seed = input["seed"].as_u64().ok_or(Error::other("missing seed"))?;
+    if *input != manifest(profile, seed) || fs::metadata(dir.join("failures.jsonl"))?.len() != 0 {
+        return Err(Error::other("invalid run metadata or recorded failures"));
+    }
+    Ok((profile, seed))
+}
+
+fn compare(dir: &Path, policies: &str) -> io::Result<()> {
+    saved(dir)?;
+    let names: Vec<_> = policies.split(',').collect();
+    if names
+        .iter()
+        .any(|name| !Policy::ALL.iter().any(|p| p.name() == *name))
+    {
+        return Err(Error::other("unknown policy"));
+    }
+    let summary = fs::read_to_string(dir.join("summary.csv"))?;
+    let mut lines = summary.lines();
+    println!("{}", lines.next().ok_or(Error::other("missing header"))?);
+    let mut seen = std::collections::BTreeSet::new();
+    for line in lines {
+        let fields: Vec<_> = line.split(',').collect();
+        if fields.len() != 11 || !seen.insert((fields[0], fields[1])) {
+            return Err(Error::other("invalid summary"));
+        }
+        if names.contains(&fields[1]) {
+            println!("{line}");
+        }
+    }
+    for case in Case::ALL {
+        for policy in Policy::ALL {
+            if !seen.contains(&(case.name(), policy.name())) {
+                return Err(Error::other("incomplete summary"));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn main() -> io::Result<()> {
+    let args: Vec<_> = env::args().skip(1).collect();
+    let mut options = std::collections::BTreeMap::new();
+    for pair in args.get(1..).unwrap_or_default().chunks(2) {
+        if pair.len() != 2 || options.insert(pair[0].as_str(), pair[1].as_str()).is_some() {
+            return Err(Error::other("expected unique option/value pairs"));
+        }
+    }
+    let command = args.first().map(String::as_str).unwrap_or_default();
+    let valid: &[&str] = match command {
+        "demo" => &["--out", "--profile", "--seed"],
+        "verify" => &["--run"],
+        "compare" => &["--run", "--policies"],
+        _ => {
+            return Err(Error::other(
+                "usage: demo --profile small --seed 42 --out DIR | verify --run DIR | compare --run DIR --policies lru,clock,scan-resistant",
+            ));
+        }
+    };
+    if options.keys().any(|k| !valid.contains(k)) {
+        return Err(Error::other("unknown option"));
+    }
+    let dir = Path::new(
+        options
+            .get(valid[0])
+            .ok_or(Error::other("missing directory"))?,
+    );
+    match command {
+        "demo" => demo(
+            dir,
+            Profile::parse(options.get("--profile").unwrap_or(&"small"))?,
+            options
+                .get("--seed")
+                .unwrap_or(&"42")
+                .parse()
+                .map_err(|_| Error::other("invalid seed"))?,
+        ),
+        "verify" => {
+            let (p, seed) = saved(dir)?;
+            simulate(dir, p, seed, false)?;
+            println!("Verified all traces, answers and logical results.");
+            Ok(())
+        }
+        _ => compare(
+            dir,
+            options
+                .get("--policies")
+                .unwrap_or(&"lru,clock,scan-resistant"),
+        ),
+    }
+}
