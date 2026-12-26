@@ -29,6 +29,8 @@ def parser():
     queue = commands.add_parser("queue")
     queue.add_argument("definition", type=Path)
     queue.add_argument("--target")
+    queue.add_argument("--os", choices=("linux", "windows"))
+    queue.add_argument("--arch", choices=("x86_64", "aarch64"))
     queue.add_argument("--retries", type=int, default=1)
     enroll = commands.add_parser("enroll")
     enroll.add_argument("invitation", type=Path)
@@ -79,6 +81,7 @@ def operator(args):
             return transport.serve(root, options)
         if action == "queue":
             spec = receipt.prepare(agent.read(args.definition))
+            spec["platform"] = {k: getattr(args, k) for k in ("os", "arch") if getattr(args, k)}
         with h.transaction(db):
             fleet.expire(db, time.time())
             if action == "invite":

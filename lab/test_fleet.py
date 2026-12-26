@@ -81,6 +81,17 @@ class Fleet(unittest.TestCase):
         self.assertEqual(self.send("two", "submit", name="first", gen=2, proof={}), "invalid")
         self.assertEqual(f.remaining(self.db)["seconds"], 0)
 
+    def test_platform_and_aggregate_limits(self):
+        spec = self.spec | dict(platform=dict(os="windows"))
+        self.db.execute("UPDATE tasks SET spec=?", (e.encode(spec),))
+        self.assertEqual(self.send("one"), "incompatible")
+        self.db.execute("UPDATE tasks SET spec=?", (e.encode(self.spec),))
+        options = f.settings(self.db)
+        options["budget"]["cpu_seconds"] = 599
+        self.db.execute("UPDATE pool SET settings=?", (e.encode(options),))
+        self.assertEqual(self.send("two"), "budget")
+        self.assertEqual(f.remaining(self.db)["cpu_seconds"], 599)
+
     def test_caps_controls_and_revocation(self):
         f.control(self.db, "pause", "first")
         self.assertEqual(self.send("one"), "idle")
