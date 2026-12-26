@@ -7,8 +7,64 @@ pub enum Policy {
     ScanResistant,
     Window32,
     Resident2q,
+    W16T4,
+    Q8,
+    W8T4,
+    Q2,
+    W32T16,
+    Q12,
+    W16T8,
+    Q14,
+    W8T6,
+    Q15,
+    W32T4,
+    W16T12,
 }
 impl Policy {
+    pub const SEARCH: [Self; 12] = [
+        Self::W16T4,
+        Self::Q8,
+        Self::W8T4,
+        Self::Q2,
+        Self::W32T16,
+        Self::Q12,
+        Self::W16T8,
+        Self::Q14,
+        Self::W8T6,
+        Self::Q15,
+        Self::W32T4,
+        Self::W16T12,
+    ];
+    pub fn named(name: &str) -> Option<Self> {
+        Self::STUDY
+            .into_iter()
+            .chain(Self::SEARCH)
+            .find(|p| p.name() == name)
+    }
+    fn probation(self) -> Option<usize> {
+        match self {
+            Self::Resident2q => Some(4),
+            Self::Q8 => Some(8),
+            Self::Q2 => Some(2),
+            Self::Q12 => Some(12),
+            Self::Q14 => Some(14),
+            Self::Q15 => Some(15),
+            _ => None,
+        }
+    }
+    fn window(self) -> Option<(u32, u32)> {
+        match self {
+            Self::Window32 => Some((32, 8)),
+            Self::W16T4 => Some((16, 4)),
+            Self::W8T4 => Some((8, 4)),
+            Self::W32T16 => Some((32, 16)),
+            Self::W16T8 => Some((16, 8)),
+            Self::W8T6 => Some((8, 6)),
+            Self::W32T4 => Some((32, 4)),
+            Self::W16T12 => Some((16, 12)),
+            _ => None,
+        }
+    }
     pub const STUDY: [Self; 5] = [
         Self::Lru,
         Self::Clock,
@@ -25,6 +81,18 @@ impl Policy {
             Self::ScanResistant => "scan-resistant",
             Self::Window32 => "window-32",
             Self::Resident2q => "resident-2q",
+            Self::W16T4 => "w16t4",
+            Self::Q8 => "q8",
+            Self::W8T4 => "w8t4",
+            Self::Q2 => "q2",
+            Self::W32T16 => "w32t16",
+            Self::Q12 => "q12",
+            Self::W16T8 => "w16t8",
+            Self::Q14 => "q14",
+            Self::W8T6 => "w8t6",
+            Self::Q15 => "q15",
+            Self::W32T4 => "w32t4",
+            Self::W16T12 => "w16t12",
         }
     }
 }
@@ -79,8 +147,8 @@ impl<T> Cache<T> {
             oldest: NONE,
             newest: NONE,
             hand: 0,
-            history: match policy {
-                Policy::Resident2q => History::Probation {
+            history: match policy.probation() {
+                Some(_) => History::Probation {
                     first: NONE,
                     last: NONE,
                     len: 0,
@@ -178,7 +246,7 @@ impl<T> Cache<T> {
             return None;
         }
         if let History::Probation { first, len, .. } = self.history {
-            let (a, b) = if len > self.slots.len() / 4 {
+            let (a, b) = if len > self.slots.len() * self.policy.probation().unwrap() / 16 {
                 (first, self.oldest)
             } else {
                 (self.oldest, first)
@@ -196,7 +264,10 @@ impl<T> Cache<T> {
     pub fn lookup_detail(&mut self, key: Key) -> (Option<&T>, bool, bool) {
         let (admit, reset) = match &mut self.history {
             History::Streams(d) if self.policy == Policy::ScanResistant => d.observe(key),
-            History::Streams(d) if self.policy == Policy::Window32 => d.window(key),
+            History::Streams(d) => match self.policy.window() {
+                Some((width, threshold)) => d.window(key, width, threshold),
+                None => (true, false),
+            },
             _ => (true, false),
         };
         if let Some(i) = self.find(key) {
@@ -291,14 +362,20 @@ mod tests {
     }
     #[test]
     fn budgets_and_identity() {
-        for policy in Policy::STUDY {
+        for policy in Policy::STUDY.into_iter().chain(Policy::SEARCH) {
+            assert_eq!(Policy::named(policy.name()), Some(policy));
             for n in 0..=4 {
                 let mut c = Cache::new(policy, n);
                 assert_eq!(c.keys().count(), 0);
                 assert!(!access(&mut c, k(0)));
                 assert_eq!(access(&mut c, k(0)), n > 0);
                 for i in 0..n {
-                    let key = k(i as u32);
+                    let key = k(i as u32
+                        * if Policy::SEARCH.contains(&policy) {
+                            64
+                        } else {
+                            1
+                        });
                     access(&mut c, key);
                     assert!(c.pin(key, true));
                 }
@@ -315,8 +392,14 @@ mod tests {
                 assert_eq!(c.keys().count(), n);
                 if n > 0 {
                     assert!(c.pin(k(0), false));
-                    assert!(!access(&mut c, k(12)));
-                    assert!(access(&mut c, k(12)));
+                    // Start a new stream run, so low thresholds can admit this page.
+                    let key = k(if Policy::SEARCH.contains(&policy) {
+                        1024
+                    } else {
+                        12
+                    });
+                    assert!(!access(&mut c, key));
+                    assert!(access(&mut c, key));
                 }
             }
         }
@@ -354,35 +437,51 @@ mod tests {
         );
     }
     #[test]
+    fn search_windows_forget_distant_votes() {
+        for (width, threshold) in Policy::SEARCH.into_iter().filter_map(Policy::window) {
+            let mut d = Detector::default();
+            for i in 0..threshold {
+                assert_eq!(d.window(k(i), width, threshold).0, i + 1 < threshold);
+            }
+            assert!(d.window(k(width + threshold - 2), width, threshold).0);
+        }
+    }
+    #[test]
     fn probation_matches_two_queue_model() {
-        use std::collections::VecDeque;
-        for n in 1..16 {
-            let mut cache = Cache::new(Policy::Resident2q, n);
-            let mut fifo = VecDeque::new();
-            let mut hot = VecDeque::new();
-            for i in 0..10000u32 {
-                let key = k((i.wrapping_mul(123456789) >> 26) % 23);
-                let hit = access(&mut cache, key);
-                if let Some(idx) = fifo.iter().position(|v| *v == key) {
-                    assert!(hit);
-                    fifo.remove(idx);
-                    hot.push_back(key);
-                } else if let Some(idx) = hot.iter().position(|v| *v == key) {
-                    assert!(hit);
-                    hot.remove(idx);
-                    hot.push_back(key);
-                } else {
-                    assert!(!hit);
-                    if fifo.len() + hot.len() == n {
-                        if fifo.len() > n / 4 {
-                            fifo.pop_front();
-                        } else {
-                            hot.pop_front();
+        for policy in Policy::SEARCH
+            .into_iter()
+            .chain([Policy::Resident2q])
+            .filter(|p| p.probation().is_some())
+        {
+            use std::collections::VecDeque;
+            for n in 1..16 {
+                let mut cache = Cache::new(policy, n);
+                let mut fifo = VecDeque::new();
+                let mut hot = VecDeque::new();
+                for i in 0..10000u32 {
+                    let key = k((i.wrapping_mul(123456789) >> 26) % 23);
+                    let hit = access(&mut cache, key);
+                    if let Some(idx) = fifo.iter().position(|v| *v == key) {
+                        assert!(hit);
+                        fifo.remove(idx);
+                        hot.push_back(key);
+                    } else if let Some(idx) = hot.iter().position(|v| *v == key) {
+                        assert!(hit);
+                        hot.remove(idx);
+                        hot.push_back(key);
+                    } else {
+                        assert!(!hit);
+                        if fifo.len() + hot.len() == n {
+                            if fifo.len() > n * policy.probation().unwrap() / 16 {
+                                fifo.pop_front();
+                            } else {
+                                hot.pop_front();
+                            }
                         }
+                        fifo.push_back(key);
                     }
-                    fifo.push_back(key);
+                    assert_eq!(cache.keys().count(), fifo.len() + hot.len());
                 }
-                assert_eq!(cache.keys().count(), fifo.len() + hot.len());
             }
         }
     }

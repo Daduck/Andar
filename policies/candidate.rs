@@ -20,13 +20,13 @@ impl Detector {
         *slot = Some((key, count));
         (count < 8, reset)
     }
-    /// A trailing bitmap. Only distinct blocks in the last 32 positions vote.
-    pub fn window(&mut self, key: Key) -> (bool, bool) {
+    /// A trailing bitmap. Only distinct blocks in the last width positions vote.
+    pub fn window(&mut self, key: Key, width: u32, threshold: u32) -> (bool, bool) {
         let slot = &mut self.0[((key.dataset.wrapping_mul(31) ^ key.relation) % 16) as usize];
         let (high, bits, reset) = match *slot {
             Some((high, bits))
                 if (high.dataset, high.relation) == (key.dataset, key.relation)
-                    && high.block.abs_diff(key.block) < 32 =>
+                    && high.block.abs_diff(key.block) < width =>
             {
                 if key.block > high.block {
                     (key, (bits << (key.block - high.block)) | 1, false)
@@ -36,7 +36,8 @@ impl Detector {
             }
             _ => (key, 1, slot.is_some()),
         };
+        let bits = bits & (u32::MAX >> (32 - width));
         *slot = Some((high, bits));
-        (bits.count_ones() < 8, reset)
+        (bits.count_ones() < threshold, reset)
     }
 }
