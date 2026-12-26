@@ -38,3 +38,81 @@ Allow at most 12,000 worker seconds, 220,000 lane seconds, 768 MiB peak
 benchmark RSS and 12 GiB retained evidence per physical host for the
 study. Reserve time for confirmation. Use bounded subcampaigns and
 explicit attempt limits. No claims of physical or SQL improvement.
+
+## Reproduction
+
+Use a clean checkout and a locked release build. Use `python3` if needed.
+Keep the same checkout and executable for one study. Use a fresh root
+for a changed build. Complete the [reader checks](../AGENTS.md#verification)
+before timing and keep the physical host idle during trials.
+
+```sh
+cargo build --locked --release -p andar-bench
+python -m lab.study serial
+python -m lab.study run mixed
+python -m lab.study run order-16
+python -m lab.study run repeat
+python -m lab.study run shift-during
+python -m lab.study run uniform
+python -m lab.study run shuffle
+python -m lab.study run alternate
+python -m lab.study run shift-after
+python -m lab.study run recurring
+python -m lab.study run alone
+python -m lab.study run order-4
+python -m lab.study run order-64
+python -m lab.study run mixed --seed 101
+python -m lab --root runs/study confirm study-mixed-42 --against study-mixed-101
+python -m lab.report
+python -m lab --root runs/study serve
+```
+
+For order replay, replace the first serial invocation with the following
+when the original 4a campaign is under the default root. Verify the
+candidate, stage, attempt, profile, seed and depth in the source journal
+first. Keep each environment separate. The frozen v1 job indices below
+are the five depth-16 observed scan-resistant members.
+
+```sh
+python -m lab.study serial runs/lab/order/69-1/order.csv runs/lab/order/73-1/order.csv runs/lab/order/77-1/order.csv runs/lab/order/81-1/order.csv runs/lab/order/85-1/order.csv
+```
+
+Replay verifies key identity, cardinality, unique ordering ticks and
+the warmup boundary. It uses immediate fills for all three orders.
+Use 4a's publication replay for concurrent fills. Each serial invocation
+runs each case twice and rejects differing output. The private evidence
+binds the input, observation and build. Simulations count 8,192 payload
+bytes per miss. Buffered reads include another eight record bytes.
+All six variants charge the same per-policy state layout when cached.
+Uncached has no cache allocation. No alternative receives a scan hint.
+
+The [12 controls](../workloads/README.md#policy-controls-in-trace-v2)
+use a fresh verified snapshot per campaign. Re-run a `run` command to
+recover a lost process with its original budget. Inspect a definition
+with `python -m lab.study definition mixed`. Each mixed campaign has
+189 pairs and at most one extra attempt. Each other campaign has 66
+pairs at depths 1 and 16 and at most one extra attempt. The two mixed
+campaigns and eleven controls together reserve at most 10,200 seconds,
+172,200 lane seconds and 12,160 MiB of artifact limits. Keep space
+for setup, serial diagnostics, private journals and CSV exports.
+Limits apply to benchmark attempts. Setup and reporting are separate.
+
+### Reading private evidence
+
+`python -m lab.report` produces CSV views in the ignored study root.
+Use the same generator as the recorded study. A changed input digest
+stops reconstruction. Keep each journal and its raw artifacts.
+
+- `serial.csv` includes the budget, slots, metadata, hits, misses,
+  rereads, resets and scan admissions. It shows LRU and the lower-byte
+  serial control independently. Equal counts select LRU.
+- `attempts.csv` includes failures, retry generation, reason and duration.
+- `pairs.csv` retains both absolute observations and signed changes.
+  Shared readers are misses without an extra file request. Measured
+  rereads equal measured file requests less distinct keys first seen
+  after the warmup barrier. An absent scan has no measured latency.
+- `estimates.csv` separates every depth, stage and candidate. It includes
+  absolute quartiles for both roles, paired quartiles in percent, valid
+  count and the A/A band. Probe counters are available only for observed
+  members. A single observed counter has no corresponding uninstrumented
+  delta. The observation stage measures one policy against itself.

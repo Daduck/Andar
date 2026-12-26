@@ -1,5 +1,11 @@
 # Experiment protocol
 
+The [4b policy protocol](policy-study.md) extends the paired study with
+versioned schedules, two byte budgets for simulation and two additional
+policies. See the [private pilot](../docs/private-pool.md) for running
+independent studies on more than one computer.
+
+
 The first sections describe the current CLI. The [campaign protocol](campaigns.md)
 and [comparison rules](#comparison-protocol) describe the local lab and future workers.
 

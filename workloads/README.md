@@ -28,21 +28,35 @@ The [order study](../experiments/order-results.md) replays original,
 dispatched and observed lookups for the v1 mixed workload, then replays
 interleaved publications at identical capacity. The trace format is unchanged.
 
+## Policy controls in trace v2
+
+The [policy study](../experiments/policy-study.md) uses ANDTRC02, generator
+2 and the same field widths, byte order, point counts and identity oracle
+as v1. The input digest binds trace followed by oracle. Preserve the v1
+generator, case numbering and golden outputs. Neither generator supplies
+future keys, scan labels or answers to the policy.
+
+| ID | Name | Change from mixed |
+|---|---|---|
+| 0 | mixed | Same requests as v1 mixed |
+| 1–3 | order-4, order-16, order-64 | Fisher–Yates within aligned B groups of the named width |
+| 4 | shuffle | One permutation over all B blocks |
+| 5 | repeat | Cycle through the first half of the nominal cache page count in B |
+| 6 | alternate | Alternate that range with one beginning halfway through B |
+| 7 | shift-during | Rotate A block numbers by the hot width halfway through measured A |
+| 8 | shift-after | Use the v1 shift distribution immediately after the scan |
+| 9 | recurring | Replace every eighth B request starting at zero with a cyclic key from a hot range one eighth the A hot width |
+| 10 | uniform | The v1 uniform A stream without B |
+| 11 | alone | The v1 mixed A stream without B |
+
+The permutation RNG is SplitMix64 seeded with the trial seed XOR
+`0x52324f5244455202`. Draw separately from A, swapping each descending
+position with an unbiased position between zero and itself inclusive.
+The repeated range is 2,048 pages on small at **both** byte budgets.
+Changing the cache leaves the workload unchanged. Cold groups preserve
+the multiset of scan keys. Reuse controls deliberately change it.
+
 ## Planned workloads
-
-Keep trace v1 and its golden outputs stable. Version new schedules, identities
-and oracles separately. Save each seed, input digest, operation count and
-generator version. Never expose future requests, scan labels or answers to
-the candidate.
-
-### Policy controls
-
-- Extend the [concurrency protocol](../experiments/README.md#concurrency-diagnosis)
-  to each new control.
-- Repeat a scan over the same range, alternate ranges, then shuffle the
-  same cold blocks. Separate useful reuse from accidental sequentiality.
-- Move the active range during and after a scan. Include a small recurring
-  hot range inside an otherwise cold scan. Retain the uniform control.
 
 ### Many databases
 

@@ -17,7 +17,7 @@ The worker can continue independently. Run `python -m lab export` to rebuild
 Use `python -m lab --root runs/alternate serve --include runs/previous`
 to compare trusted local journals. Additional roots are opened read-only.
 Give every campaign on a machine a unique alias. These are local views
-of completed or active studies. There is no network submission endpoint.
+of completed or active studies. The monitor has no submission endpoint.
 Machine numbers are aliases assigned in journal order. A guest OS on the
 same host is a separate measurement environment.
 
@@ -29,8 +29,22 @@ and cumulative series statistics through that pair, including earlier
 observations before a date filter. Expand the table for exact observations
 and the trial for per-database results and observed order replay.
 A pending best means no independently confirmed result is available.
-Verified trials do not promote themselves. Scheduling and distributed
-worker details depend on later milestones.
+Verified trials do not promote themselves. The policy matrix shows paired
+changes for each candidate, machine, campaign, workload, depth and local
+reference. Bar lengths saturate at 50% in either direction. The numeric
+labels retain the full change. Candidate RSS uses visible pairs. Inspect
+each trial for both absolute values and generator version.
+
+For a [private pool](private-pool.md), point the monitor at the coordinator
+root. Each worker card shows its anonymous resource group, last contact,
+activity and latest heartbeat progress. A missing heartbeat for the longer
+of 12 seconds and the lease interval appears offline. The browser computes
+this from UTC. Pool history records excluded, late, duplicate and conflicting
+receipts independently of accepted campaigns. Leases appear before their
+trials. Successful trials receive coordinator timestamps on receipt, so
+time gaps during a network outage describe delivery. The worker-hours
+axis uses measured durations. No raw membership records leave the journal.
+Multiple aliases and resource groups do not prove physical separation.
 
 To record a separate check, reserve different seeds in a second definition
 before testing. Change only the alias and seeds. Complete both campaigns
