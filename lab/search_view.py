@@ -162,7 +162,7 @@ def project(db, index, cohorts=None):
         used["cpu_seconds"] += duration * public.number(j.active["lanes"])
         used["disk_mib"] += public.number(j.active["space"])
     os = j.identity["build"]["os"]
-    e.require(os in ("windows", "linux"))
+    e.require(os in ("windows", "linux", "macos"))
     decisions = gates(rows, state == "finished") if j.protocol == 3 else verdicts(rows, state == "finished")
     # This ordinal is local to one export. Never send the grouping key.
     cohort = index

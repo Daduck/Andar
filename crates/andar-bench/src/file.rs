@@ -159,7 +159,43 @@ fn execute(
     })
 }
 
-fn metrics() -> (Option<f64>, Option<u64>) {
+// Darwin reports the process high-water mark in bytes. Use the process's
+// own counters, so a reader dropped between epochs still contributes.
+#[cfg(target_os = "macos")]
+pub(crate) fn metrics() -> (Option<f64>, Option<u64>) {
+    // Darwin LP64 sys/resource.h, RUSAGE_SELF. Keep this ABI local to
+    // the benchmark. The storage engine contains no native bindings.
+    #[repr(C)]
+    #[derive(Default)]
+    struct Timeval {
+        seconds: i64,
+        micros: i32,
+    }
+    #[repr(C)]
+    #[derive(Default)]
+    struct Usage {
+        user: Timeval,
+        system: Timeval,
+        max_rss: i64,
+        rest: [i64; 13],
+    }
+    const _: () = assert!(size_of::<Usage>() == 144);
+    unsafe extern "C" {
+        fn getrusage(who: i32, usage: *mut Usage) -> i32;
+    }
+    let mut usage = Usage::default();
+    // SAFETY: usage has the Darwin rusage layout, is writable for this
+    // call and the kernel retains no pointer after returning.
+    if unsafe { getrusage(0, &mut usage) } != 0 || usage.max_rss <= 0 {
+        return (None, None);
+    }
+    let cpu = (usage.user.seconds + usage.system.seconds) as f64
+        + f64::from(usage.user.micros + usage.system.micros) / 1_000_000.;
+    (Some(cpu), Some(usage.max_rss as u64))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn metrics() -> (Option<f64>, Option<u64>) {
     let python = if cfg!(windows) { "python" } else { "python3" };
     Command::new(python)
         .args([

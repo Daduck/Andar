@@ -183,6 +183,27 @@ fn main() -> io::Result<()> {
     if args.first().is_some_and(|s| s == "__simulate") {
         return study_replay::run(&args[1..]);
     }
+    if args == ["__resources"] {
+        let layout: std::collections::BTreeMap<_, _> = andar_core::reader::Reader::layout_sizes()
+            .into_iter()
+            .collect();
+        let before = file::metrics();
+        let mut pages = vec![0u8; 32 << 20];
+        for chunk in pages.chunks_mut(4096) {
+            chunk[0] = 1;
+        }
+        for _ in 0..8 {
+            std::hint::black_box(pages.iter().map(|&b| u64::from(b)).sum::<u64>());
+        }
+        let live = file::metrics();
+        drop(pages);
+        let after = file::metrics();
+        println!(
+            "{}",
+            json!({"layout":layout,"before":before,"live":live,"after":after})
+        );
+        return Ok(());
+    }
     if args == ["identity"] {
         println!("{}", environment::identity()?);
         return Ok(());

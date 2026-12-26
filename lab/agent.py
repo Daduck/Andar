@@ -7,6 +7,8 @@ import json
 import os
 import secrets
 import shutil
+import subprocess
+import sys
 import threading
 import time
 
@@ -36,6 +38,8 @@ def ram_mib():
         m = (ctypes.c_ulonglong * 8)(64)
         e.require(ctypes.windll.kernel32.GlobalMemoryStatusEx(m), "memory-probe")
         return m[1] // h.MIB
+    if sys.platform == "darwin":
+        return int(subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"], timeout=5)) // h.MIB
     return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // h.MIB
 
 

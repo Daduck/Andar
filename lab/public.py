@@ -193,7 +193,7 @@ def snapshot(roots):
                 h = history.History(db, row[0])
                 identity = h.plan["identity"]
                 system = identity["build"]["os"]
-                e.require(system in ("windows", "linux"))
+                e.require(system in ("windows", "linux", "macos"))
                 machine = machines.setdefault(identity["host"], f"{system.title()} {len(machines)+1}")
                 machine = assignments.get(row[0], machine)
                 key = (machine, row[0])

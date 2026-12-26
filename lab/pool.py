@@ -29,7 +29,7 @@ def parser():
     queue = commands.add_parser("queue")
     queue.add_argument("definition", type=Path)
     queue.add_argument("--target")
-    queue.add_argument("--os", choices=("linux", "windows"))
+    queue.add_argument("--os", choices=("linux", "windows", "macos"))
     queue.add_argument("--arch", choices=("x86_64", "aarch64"))
     queue.add_argument("--retries", type=int, default=1)
     enroll = commands.add_parser("enroll")

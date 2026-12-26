@@ -68,7 +68,10 @@ if sys.platform=='win32':
     if ctypes.windll.kernel32.GetVolumeInformationW(None,None,0,None,None,None,fs,256): data['filesystem']=fs.value
 else:
     try:
-        data['ram_bytes']=os.sysconf('SC_PAGE_SIZE')*os.sysconf('SC_PHYS_PAGES')
+        if sys.platform=='darwin':
+            data['ram_bytes']=int(subprocess.check_output(['/usr/sbin/sysctl','-n','hw.memsize']))
+        else:
+            data['ram_bytes']=os.sysconf('SC_PAGE_SIZE')*os.sysconf('SC_PHYS_PAGES')
         if sys.platform.startswith('linux'):
             data['filesystem']=subprocess.check_output(['stat','-f','-c','%T','.'],text=True).strip()
             if 'microsoft' in platform.release().lower(): data['virtualization']='WSL'

@@ -248,6 +248,21 @@ pub struct Reader {
     pool: Pool,
 }
 impl Reader {
+    /// Nested sizes for platform diagnostics. These values are not additive.
+    pub fn layout_sizes() -> [(&'static str, usize); 9] {
+        [
+            ("reader", size_of::<Self>()),
+            ("snapshot", size_of::<Snapshot>()),
+            ("pool", size_of::<Pool>()),
+            ("locked_state", size_of::<Mutex<State>>()),
+            ("state", size_of::<State>()),
+            ("condvar", size_of::<Condvar>()),
+            ("cache", size_of::<Cache<Page>>()),
+            ("flight", size_of::<Flight>()),
+            ("per_slot", Cache::<Page>::PER_SLOT),
+        ]
+    }
+
     /// Effective allocation and usable slots including the fixed flight pool.
     pub fn capacity(budget: usize) -> io::Result<(usize, usize)> {
         Self::capacity_for(Policy::Lru, budget)

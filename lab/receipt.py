@@ -13,7 +13,7 @@ from . import evidence as e, history as h, paired, public
 def revision(identity):
     build = identity["build"]
     e.require(build["dirty"] is False and build["profile"] == "release"
-              and build["os"] in ("linux", "windows")
+              and build["os"] in ("linux", "windows", "macos")
               and re.fullmatch("[0-9a-f]{64}", build["binary_sha256"]), "build")
     return e.digest([build["commit"], build["lock"], identity["evaluator"]])
 

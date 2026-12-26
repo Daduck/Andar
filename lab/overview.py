@@ -25,7 +25,7 @@ def project(db, index, assignments):
         os_name = "Pending"
         if row["info"]:
             os_name = json.loads(row["info"])["identity"]["build"]["os"]
-            e.require(os_name in ("windows", "linux"))
+            e.require(os_name in ("windows", "linux", "macos"))
         prefix = "Loopback" if loopback else "Pool"
         alias = f"{prefix} {index} · {os_name.title()} {len(labels)+1}"
         labels[row["alias"]] = alias

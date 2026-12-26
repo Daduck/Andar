@@ -14,6 +14,15 @@ def footprint(path):
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
 
 
+def darwin_resident(pid):
+    """proc_info.h PROC_PIDTASKINFO. Sample current RSS between peak checks."""
+    import ctypes as c
+    library = c.CDLL("/usr/lib/libproc.dylib")
+    task = (c.c_uint64 * 12)()
+    n = library.proc_pidinfo(pid, 4, c.c_uint64(0), c.byref(task), c.sizeof(task))
+    return task[1] if n == c.sizeof(task) else 0
+
+
 def peak_bytes(proc):
     if sys.platform == "win32":
         import ctypes as c
@@ -25,6 +34,10 @@ def peak_bytes(proc):
         if c.windll.psapi.GetProcessMemoryInfo(c.c_void_p(int(proc._handle)),
                                                c.byref(mem), c.sizeof(mem)):
             return mem.peak
+    elif sys.platform == "darwin":
+        resident = darwin_resident(proc.pid)
+        if resident > 0:
+            return resident
     elif sys.platform.startswith("linux"):
         try:
             with open(f"/proc/{proc.pid}/status") as stream:
