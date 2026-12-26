@@ -9,6 +9,16 @@ from . import evidence as e, history, paired, public, report, runner
 
 
 class Study(unittest.TestCase):
+    def test_v2_input_goldens(self):
+        # Canonical trace followed by oracle at the recorded 4b revision.
+        for name, digest in {
+            "mixed": "78da0a8051cb65f427570228981914e2e591053841c766dff5d86b13931a6717",
+            "order-16": "9b4b1ff1be6c15668a075de86ce4d1404bf2046daacd85e529ee66761872464d",
+            "shift-during": "5e9c26e21ed68ed4c9779d201c4d9bfb402e2707c8ecfc118426e438d8101c77",
+            "recurring": "5e2a59f3f052d0ed33d735cb9af51f869498b98b9ed1fbdb2cbe9f52c3dd23d8",
+        }.items():
+            self.assertEqual(e.input_hash("small", 42, "study:" + name), digest)
+
     def test_missing_and_neutral_metrics(self):
         for metric in ("slots", "shared"):
             self.assertEqual(paired.contrast(metric, "mixed", 8, 12), (8, 12, None))
