@@ -6,7 +6,11 @@ use crate::{
 use std::{
     io::{self, Error, ErrorKind},
     panic::{self, AssertUnwindSafe},
-    sync::{Condvar, Mutex},
+    sync::{
+        Condvar, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Instant,
 };
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -14,6 +18,55 @@ pub enum Access {
     Hit,
     Source,
     Shared,
+}
+
+/// Diagnostic storage belongs to the evaluator, outside the cache budget.
+/// Use one timeline for all callers during an observed trial.
+#[derive(Default)]
+pub struct Timeline {
+    order: AtomicU64,
+    leaders: [AtomicU64; MAX_IN_FLIGHT],
+}
+
+impl Timeline {
+    pub fn tick(&self) -> u64 {
+        self.order.fetch_add(1, Ordering::Relaxed) + 1
+    }
+}
+
+/// Zero is reserved for absent transitions. A flight is identified by its
+/// leader's lookup sequence, even if the same slot is reused later.
+#[derive(Default, Debug)]
+pub struct Observation {
+    pub lookup: u64,
+    pub flight: u64,
+    pub io_done: u64,
+    pub publish: u64,
+    pub admit: bool,
+    pub filled: bool,
+    pub failed: bool,
+    pub wait_ns: u64,
+    pub held_ns: u64,
+    pub sleep_ns: u64,
+    pub wakes: u32,
+    pub copies: u32,
+}
+
+struct Probe<'a> {
+    clock: &'a Timeline,
+    row: &'a mut Observation,
+    since: Instant,
+}
+impl Probe<'_> {
+    fn elapsed(&mut self) -> u64 {
+        let now = Instant::now();
+        let delta = now.duration_since(self.since);
+        self.since = now;
+        delta.as_nanos() as u64
+    }
+    fn release(&mut self) {
+        self.row.held_ns += self.elapsed();
+    }
 }
 
 #[derive(Default)]
@@ -61,15 +114,47 @@ impl Pool {
         key: Key,
         load: impl FnOnce() -> io::Result<Page>,
     ) -> io::Result<(Page, Access)> {
+        self.fetch_inner(key, load, None)
+    }
+
+    #[inline(always)]
+    fn fetch_inner(
+        &self,
+        key: Key,
+        load: impl FnOnce() -> io::Result<Page>,
+        mut probe: Option<Probe<'_>>,
+    ) -> io::Result<(Page, Access)> {
         let mut state = self.state.lock().unwrap();
+        if let Some(t) = &mut probe {
+            t.row.wait_ns = t.elapsed();
+            t.row.lookup = t.clock.tick();
+        }
         let (hit, admit) = state.cache.lookup(key);
+        if let Some(t) = &mut probe {
+            t.row.admit = admit;
+        }
         if let Some(page) = hit {
-            return Ok((*page, Access::Hit));
+            let result = (*page, Access::Hit);
+            if let Some(t) = &mut probe {
+                t.row.copies += 1;
+                t.release();
+            }
+            return Ok(result);
         }
         if let Some(index) = state.flights.iter().position(|f| f.key == Some(key)) {
             state.flights[index].waiters += 1;
+            if let Some(t) = &mut probe {
+                t.row.flight = t.clock.leaders[index].load(Ordering::Relaxed);
+            }
             while state.flights[index].result.is_none() {
+                if let Some(t) = &mut probe {
+                    t.release();
+                }
                 state = self.changed.wait(state).unwrap();
+                if let Some(t) = &mut probe {
+                    t.row.sleep_ns += t.elapsed();
+                    t.row.wakes += 1;
+                }
             }
             let flight = &mut state.flights[index];
             let result = flight.result.unwrap();
@@ -77,23 +162,49 @@ impl Pool {
             if flight.waiters == 0 {
                 *flight = Flight::default();
             }
+            if let Some(t) = &mut probe {
+                t.row.failed = result.is_err();
+                t.row.copies += u32::from(result.is_ok());
+                t.release();
+            }
             return result.map(|p| (p, Access::Shared)).map_err(Error::from);
         }
         let Some(index) = state.flights.iter().position(|f| f.key.is_none()) else {
+            if let Some(t) = &mut probe {
+                t.row.failed = true;
+                t.release();
+            }
             return Err(Error::new(
                 ErrorKind::WouldBlock,
                 "16 reads already in flight",
             ));
         };
         state.flights[index].key = Some(key);
+        if let Some(t) = &mut probe {
+            t.row.flight = t.row.lookup;
+            t.clock.leaders[index].store(t.row.lookup, Ordering::Relaxed);
+            t.release();
+        }
         drop(state);
 
         // Only the source runs outside the lock. Publish failure even during unwinding.
         let result = panic::catch_unwind(AssertUnwindSafe(load));
+        if let Some(t) = &mut probe {
+            t.row.io_done = t.clock.tick();
+            t.since = Instant::now();
+        }
         let mut state = self.state.lock().unwrap();
+        if let Some(t) = &mut probe {
+            t.row.wait_ns += t.elapsed();
+            t.row.publish = t.clock.tick();
+        }
         let published = match &result {
             Ok(Ok(page)) => {
-                state.cache.fill(key, *page, admit);
+                let filled = state.cache.fill(key, *page, admit);
+                if let Some(t) = &mut probe {
+                    t.row.filled = filled;
+                    t.row.copies += u32::from(filled);
+                }
                 Ok(*page)
             }
             Ok(Err(err)) => Err(err.kind()),
@@ -104,6 +215,13 @@ impl Pool {
             *flight = Flight::default();
         } else {
             flight.result = Some(published);
+            if let Some(t) = &mut probe {
+                t.row.copies += u32::from(published.is_ok());
+            }
+        }
+        if let Some(t) = &mut probe {
+            t.row.failed = published.is_err();
+            t.release();
         }
         drop(state);
         self.changed.notify_all();
@@ -127,6 +245,23 @@ impl Reader {
     }
     pub fn read(&self, key: Key) -> io::Result<(Page, Access)> {
         self.pool.fetch(key, || self.source.read(key))
+    }
+    pub fn read_observed(
+        &self,
+        key: Key,
+        clock: &Timeline,
+        row: &mut Observation,
+    ) -> io::Result<(Page, Access)> {
+        *row = Observation::default();
+        self.pool.fetch_inner(
+            key,
+            || self.source.read(key),
+            Some(Probe {
+                clock,
+                row,
+                since: Instant::now(),
+            }),
+        )
     }
     /// Total inline and array bytes, excluding per-caller stack and OS allocations.
     pub fn allocation(&self) -> (usize, usize) {
@@ -154,25 +289,48 @@ mod tests {
         for mode in 0..3 {
             let pool = Pool::new(Policy::Lru, 256 * 1024).unwrap();
             let key = Key::default();
+            let clock = Timeline::default();
+            let mut observed = Observation::default();
             let (started, ready) = mpsc::channel();
             let (release, gate) = mpsc::channel();
             thread::scope(|s| {
                 let leader = s.spawn(|| {
-                    pool.fetch(key, move || {
-                        started.send(()).unwrap();
-                        gate.recv_timeout(Duration::from_secs(5)).unwrap();
-                        match mode {
-                            0 => Ok([42; 8192]),
-                            1 => Err(Error::from(ErrorKind::UnexpectedEof)),
-                            _ => panic!("cancelled"),
-                        }
-                    })
+                    pool.fetch_inner(
+                        key,
+                        move || {
+                            started.send(()).unwrap();
+                            gate.recv_timeout(Duration::from_secs(5)).unwrap();
+                            match mode {
+                                0 => Ok([42; 8192]),
+                                1 => Err(Error::from(ErrorKind::UnexpectedEof)),
+                                _ => panic!("cancelled"),
+                            }
+                        },
+                        Some(Probe {
+                            clock: &clock,
+                            row: &mut observed,
+                            since: Instant::now(),
+                        }),
+                    )
                 });
                 ready.recv_timeout(Duration::from_secs(5)).unwrap();
                 let (done, rx) = mpsc::channel();
                 let shared_pool = &pool;
+                let timeline = &clock;
                 s.spawn(move || {
-                    let res = shared_pool.fetch(key, || panic!("duplicate source read"));
+                    let mut row = Observation::default();
+                    let res = shared_pool.fetch_inner(
+                        key,
+                        || panic!("duplicate source read"),
+                        Some(Probe {
+                            clock: timeline,
+                            row: &mut row,
+                            since: Instant::now(),
+                        }),
+                    );
+                    assert_eq!(row.flight, 1);
+                    assert!(row.wakes >= 1);
+                    assert_eq!(row.failed, mode != 0);
                     done.send(res).unwrap();
                 });
                 let deadline = Instant::now() + Duration::from_secs(3);
@@ -192,6 +350,9 @@ mod tests {
                 }
                 assert_eq!(leader.join().is_err(), mode == 2);
             });
+            assert_eq!(observed.failed, mode != 0);
+            assert_eq!(observed.filled, mode == 0);
+            assert!(observed.publish > observed.io_done && observed.io_done > observed.lookup);
             let (_, access) = pool.fetch(key, || Ok([1; 8192])).unwrap();
             assert_eq!(
                 access,
