@@ -151,6 +151,8 @@ def attempt(db, root, plan, reservation):
             scores, evidence = paired.measure(directory, request, build, execute)
         else:
             scores = e.simulation(directory / "run", request, build, execute)
+        for row in evidence.get("members", {}).values():
+            peak = max(peak, row["peak_rss_bytes"] or 0)
         check()
     except e.Invalid as exc:
         state, reason = "invalid", str(exc)
@@ -166,7 +168,9 @@ def attempt(db, root, plan, reservation):
     with transaction(db):
         finish(db, request, state, elapsed, elapsed * lanes, reason,
                scores if state == "accepted" else [], peak=peak, **evidence)
-        if History(db, name).control not in STOPS:
+        final = History(db, name)
+        state = final.latest[request["job"]]["state"]
+        if final.control not in STOPS:
             if state == "interrupted":
                 append(db, name, "pause")
             elif reason in ("memory", "disk"):

@@ -1,5 +1,6 @@
 """Exercise the real CLI and read-only server after a clean release build."""
 
+from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
@@ -68,7 +69,7 @@ def exercise(root):
         return json.loads(snapshot())["campaigns"][0]["attempts"]
 
     def current():
-        with sqlite3.connect(root / "history.sqlite") as db:
+        with closing(sqlite3.connect(root / "history.sqlite")) as db:
             return db.execute("SELECT state,job FROM events ORDER BY seq DESC LIMIT 1").fetchone()
 
     try:

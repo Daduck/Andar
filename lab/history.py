@@ -127,6 +127,8 @@ class History:
                 self.cpu += row["payload"]["cpu"]
 
     def pending(self):
+        if self.control == "cancel":
+            return
         for i in range(len(self.jobs)):
             row = self.latest.get(i)
             if not row or (row["state"] not in ("running", "accepted", "cancelled")
@@ -142,8 +144,11 @@ class History:
         return paired.bind(self, req) if req["layer"] == "buffered" else req
 
     def remaining(self):
-        return dict(seconds=max(0, self.limits["seconds"] - self.seconds),
-                    cpu_seconds=max(0, self.limits["cpu_seconds"] - self.cpu),
+        running = [r["payload"] for r in self.latest.values() if r["state"] == "running"]
+        wall = sum(r["reserved"] for r in running)
+        cpu = sum(r["reserved"] * r["lanes"] for r in running)
+        return dict(seconds=max(0, self.limits["seconds"] - self.seconds - wall),
+                    cpu_seconds=max(0, self.limits["cpu_seconds"] - self.cpu - cpu),
                     trials=max(0, self.limits["trials"] - self.trials))
 
 
