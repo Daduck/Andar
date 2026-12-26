@@ -61,3 +61,8 @@ reject all candidates. Keeping the original controls selectable makes
 rollback a new pinned run with the previous reference. No setting is
 written back to the reader. A public progress mirror would require a
 separate export review.
+
+The [first series](../../experiments/local-results.md) supports keeping
+the current defaults. Q2 loses B reuse at 32 MiB. Lower diagnostic lock
+totals did not establish the paired engine target. Retain the short path
+only for controlled reproduction.

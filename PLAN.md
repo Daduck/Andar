@@ -20,7 +20,8 @@ policies with the engine fixed. Both lost heavily on repeated scans.
 Retain existing defaults. Follow the [backlog](BACKLOG.md) for next work.
 
 The [E3 pilot](docs/private-pool.md) adds opt-in workers, durable delivery
-and resource group limits. Physical replication remains open. A simulated
+and resource group limits. Physical replication is deferred until a
+second physical host is available. A simulated
 group or a second OS on the host cannot satisfy that gate.
 
 ## First delivery
@@ -42,8 +43,11 @@ diagnosis. The additional worker in E3 requires a second physical host.
 | E3 · Multiple computers | Opt-in workers pull compatible jobs from one private coordinator. | Two real machines run different jobs, cross-check one candidate, recover a dropped worker and report a late retry without double counting. E1 still works offline. |
 | E4 · Iterative search | Use previous verified results to propose further trials within approved limits. | A bounded search competes with a fixed sweep on equal resources. An independent rerun and reserved workloads test the finalist. Scheduled rounds resume without resetting limits. A campaign can end with no winner. |
 
-E4 can start on one machine using the existing comparison checks.
-Require strong repeated-scan and shifted-range controls in the search. Adding workers increases the number of independent jobs.
+[E4 and 4c](experiments/local-results.md) run on a single physical
+computer. A deterministic sweep and a bounded adaptive search selected
+the same policy. It lost heavily on repeated scans. The engine fast path
+did not establish a robust benefit. Keep the existing defaults and test
+useful reuse and measurement stability before widening the search.
 Keep each timed candidate and its reference on the same machine.
 
 ## Storage research
@@ -60,7 +64,10 @@ Keep each timed candidate and its reference on the same machine.
 | 6b · Optional storage tiers | Is a local SSD tier worth its space and complexity? | Compare direct, RAM-only and tiered reads under explicit resource limits. Verify fault recovery locally before considering an opt-in remote trial. |
 | 7 · PostgreSQL integration | Can a bounded subset be observed and served correctly? | Complete the [five integration checks](docs/decisions/0003-tiered-roadmap.md#postgresql-integration) and record a separate go/no-go decision. |
 
-After 4a, run 5a and 5b in parallel with 4b–4c on independent resources.
+Schedule one study at a time on the available hardware. The next local
+questions are whether a longer sample can resolve A p99 and whether a
+bounded reuse signal distinguishes repeat from alternate. Retire observed
+confirmation inputs before selecting more settings.
 5b needs neither a new file format nor a remote account. Use 5a–5c to decide
 whether 6a, 6b or a PostgreSQL adapter is justified. Offline page and trace
 studies can start earlier. Live writes and recovery require a separate plan.

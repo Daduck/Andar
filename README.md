@@ -72,6 +72,9 @@ Open [the monitor](http://127.0.0.1:8765/). Choose a fresh root and the
 `series`, `night` or `continuous` preset for buffered trials, engine
 comparisons and independent checks. The [design](experiments/local-search.md)
 keeps the original controls, raw history and default behavior intact.
+In the [first one-host series](experiments/local-results.md) both searches
+selected the same setting. It saved about 20% on mixed and more than
+doubled file traffic on repeat. No variant qualified for promotion.
 
 [Monitor guide](docs/progress-website.md) · [Verification](AGENTS.md#verification) ·
 [Research plan](PLAN.md) · [Backlog](BACKLOG.md) ·

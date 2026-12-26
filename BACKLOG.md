@@ -53,20 +53,24 @@ and diagnosis. The performance target remains unresolved across depths.
       loss and coordinator restart. Verify isolated machine histories.
       [Loopback and cross-OS checks](docs/private-pool.md#local-verification-record)
       cover the protocol on one physical machine.
-- [ ] Repeat one job on a second physical host and compare local deltas.
+- [ ] Deferred until another physical host is available. Repeat one job
+      on that host and compare local deltas.
       Follow the [physical acceptance checklist](docs/private-pool.md#physical-acceptance-exercise).
       Verify distinct jobs, an independent mixed comparison and one late
       delivery after reassignment. Keep simulated groups separate.
 
-### E4 · Improve candidates after E1–E2 and 4a
+### E4 · Bounded search on one physical host
 
-- [ ] Start with a fixed parameter sweep and a bounded adaptive search over
+- [x] Start with a fixed parameter sweep and a bounded adaptive search over
       the same approved policies. Record parent candidates and consumed budgets.
-- [ ] Reserve trials for alternatives and independent confirmation. Test
+- [x] Reserve trials for alternatives and independent confirmation. Test
       scheduled rounds, aggregate limits across restarts, stagnation, no
       winner and rollback to the last reviewed baseline.
-- [ ] Before generated code can run, demonstrate isolation, an independent
-      evaluator and rejection of altered inputs, scores or resource limits.
+      See [local search](docs/decisions/0008-local-search.md) and the
+      [one-host series](experiments/local-results.md).
+- [ ] Next, separate first-pass admission from demonstrated reuse near the
+      2,048-page boundary. Include alternate and both hot-range shifts.
+      Predeclare new confirmation inputs before tuning any setting.
 
 ### 4b–4c · Separate policy and engine effects
 
@@ -75,9 +79,12 @@ and diagnosis. The performance target remains unresolved across depths.
       [v2 controls](workloads/README.md#policy-controls-in-trace-v2) and equal total budgets.
       [4b findings](experiments/policy-results.md) retain defaults because
       protecting a single scan can penalize useful reuse.
-- [ ] With the policy fixed, test only changes supported by profiles, such as
-      shorter lock holds, shared pages, sharding or targeted wakeups. Charge
-      retained pages to the budget and retest cancellation and pressure.
+- [x] With LRU fixed, test the shorter publication path under pressure,
+      cancellation and concurrent reads. Keep the [reference](experiments/local-results.md)
+      because the joint latency and throughput target remains unverified.
+- [ ] Start with longer A/A members at depth 16. Measure noise against
+      duration before spending more trials on engine changes. Keep
+      instrumentation separate. Defer sharding and shared ownership.
 
 ### 5a–5c · Establish where storage helps
 
@@ -90,6 +97,9 @@ and diagnosis. The performance target remains unresolved across depths.
 
 ## Conditional on evidence
 
+- [ ] Before generated code can run, demonstrate isolation, an independent
+      evaluator and rejection of altered inputs, scores or resource limits.
+      E4 accepts only the compiled, reviewed parameter list.
 - [ ] 6a · Prototype the [manifest and layout alternatives](docs/decisions/0003-tiered-roadmap.md#layout-and-manifest).
       Test missing, stale, corrupt and partially published generations.
 - [ ] 6b · Compare optional RAM and NVMe tiers. Test expiry, partial responses,
