@@ -101,8 +101,13 @@ and diagnosis. The performance target remains unresolved across depths.
       [matched comparisons](experiments/reuse-screening.md).
 - [x] Surface planner cost, lineage, working set, gains, losses and
       uncertainty in the [monitor](docs/progress-website.md#precision-and-reuse).
-- [ ] Finish both primary depths, file diagnostics and independent
-      checks. Preserve partial finalists and retire confirmation inputs.
+- [x] Reconcile the [2,678 pairs](experiments/reuse-results.md) at both
+      primary depths and diagnostic depth 4. Retire the three independent
+      inputs. Retain the defaults and preserve all partial panels.
+- [ ] On separate hardware, predeclare fresh mixed, repeat and A-alone
+      checks. Measure stability before judging the p99 penalty.
+- [ ] Test the control transition between 2,049 and 2,176 pages using
+      fixed references as well as the calibrated reference.
 
 ### 5a–5c · Establish where storage helps
 

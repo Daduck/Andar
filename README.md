@@ -76,6 +76,12 @@ In the [first one-host series](experiments/local-results.md) both searches
 selected the same setting. It saved about 20% on mixed and more than
 doubled file traffic on repeat. No variant qualified for promotion.
 
+In the [reuse results](experiments/reuse-results.md), second-touch
+admission saved about 14% of repeat traffic but missed the 20% mixed
+target on both original and fresh inputs. A separate [ARM64 replay](experiments/reuse-screening.md#independent-arm64-replay)
+matched the simulated behavior of one setting in 87 cells. Timed
+comparisons still cover one physical computer.
+
 The [reuse study](experiments/reuse-study.md) adds a seeded random arm,
 three bounded policy families and separate measurement-quality checks.
 For a first simulation, follow the [short explore preset](experiments/campaigns.md#precision-and-reuse-search).

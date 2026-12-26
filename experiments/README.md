@@ -13,7 +13,8 @@ reference selection, noise extension and independent inputs. Use the
 The [E5 and 4d protocol](reuse-study.md) tests baseline noise and the
 cost of remembering reuse. It compares three search methods at matched
 effort. See the [operator guide](campaigns.md#precision-and-reuse-search)
-and [measurement decision](../docs/decisions/0009-reuse.md).
+and [measurement decision](../docs/decisions/0009-reuse.md). The
+[completed series](reuse-results.md) retains all negative and uncertain outcomes.
 
 The first sections describe the current CLI. The [campaign protocol](campaigns.md)
 and [comparison rules](#comparison-protocol) describe the local lab and future workers.

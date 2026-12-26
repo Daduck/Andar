@@ -67,9 +67,10 @@ Keep each timed candidate and its reference on the same machine.
 
 Schedule one study at a time per physical host. The
 [duration study](experiments/precision-results.md) found substantial
-variation by depth. The [screening comparison](experiments/reuse-screening.md)
-found useful repeat hits with bounded history. A second host can check
-whether the conclusions generalize. Retire observed confirmation inputs
+variation by depth. The [E5 and 4d series](experiments/reuse-results.md)
+recovered repeat hits but missed the mixed target on fresh inputs.
+Keep the defaults. Independent ARM64 simulation matched for one
+setting. Native timing and two-host delivery remain open. Retire observed confirmation inputs
 before selecting more settings.
 5b needs neither a new file format nor a remote account. Use 5a–5c to decide
 whether 6a, 6b or a PostgreSQL adapter is justified. Offline page and trace

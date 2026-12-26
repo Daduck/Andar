@@ -71,3 +71,8 @@ names. Mask reserved checks by ordinal. Keep the evaluator, raw inputs,
 seeds, source hashes and host identity private. Windows and WSL on one
 computer can test recovery and sensitivity. Independent hardware remains
 an [E3 prerequisite](0007-private-pull.md).
+
+The [first long study](../../experiments/reuse-results.md) recovered
+repeat hits and missed the mixed byte target. It leaves every candidate
+experimental. The [ARM64 replay](../../experiments/reuse-screening.md#independent-arm64-replay)
+confirms why cross-platform checks must retain actual allocation sizes.
