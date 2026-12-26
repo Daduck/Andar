@@ -226,6 +226,81 @@ fn study_input(
     workload::study::trace(p, seed, name)
 }
 
+/// Extend a member by pooling whole measured request streams. A new
+/// reader and the original warmup separate every two application caches.
+pub fn epochs(args: &[String]) -> io::Result<()> {
+    let [path, seed, name, depth, workload, count, settle] = args else {
+        return Err(Error::other("expected epoch parameters"));
+    };
+    let p = Profile::SMALL;
+    let seed = seed.parse().map_err(Error::other)?;
+    let depth = depth.parse().map_err(Error::other)?;
+    let count: usize = count.parse().map_err(Error::other)?;
+    if !DEPTHS.contains(&depth)
+        || ![1, 4, 16].contains(&count)
+        || !matches!(settle.as_str(), "0" | "1")
+    {
+        return Err(Error::other("unsupported duration or depth"));
+    }
+    let dir = Path::new(path);
+    let events = study_input(dir, p, seed, workload, false)?;
+    let (warm, measured) = events.split_at(p.warm() as usize);
+    let layout = Layout {
+        generation: seed,
+        half: p.half,
+    };
+    let open = || Engine::open(dir, layout, name, p.slots * PAGE);
+    if settle == "1" {
+        execute(&open()?, &events, depth, None, None)?;
+    }
+    let mut warmup = Vec::with_capacity(warm.len() * count);
+    let mut samples = Vec::with_capacity(measured.len() * count);
+    let mut seconds = 0.;
+    let mut warm_seconds = 0.;
+    let mut cpu = Some(0.);
+    let mut scan = None;
+    let mut allocation = (0, 0);
+    for _ in 0..count {
+        let engine = open()?;
+        allocation = engine.allocation();
+        if allocation.0 > p.slots * PAGE {
+            return Err(Error::other("cache budget exceeded"));
+        }
+        let start = Instant::now();
+        let pre = execute(&engine, warm, depth, None, None)?;
+        warm_seconds += start.elapsed().as_secs_f64();
+        warmup.extend(pre.samples);
+        let (before, _) = metrics();
+        let start = Instant::now();
+        let batch = execute(&engine, measured, depth, None, None)?;
+        seconds += start.elapsed().as_secs_f64();
+        let (after, _) = metrics();
+        cpu = cpu
+            .zip(before.zip(after))
+            .map(|(sum, (a, b))| sum + (b - a));
+        if let Some((last, first)) = batch.last.zip(batch.first) {
+            let duration = last.duration_since(first);
+            if duration.is_zero() {
+                return Err(Error::other("missing scan duration"));
+            }
+            scan = scan.max(Some(duration));
+        }
+        samples.extend(batch.samples);
+    }
+    let (allocated, slots) = allocation;
+    let mut row = json!({"policy":name,"depth":depth,"seconds":seconds,"cpu_seconds":cpu,
+      "scan_seconds":scan.map(|s|s.as_secs_f64()),"warm_seconds":warm_seconds,
+      "epochs":count,"settled":settle=="1","cache_bytes":allocated,"slots":slots,
+      "metadata_and_flights_bytes":allocated-slots*PAGE,
+      "warmup":summarize(&warmup,0,warm_seconds),"all":summarize(&samples,0,seconds),
+      "A":summarize(&samples,1,seconds),"B":summarize(&samples,2,seconds),
+      "device_bytes":null,"os_cache_hits":null,"errors":0,"timeouts":0});
+    row["peak_rss_bytes"] = json!(metrics().1);
+    row["job"] = json!(std::env::var("ANDAR_JOB").map_err(Error::other)?);
+    println!("{row}");
+    Ok(())
+}
+
 // One fresh process per variant makes the process high-water mark meaningful.
 pub fn trial(args: &[String]) -> io::Result<()> {
     let [path, profile, seed, name, depth, extra @ ..] = args else {

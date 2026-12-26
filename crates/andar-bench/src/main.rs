@@ -187,6 +187,9 @@ fn main() -> io::Result<()> {
     if args.first().is_some_and(|s| s == "__prepare") {
         return file::prepare(&args[1..]);
     }
+    if args.first().is_some_and(|s| s == "__epochs") {
+        return file::epochs(&args[1..]);
+    }
     if args.first().is_some_and(|s| s == "__trial") {
         return file::trial(&args[1..]);
     }

@@ -95,11 +95,17 @@ def verify_row(row, request, name, allocation, observed, binding):
                           "cpu_seconds", "peak_rss_bytes", "cache_bytes", "slots",
                           "metadata_and_flights_bytes", "warmup", "A", "B", "all", "device_bytes",
                           "os_cache_hits", "errors", "timeouts", "job"} |
-              ({"diagnosis"} if observed else set()))
+              ({"diagnosis"} if observed else set()) |
+              ({"epochs", "settled"} if "epochs" in request else set()))
+    if "epochs" in request:
+        e.require(request["epochs"] in (1, 4, 16) and row["epochs"] == request["epochs"]
+                  and row["settled"] is request.get("settled", False), "duration")
     e.require(row["job"] == binding and row["policy"] == name and row["depth"] == request["depth"],
               "identity")
     small = request["profile"] == "small"
     a, b, slots = (100000, 32768, 4096) if small else (1000, 256, 32)
+    a *= request.get("epochs", 1)
+    b *= request.get("epochs", 1)
     workload = request.get("workload", "mixed")
     if workload in ("alone", "uniform"):
         b = 0
@@ -161,6 +167,10 @@ def run_pair(directory, request, execute, source, folder):
         cmd = ["__trial", folder, *args, name, str(request["depth"])]
         if study:
             cmd.extend(["--study", *study])
+        if "epochs" in request:
+            e.require(not observed and request["profile"] == "small")
+            cmd = ["__epochs", folder, args[1], name, str(request["depth"]), request["workload"],
+                   str(request["epochs"]), "1" if request.get("settled") else "0"]
         if observed:
             cmd.append(directory / "order.csv")
         binding = e.digest([request, role])
