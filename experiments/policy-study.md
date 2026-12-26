@@ -41,6 +41,8 @@ explicit attempt limits. No claims of physical or SQL improvement.
 
 ## Reproduction
 
+See [recorded results and limitations](policy-results.md).
+
 Use a clean checkout and a locked release build. Use `python3` if needed.
 Keep the same checkout and executable for one study. Use a fresh root
 for a changed build. Complete the [reader checks](../AGENTS.md#verification)

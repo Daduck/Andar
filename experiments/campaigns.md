@@ -2,7 +2,8 @@
 
 A campaign runs several competing solutions under the same rules and
 keeps the full history. The [standalone CLI](../README.md#run-the-experiment) also runs individual
-workloads. Distributed workers, scheduled rounds and search are future work.
+workloads. The [private worker pilot](../docs/private-pool.md) supports
+independent hosts. Scheduled rounds and search are future work.
 
 ## Run locally
 

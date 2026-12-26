@@ -11,8 +11,8 @@ pages and a separate PostgreSQL control.
 | Local file reader | Verified locally on Windows and Linux under WSL2. Immutable snapshots only |
 | PostgreSQL 19 | Separate SQL control verified locally. Integration planned |
 | Object storage | Planned |
-| Bounded campaigns | One local worker. Multiple computers planned |
-| Progress website across runs | Read-only loopback monitor with a rebuildable history |
+| Bounded campaigns | Offline runner and a [private worker pilot](docs/private-pool.md). Physical replication pending |
+| Progress website across runs | Read-only loopback monitor with worker activity, local comparisons and a rebuildable history |
 
 On the [first small run](experiments/first-results.md), scan-resistant admission
 requested **20.4% fewer file bytes** than LRU at depth one. At depth 16 under
@@ -43,6 +43,16 @@ WSL2 at depth 16. The median byte improvement fell to 1.80% in that series.
 Read [the protocol](experiments/README.md#mixed-order-study) before running
 `python -m lab init experiments/concurrency.json` and `python -m lab run order`.
 Keep other benchmarks and builds off the host during timing.
+
+The [4b comparison](experiments/policy-results.md) tested bounded disorder
+and probation against exact admission, LRU, CLOCK and uncached reads. The
+window recovered much of the lost mixed-scan benefit at depth 16. Both
+new policies lost on repeated scans. Keep the existing defaults.
+
+Use the [private pool guide](docs/private-pool.md) to enroll a reviewed
+Windows or Linux worker. Start with one local queue. Add separate physical
+hosts to run different experiments or verify one candidate independently.
+The website cannot submit work. Automatic search remains future work.
 
 [Monitor guide](docs/progress-website.md) · [Verification](AGENTS.md#verification) ·
 [Research plan](PLAN.md) · [Backlog](BACKLOG.md) ·

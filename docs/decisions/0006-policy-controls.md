@@ -1,6 +1,12 @@
 # 0006 · Test reorder tolerance and reuse separately
 
-**Accepted experiment, no default change.** The [4a replay](../../experiments/order-results.md)
+**Retain current defaults.** The [4b findings](../../experiments/policy-results.md)
+show that each candidate can reduce interference on cold scans and both
+lose on useful repeated access. Keep them as reviewed experiments.
+
+## Original hypothesis
+
+The [4a replay](../../experiments/order-results.md)
 implicates lookup order. It also shows substantial probe cost. The next
 experiment needs a repeatable disturbance and independent timing without probes.
 

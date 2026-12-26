@@ -15,7 +15,13 @@ depth 16 under WSL2. Physical savings and SQL gains remain open.
 E1, E2 and 4a are implemented locally. The [paired study](experiments/order-results.md)
 separates lookup reordering from delayed cache insertion and quantifies the
 cost of observation. Only one environment and depth met the joint mixed
-target. No default changes. Follow the [backlog](BACKLOG.md) for next work.
+target. The [4b comparison](experiments/policy-results.md) tested two more
+policies with the engine fixed. Both lost heavily on repeated scans.
+Retain existing defaults. Follow the [backlog](BACKLOG.md) for next work.
+
+The [E3 pilot](docs/private-pool.md) adds opt-in workers, durable delivery
+and resource group limits. Physical replication remains open. A simulated
+group or a second OS on the host cannot satisfy that gate.
 
 ## First delivery
 
@@ -36,8 +42,8 @@ diagnosis. The additional worker in E3 requires a second physical host.
 | E3 · Multiple computers | Opt-in workers pull compatible jobs from one private coordinator. | Two real machines run different jobs, cross-check one candidate, recover a dropped worker and report a late retry without double counting. E1 still works offline. |
 | E4 · Iterative search | Use previous verified results to propose further trials within approved limits. | A bounded search competes with a fixed sweep on equal resources. An independent rerun and reserved workloads test the finalist. Scheduled rounds resume without resetting limits. A campaign can end with no winner. |
 
-E3 follows E1–E2. E4 can start on one machine after E1–E2 and the comparison
-checks in 4a. Adding workers increases the number of independent jobs.
+E4 can start on one machine using the existing comparison checks.
+Require strong repeated-scan and shifted-range controls in the search. Adding workers increases the number of independent jobs.
 Keep each timed candidate and its reference on the same machine.
 
 ## Storage research

@@ -45,14 +45,16 @@ and diagnosis. The performance target remains unresolved across depths.
 
 ## Next experiments
 
-### E3 · Distribute work after E1–E2
+### E3 · Private worker pilot
 
-- [ ] Implement private worker enrollment, capability matching, leases and
-      heartbeats using the [worker decision](docs/decisions/0004-experiment-workers.md).
+- [x] Implement private worker enrollment, capability matching, leases and
+      heartbeats under the [private transport decision](docs/decisions/0007-private-pull.md).
 - [ ] Test two workers, lease expiry, late and duplicate submissions, network
       loss and coordinator restart. Verify isolated machine histories.
 - [ ] Repeat one job on a second physical host and compare local deltas.
-      Keep simulated workers labeled separately.
+      Follow the [physical acceptance checklist](docs/private-pool.md#physical-acceptance-exercise).
+      Verify distinct jobs, an independent mixed comparison and one late
+      delivery after reassignment. Keep simulated groups separate.
 
 ### E4 · Improve candidates after E1–E2 and 4a
 
@@ -66,9 +68,11 @@ and diagnosis. The performance target remains unresolved across depths.
 
 ### 4b–4c · Separate policy and engine effects
 
-- [ ] Compare the current detector, a bounded reordering window and a
+- [x] Compare the current detector, a bounded reordering window and a
       probation policy such as 2Q or S3-FIFO. Include LRU and CLOCK, the
-      [new controls](workloads/README.md#planned-workloads) and equal total budgets.
+      [v2 controls](workloads/README.md#policy-controls-in-trace-v2) and equal total budgets.
+      [4b findings](experiments/policy-results.md) retain defaults because
+      protecting a single scan can penalize useful reuse.
 - [ ] With the policy fixed, test only changes supported by profiles, such as
       shorter lock holds, shared pages, sharding or targeted wakeups. Charge
       retained pages to the budget and retest cancellation and pressure.
