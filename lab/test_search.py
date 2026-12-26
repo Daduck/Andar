@@ -1,4 +1,8 @@
+import sqlite3
+import tempfile
+from pathlib import Path
 from unittest import TestCase
+from . import history, search, search_log as log, evidence as e
 from . import search_plan as plan
 
 
@@ -34,3 +38,46 @@ class Selection(TestCase):
         self.assertGreater(result["mean"], 0)
         self.assertLess(result["score"], 0)
         self.assertEqual(result["worst"], -100)
+
+
+class Recovery(TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.db = history.connect(self.root)
+        self.addCleanup(self.db.close)
+
+    def test_loss_pause_retry(self):
+        log.create(self.db, log.config("check", trials=1), {})
+        j = log.Journal(self.db)
+        search.reserve(self.db, j, self.root)
+        log.change(self.db, "pause")
+        j = log.recover(self.db, log.Journal(self.db))
+        self.assertEqual(j.state, "pause")
+        self.assertEqual(j.pending["candidate"], "lru")
+        self.assertEqual(j.used["seconds"], 15)
+        self.assertEqual(j.used["cpu_seconds"], 15)
+        self.assertEqual(j.used["trials"], 1)
+        log.change(self.db, "resume")
+        search.reserve(self.db, j, self.root)
+        self.assertEqual(log.control(self.db), "exhausted")
+        with self.assertRaises(e.Invalid):
+            log.change(self.db, "resume")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("DELETE FROM search")
+
+    def test_disk(self):
+        log.create(self.db, log.config("check", disk_mib=1), {})
+        search.reserve(self.db, log.Journal(self.db), self.root)
+        j = log.Journal(self.db)
+        self.assertEqual(j.reason, "disk")
+        self.assertEqual(j.used["trials"], 0)
+
+    def test_utc_midnight_and_interval(self):
+        log.create(self.db, log.config("check", hours=[22, 6], interval=90), {})
+        j = log.Journal(self.db)
+        self.assertEqual(search.window(j, 86400), 86400)
+        self.assertEqual(search.window(j, 86400+6*3600-50), 86400+22*3600)
+        j.last_round = 86400
+        self.assertEqual(search.window(j, 86401), 86490)
