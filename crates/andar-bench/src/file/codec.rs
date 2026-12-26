@@ -9,7 +9,6 @@ use andar_core::{
 use lz4_flex::block::{self, CompressTable};
 use serde_json::{Value, json};
 use std::{
-    fs,
     io::{self, Error},
     path::Path,
     time::{Duration, Instant},
@@ -124,18 +123,8 @@ fn pass<const N: usize>(
 }
 
 pub fn compare(dir: &Path) -> io::Result<()> {
-    let run: Value = serde_json::from_slice(&fs::read(dir.join("run.json"))?)?;
-    if run["mode"] != "buffered file" || run["format"] != 1 {
-        return Err(Error::other("expected a v1 file run"));
-    }
-    let p = Profile::parse(run["profile"].as_str().unwrap_or_default())?;
-    let seed = run["seed"]
-        .as_u64()
-        .ok_or(Error::other("missing generation"))?;
-    let layout = Layout {
-        generation: seed,
-        half: p.half,
-    };
+    let (p, layout) = super::saved(dir)?;
+    let seed = layout.generation;
     let source = Snapshot::open(&dir.join("pages.andar"), layout)?;
     let trace = events(dir, p, seed)?;
     for check in [true, false] {

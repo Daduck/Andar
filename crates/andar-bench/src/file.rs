@@ -249,15 +249,9 @@ fn compare(dir: &Path, p: Profile, layout: Layout) -> io::Result<()> {
     let trace = events(dir, p, seed)?;
     let mut results = fs::File::create_new(dir.join("results.jsonl"))?;
     let mut csv = fs::File::create_new(dir.join("summary.csv"))?;
-    writeln!(
-        csv,
-        "depth,policy,repeat,requests,cache_hits,shared,file_reads,file_bytes,p50_ns,p95_ns,p99_ns,A_p99_ns,B_p99_ns,cpu_seconds,peak_rss_bytes,requests_per_second"
-    )?;
-    for depth in [1, 4, 16] {
-        for (index, name) in ["lru", "lru", "direct", "clock", "scan-resistant"]
-            .into_iter()
-            .enumerate()
-        {
+    writeln!(csv, "{HEADER}")?;
+    for depth in DEPTHS {
+        for (index, name) in ORDER.into_iter().enumerate() {
             if index != 1 {
                 let engine = Engine::open(dir, layout, name, p.slots * PAGE)?;
                 execute(&engine, &trace, depth, Some(seed))?;
@@ -275,7 +269,6 @@ fn compare(dir: &Path, p: Profile, layout: Layout) -> io::Result<()> {
             let mut row: Value = serde_json::from_slice(&output.stdout)?;
             let repeat = if index == 1 { 2 } else { 1 };
             row["repeat"] = json!(repeat);
-            let all = &row["all"];
             if row["A"]["requests"] != p.points
                 || row["B"]["requests"] != p.half
                 || row["B"]["file_reads"] != p.half
@@ -283,24 +276,150 @@ fn compare(dir: &Path, p: Profile, layout: Layout) -> io::Result<()> {
                 return Err(Error::other("file trial lost requests or scan reads"));
             }
             writeln!(results, "{row}")?;
-            writeln!(
-                csv,
-                "{depth},{name},{repeat},{},{},{},{},{},{},{},{},{},{},{},{},{}",
-                all["requests"],
-                all["cache_hits"],
-                all["shared"],
-                all["file_reads"],
-                all["file_bytes"],
-                all["p50_ns"],
-                all["p95_ns"],
-                all["p99_ns"],
-                row["A"]["p99_ns"],
-                row["B"]["p99_ns"],
-                row["cpu_seconds"],
-                row["peak_rss_bytes"],
-                all["requests_per_second"]
-            )?;
+            writeln!(csv, "{}", summary(&row))?;
         }
     }
+    Ok(())
+}
+
+const ORDER: [&str; 5] = ["lru", "lru", "direct", "clock", "scan-resistant"];
+const DEPTHS: [usize; 3] = [1, 4, 16];
+const HEADER: &str = "depth,policy,repeat,requests,cache_hits,shared,file_reads,file_bytes,p50_ns,p95_ns,p99_ns,A_p99_ns,B_p99_ns,cpu_seconds,peak_rss_bytes,requests_per_second";
+
+fn summary(row: &Value) -> String {
+    let (depth, repeat, name) = (
+        &row["depth"],
+        &row["repeat"],
+        row["policy"].as_str().unwrap_or_default(),
+    );
+    let all = &row["all"];
+    format!(
+        "{depth},{name},{repeat},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+        all["requests"],
+        all["cache_hits"],
+        all["shared"],
+        all["file_reads"],
+        all["file_bytes"],
+        all["p50_ns"],
+        all["p95_ns"],
+        all["p99_ns"],
+        row["A"]["p99_ns"],
+        row["B"]["p99_ns"],
+        row["cpu_seconds"],
+        row["peak_rss_bytes"],
+        all["requests_per_second"]
+    )
+}
+
+fn saved(dir: &Path) -> io::Result<(Profile, Layout)> {
+    let run: Value = serde_json::from_slice(&fs::read(dir.join("run.json"))?)?;
+    if run["mode"] != "buffered file" || run["format"] != 1 {
+        return Err(Error::other("expected a v1 file run"));
+    }
+    let p = Profile::parse(run["profile"].as_str().unwrap_or_default())?;
+    let seed = run["seed"]
+        .as_u64()
+        .ok_or(Error::other("missing generation"))?;
+    let layout = Layout {
+        generation: seed,
+        half: p.half,
+    };
+
+    if run["budget"] != p.slots * PAGE
+        || run["file_bytes"] != layout.file_bytes()
+        || run["payload_bytes"] != p.half as usize * 2 * PAGE
+        || fs::metadata(dir.join("failures.jsonl"))?.len() != 0
+    {
+        return Err(Error::other(
+            "invalid file run metadata or recorded failures",
+        ));
+    }
+    Ok((p, layout))
+}
+
+fn check_counts(data: &Value, requests: u32) -> io::Result<()> {
+    let field = |name: &str| {
+        data[name]
+            .as_u64()
+            .ok_or(Error::other("missing file counter"))
+    };
+    let reads = field("file_reads")?;
+    if field("requests")? != u64::from(requests)
+        || reads
+            .checked_add(field("shared")?)
+            .and_then(|n| n.checked_add(data["cache_hits"].as_u64()?))
+            != Some(u64::from(requests))
+        || field("file_bytes")? != reads * (PAGE + 8) as u64
+        || field("p50_ns")? > field("p95_ns")?
+        || field("p95_ns")? > field("p99_ns")?
+    {
+        return Err(Error::other("inconsistent file counters"));
+    }
+    Ok(())
+}
+
+pub fn verify(dir: &Path) -> io::Result<()> {
+    let (p, layout) = saved(dir)?;
+    let source = Snapshot::open(&dir.join("pages.andar"), layout)?;
+    for key in layout.keys() {
+        validate(layout.generation, key, &source.read(key)?)?;
+    }
+    let trace = events(dir, p, layout.generation)?;
+    let data = fs::read_to_string(dir.join("results.jsonl"))?;
+    let mut lines = data.lines();
+    let mut csv = format!("{HEADER}\n");
+    for depth in DEPTHS {
+        for (index, name) in ORDER.into_iter().enumerate() {
+            let row: Value =
+                serde_json::from_str(lines.next().ok_or(Error::other("missing trial"))?)?;
+            let engine = Engine::open(dir, layout, name, p.slots * PAGE)?;
+            let (bytes, slots) = engine.allocation();
+            if row["depth"] != depth
+                || row["policy"] != name
+                || row["repeat"] != 1 + usize::from(index == 1)
+                || row["cache_bytes"] != bytes
+                || row["slots"] != slots
+                || row["errors"] != 0
+                || row["timeouts"] != 0
+                || row["metadata_and_flights_bytes"] != bytes - slots * PAGE
+                || row["B"]["file_reads"] != p.half
+            {
+                return Err(Error::other("invalid trial, budget or scan"));
+            }
+            for (part, count) in [
+                ("warmup", p.warm()),
+                ("A", p.points),
+                ("B", p.half),
+                ("all", p.points + p.half),
+            ] {
+                check_counts(&row[part], count)?;
+            }
+            for field in ["cache_hits", "shared", "file_reads"] {
+                let get = |part: &str| row[part][field].as_u64().unwrap();
+                if get("A") + get("B") != get("all") {
+                    return Err(Error::other("inconsistent dataset totals"));
+                }
+            }
+            // Concurrent scheduling is variable. Only serial counters can be replayed exactly.
+            if depth == 1 {
+                let mut hits = 0;
+                for e in &trace {
+                    let (_, access) = engine.read(e.key)?;
+                    if e.seq >= p.warm() && access == Access::Hit {
+                        hits += 1;
+                    }
+                }
+                if row["all"]["cache_hits"] != hits || row["all"]["shared"] != 0 {
+                    return Err(Error::other("serial hit count differs from replay"));
+                }
+            }
+            csv.push_str(&summary(&row));
+            csv.push('\n');
+        }
+    }
+    if lines.next().is_some() || fs::read_to_string(dir.join("summary.csv"))? != csv {
+        return Err(Error::other("unexpected trial or inconsistent summary"));
+    }
+    println!("Verified every page, trial accounting and serial hit counts.");
     Ok(())
 }

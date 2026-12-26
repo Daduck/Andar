@@ -46,6 +46,21 @@ fn file_matrix_and_corruption() {
                 && all["p95_ns"].as_u64() <= all["p99_ns"].as_u64()
         );
     }
+    assert!(run(&["verify", "--run"]).status.success());
+    let path = root.join("results.jsonl");
+    fs::write(
+        &path,
+        results.lines().take(14).collect::<Vec<_>>().join("\n"),
+    )
+    .unwrap();
+    assert!(!run(&["verify", "--run"]).status.success());
+    fs::write(
+        &path,
+        results.replacen("\"cache_bytes\":", "\"cache_bytes\":99999999,\"other\":", 1),
+    )
+    .unwrap();
+    assert!(!run(&["verify", "--run"]).status.success());
+    fs::write(path, results).unwrap();
     let codec = run(&["codec", "--run"]);
     assert!(codec.status.success());
     assert_eq!(String::from_utf8(codec.stdout).unwrap().lines().count(), 2);
@@ -54,7 +69,7 @@ fn file_matrix_and_corruption() {
     // The full scan must visit this page even if no A lookup touches block zero.
     file[32 + 256 * 8200 + 101] ^= 1;
     fs::write(&path, file).unwrap();
-    let damaged = run(&["codec", "--run"]);
+    let damaged = run(&["verify", "--run"]);
     assert!(!damaged.status.success());
     assert!(
         String::from_utf8_lossy(&damaged.stderr)

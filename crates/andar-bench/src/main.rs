@@ -116,6 +116,17 @@ fn compare(dir: &Path, policies: &str) -> io::Result<()> {
 
 fn main() -> io::Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
+    if args.is_empty() || matches!(args[0].as_str(), "--help" | "-h") {
+        println!(
+            "AndarDB storage lab
+  demo    --out DIR [--profile small|tiny] [--seed 42]   Simulate five workloads
+  file    --out DIR [--profile small|tiny] [--seed 42]   Create and test a snapshot
+  verify  --run DIR                                      Check a demo or file run
+  compare --run DIR [--policies lru,clock,scan-resistant] Read a demo summary
+  codec   --run DIR                                      Test LZ4 on a file run"
+        );
+        return Ok(());
+    }
     if args.first().is_some_and(|s| s == "__trial") {
         return file::trial(&args[1..]);
     }
@@ -156,6 +167,10 @@ fn main() -> io::Result<()> {
         ),
         "codec" => file::codec::compare(dir),
         "verify" => {
+            let run: Value = serde_json::from_slice(&fs::read(dir.join("run.json"))?)?;
+            if run["mode"] == "buffered file" {
+                return file::verify(dir);
+            }
             let (p, seed) = saved(dir)?;
             simulate(dir, p, seed, false)?;
             println!("Verified all traces, answers and logical results.");
