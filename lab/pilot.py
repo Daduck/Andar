@@ -2,11 +2,13 @@
 
 import argparse
 import ipaddress
+import json
+import tempfile
 from contextlib import closing
 from pathlib import Path
 import sqlite3
 
-from . import evidence as e, fleet, history, public, study
+from . import evidence as e, fleet, history, public, receipt, study
 
 
 def definitions():
@@ -31,6 +33,19 @@ def check_failover(db, name, lease, original):
                   and r["seq"] > scored[0]["seq"] and r["digest"]
                   and r["digest"] != e.digest({"state": "lost"}) for r in events),
               "missing late result after acceptance")
+
+
+def original_receipt(db, path):
+    """Verify every original member in isolation without importing a second score."""
+    proof = json.loads(path.read_bytes())
+    spec = json.loads(db.execute("SELECT spec FROM tasks WHERE name='failover'").fetchone()[0])
+    identity = json.loads(db.execute("SELECT info FROM workers WHERE alias='north'").fetchone()[0])["identity"]
+    e.require(db.execute("""SELECT 1 FROM ledger WHERE name='failover' AND gen=1
+                            AND alias='north' AND state='late' AND digest=?""",
+                         (e.digest(proof),)).fetchone(), "wrong late receipt")
+    with tempfile.TemporaryDirectory() as tmp, closing(history.connect(Path(tmp))) as isolated:
+        receipt.evaluate(isolated, spec, identity, proof)
+    print("Late outbox matches the ledger and passed independent verification.")
 
 
 def audit(db):
@@ -76,6 +91,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("action", choices=("prepare", "audit"))
     cli.add_argument("directory", type=Path)
+    cli.add_argument("--outbox", type=Path)
     args = cli.parse_args()
     if args.action == "prepare":
         args.directory.mkdir(parents=True)
@@ -88,6 +104,8 @@ def main():
             db.row_factory = sqlite3.Row
             db.execute("BEGIN")
             audit(db)
+            if args.outbox:
+                original_receipt(db, args.outbox)
 
 
 if __name__ == "__main__":

@@ -10,8 +10,10 @@ internet or run generated or unreviewed code.
 
 ## Supported workers
 
-The current pool accepts Windows and Linux builds. Native macOS is
-pending support for resource sampling and result validation. A Linux
+The pool accepts Windows, Linux and macOS builds. Run the independent
+resource check below before enrollment. Native macOS uses the process
+high-water mark from getrusage plus current RSS from proc_pidinfo.
+The worker stops if it cannot sample a running child. A Linux
 guest on a separate computer can exercise transport when its build and
 preflight pass. Record virtualization explicitly, keep the same resource
 group as its physical host and avoid inferring native OS performance.
@@ -23,9 +25,9 @@ local search or migrate its journal between computers.
 Use the **same reviewed commit** on all hosts. Use a clean checkout, stable
 Rust, Git, Python 3.10+ with SQLite and TLS, and the OpenSSL command line
 on the coordinator. Work from the repository root. Substitute `python3`
-on Linux. Keep clocks synchronized and exclude sleep during timing.
+on Linux or macOS. Keep clocks synchronized and exclude sleep during timing.
 Use a private OS account and local disk. On Windows restrict the runs
-directory to that account using its ACL. On Linux use a private directory
+directory to that account using its ACL. On Unix use a private directory
 with mode 0700. Keep credentials, invitations and evidence outside shared
 folders. Review the [resource model](#limits-and-failure-handling).
 
@@ -33,7 +35,8 @@ On each computer run the following once. The second command writes the
 same five reviewable definitions locally. Use a fresh directory.
 
 ```sh
-cargo build --locked --release -p andar-bench
+python -m lab.slot
+python -m lab.doctor
 python -m lab.pilot prepare runs/pilot
 ```
 
@@ -82,7 +85,50 @@ the server IP. Transfer just the intended invitation (`north.invite` or
 worker under `runs/`. Never transfer the server key. A stolen unused
 invitation grants enrollment. Revoke a suspected alias immediately.
 
-## Workers on Windows and Linux
+## Add a computer with two public fingerprints
+
+Use a fresh alias, a distinct group for each physical computer and
+the **same pinned release** as the coordinator. Keep the existing
+group for another OS on the same host. Check the revision and the
+resource probes above. Choose either this method or a file invitation
+for each alias. Only the coordinator has to be reachable. Use a
+trusted channel to compare the two public fingerprints. Never share
+the contents of a worker file. All examples start in the checkout.
+
+On a new worker generate the local secret once and copy the printed
+request fingerprint to the operator.
+
+```sh
+python -m lab.pool --root runs/third request
+```
+
+With a running coordinator, replace REQUEST with that fingerprint.
+Send the resulting public certificate fingerprint back to the worker.
+
+```sh
+python -m lab.pool --root runs/pool approve third --group studio --request REQUEST
+```
+
+On the worker replace PIN and the example private address. This
+example admits only the local simulation definition. To schedule
+work, the operator can queue that definition once with --target third.
+Use a distinct campaign alias if its name already exists, changing
+both reviewed copies before enrollment.
+
+```sh
+python -m lab.pool --root runs/third join third --host 192.168.10.5 --pin PIN --allow experiments/local.json
+python -m lab.pool --root runs/third work
+```
+
+The public fingerprint is insufficient to enroll. The worker must
+prove possession of the original secret over pinned, IP-verified TLS.
+A wrong certificate stops the exchange before any secret is sent.
+Retry an interrupted join with the original root and identical arguments.
+After enrollment the one-time request is removed. Use the same work
+command after stopping or rebooting. No Codex session is required.
+For unattended use, review the limits and local schedule first.
+
+## Workers using file invitations
 
 After reviewing the definitions, enroll north once and start its loop.
 
@@ -108,7 +154,7 @@ On restart run the same `work` command with the original root. A second
 worker process cannot own the same root.
 
 For unattended startup use a Windows Task Scheduler task at logon or a
-Linux user service with the repository as its working directory, the
+Linux user service or a macOS LaunchAgent with the repository as its working directory, the
 absolute Python executable and the same `-m lab.pool --root runs/worker work`
 arguments. Use the same restricted account, prevent concurrent instances
 and keep the same Python environment, PATH and release build. Do not put
@@ -138,6 +184,9 @@ draining the old one. A new pool needs an explicit new budget.
    in the private ledger with the original outbox when reviewing delivery.
    The printed columns are campaign, depth, policy, control,
    signed changes in bytes, A p99 and A throughput, then verdict.
+   On the operator's computer, add
+   `--outbox runs/worker/job-failover-1/outbox.json` to audit to
+   verify the digest and replay the original in an isolated journal.
    Record physical separation manually. A group label cannot prove it.
 
 The automated `python -m lab.pool_check --buffered` exercise uses process
