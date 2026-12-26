@@ -90,7 +90,7 @@ const MAX_IN_FLIGHT: usize = 16;
 
 impl Pool {
     fn new(policy: Policy, budget: usize) -> io::Result<Self> {
-        let (_, slots) = Reader::capacity(budget)?;
+        let (_, slots) = Reader::capacity_for(policy, budget)?;
         Ok(Self {
             state: Mutex::new(State {
                 cache: Cache::new(policy, slots),
@@ -250,7 +250,11 @@ pub struct Reader {
 impl Reader {
     /// Effective allocation and usable slots including the fixed flight pool.
     pub fn capacity(budget: usize) -> io::Result<(usize, usize)> {
-        let fixed = size_of::<Reader>() + size_of::<Flight>() * MAX_IN_FLIGHT;
+        Self::capacity_for(Policy::Lru, budget)
+    }
+    pub fn capacity_for(policy: Policy, budget: usize) -> io::Result<(usize, usize)> {
+        let fixed =
+            size_of::<Reader>() + size_of::<Flight>() * MAX_IN_FLIGHT + policy.history_bytes();
         let space = budget
             .checked_sub(fixed)
             .ok_or(Error::other("budget cannot hold flight buffers"))?;
@@ -306,7 +310,7 @@ impl Reader {
         let cache = state.cache.allocated_bytes() - size_of::<Cache<Page>>();
         (
             size_of::<Self>() + size_of_val(&*state.flights) + cache,
-            cache / Cache::<Page>::PER_SLOT,
+            state.cache.capacity(),
         )
     }
 }
@@ -320,6 +324,23 @@ mod tests {
         time::{Duration, Instant},
     };
 
+    #[test]
+    fn nonresident_tags_reduce_capacity() {
+        for mib in [16, 24, 32] {
+            let budget = mib << 20;
+            let (total, slots) = Reader::capacity(budget).unwrap();
+            for name in ["ghost-1024-2", "feedback-4096-4", "second-16384-0"] {
+                let p = Policy::named(name).unwrap();
+                let (charged, n) = Reader::capacity_for(p, budget).unwrap();
+                assert!(charged <= budget && n < slots);
+                assert_eq!(
+                    charged,
+                    total + p.history_bytes() - (slots - n) * Cache::<Page>::PER_SLOT
+                );
+                assert!(Reader::capacity_for(p, p.history_bytes()).is_err());
+            }
+        }
+    }
     #[test]
     fn coalesces_and_releases_waiters() {
         exercise::<false>();

@@ -12,4 +12,5 @@ pub mod cache;
 #[path = "../../../policies/candidate.rs"]
 mod candidate;
 pub mod reader;
+pub mod reuse;
 pub mod store;

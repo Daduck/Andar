@@ -1,4 +1,8 @@
-use crate::{Key, candidate::Detector};
+use crate::{
+    Key,
+    candidate::Detector,
+    reuse::{Setting, Tracker},
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Policy {
@@ -19,6 +23,7 @@ pub enum Policy {
     Q15,
     W32T4,
     W16T12,
+    Reuse(Setting),
 }
 impl Policy {
     pub const SEARCH: [Self; 12] = [
@@ -40,10 +45,18 @@ impl Policy {
             .into_iter()
             .chain(Self::SEARCH)
             .find(|p| p.name() == name)
+            .or_else(|| Setting::named(name).map(Self::Reuse))
+    }
+    pub fn history_bytes(self) -> usize {
+        match self {
+            Self::Reuse(s) => s.bytes(),
+            _ => 0,
+        }
     }
     fn probation(self) -> Option<usize> {
         match self {
             Self::Resident2q => Some(4),
+            Self::Reuse(s) => s.probation(),
             Self::Q8 => Some(8),
             Self::Q2 => Some(2),
             Self::Q12 => Some(12),
@@ -93,6 +106,7 @@ impl Policy {
             Self::Q15 => "q15",
             Self::W32T4 => "w32t4",
             Self::W16T12 => "w16t12",
+            Self::Reuse(s) => s.name(),
         }
     }
 }
@@ -114,10 +128,12 @@ struct Slot {
 )]
 enum History {
     Streams(Detector),
+    Second(Tracker),
     Probation {
         first: usize,
         last: usize,
         len: usize,
+        tracker: Option<Tracker>,
     },
 }
 
@@ -152,13 +168,38 @@ impl<T> Cache<T> {
                     first: NONE,
                     last: NONE,
                     len: 0,
+                    tracker: match policy {
+                        Policy::Reuse(s) => Some(Tracker::new(s, capacity)),
+                        _ => None,
+                    },
                 },
-                _ => History::Streams(Detector::default()),
+                None => match policy {
+                    Policy::Reuse(s) if s.second() => History::Second(Tracker::new(s, capacity)),
+                    _ => History::Streams(Detector::default()),
+                },
             },
         }
     }
     pub fn allocated_bytes(&self) -> usize {
-        size_of::<Self>() + Self::PER_SLOT * self.slots.len()
+        size_of::<Self>()
+            + Self::PER_SLOT * self.slots.len()
+            + self.tracker().map_or(0, Tracker::bytes)
+    }
+    fn tracker(&self) -> Option<&Tracker> {
+        match &self.history {
+            History::Probation { tracker, .. } => tracker.as_ref(),
+            History::Second(t) => Some(t),
+            _ => None,
+        }
+    }
+    pub fn history_returns(&self) -> usize {
+        self.tracker().map_or(0, |t| t.returns)
+    }
+    pub fn capacity(&self) -> usize {
+        self.slots.len()
+    }
+    pub fn full(&self) -> bool {
+        self.used == self.slots.len()
     }
     pub fn keys(&self) -> impl Iterator<Item = Key> + '_ {
         self.slots[..self.used].iter().map(|s| s.key)
@@ -192,7 +233,9 @@ impl<T> Cache<T> {
     fn detach(&mut self, i: usize) {
         let Slot { prev, next, .. } = self.slots[i];
         let (first, last) = match &mut self.history {
-            History::Probation { first, last, len } if !self.slots[i].referenced => {
+            History::Probation {
+                first, last, len, ..
+            } if !self.slots[i].referenced => {
                 *len -= 1;
                 (first, last)
             }
@@ -246,7 +289,11 @@ impl<T> Cache<T> {
             return None;
         }
         if let History::Probation { first, len, .. } = self.history {
-            let (a, b) = if len > self.slots.len() * self.policy.probation().unwrap() / 16 {
+            let limit = self.tracker().map_or_else(
+                || self.slots.len() * self.policy.probation().unwrap() / 16,
+                Tracker::limit,
+            );
+            let (a, b) = if len > limit {
                 (first, self.oldest)
             } else {
                 (self.oldest, first)
@@ -277,6 +324,10 @@ impl<T> Cache<T> {
             self.touch(i);
             (self.values[i].as_ref(), admit, reset)
         } else {
+            let admit = match &mut self.history {
+                History::Second(t) => t.admit(key),
+                _ => admit,
+            };
             (None, admit, reset)
         }
     }
@@ -285,11 +336,19 @@ impl<T> Cache<T> {
         if !admit || self.find(key).is_some() {
             return false;
         }
+        let mut promote = false;
         let i = if self.used < self.slots.len() {
             self.used += 1;
             self.used - 1
         } else {
             let Some(i) = self.victim() else { return false };
+            if let History::Probation {
+                tracker: Some(t), ..
+            } = &mut self.history
+            {
+                promote = t.returning(key, self.slots.len());
+                t.remember(self.slots[i].key, !self.slots[i].referenced);
+            }
             let bucket = self.bucket(self.slots[i].key);
             let successor = self.slots[i].chain;
             let mut link = &mut self.buckets[bucket];
@@ -310,7 +369,11 @@ impl<T> Cache<T> {
         };
         self.buckets[bucket] = i;
         self.values[i] = Some(value);
-        if let History::Probation { first, last, len } = &mut self.history {
+        if !promote
+            && let History::Probation {
+                first, last, len, ..
+            } = &mut self.history
+        {
             self.slots[i].prev = *last;
             self.slots[i].next = NONE;
             if *last == NONE {
@@ -347,6 +410,43 @@ mod tests {
             false
         }
     }
+    #[test]
+    fn bounded_reuse_and_pins() {
+        for name in ["ghost-4096-2", "feedback-4096-4", "second-4096-0"] {
+            let policy = Policy::named(name).unwrap();
+            let mut c = Cache::new(policy, 3);
+            assert_eq!(
+                c.allocated_bytes(),
+                Cache::<Key>::new(Policy::Lru, 3).allocated_bytes() + policy.history_bytes()
+            );
+            for i in 0..3 {
+                assert!(!access(&mut c, k(i)));
+                if name.starts_with("second") {
+                    assert_eq!(c.keys().count(), i as usize);
+                    assert!(!access(&mut c, k(i)));
+                }
+                assert!(c.pin(k(i), true));
+            }
+            assert!(!c.fill(k(10), k(10), true));
+            assert!(c.pin(k(0), false));
+            assert!(c.fill(k(3), k(3), true));
+            assert!(!c.fill(k(3), k(3), true));
+            assert!(c.fill(k(0), k(0), true));
+            if name.starts_with("ghost") {
+                assert!(c.slots[c.find(k(0)).unwrap()].referenced);
+            }
+            assert!(c.history_returns() > 0);
+            for i in 0..3 {
+                assert!(access(&mut c, k(i)));
+            }
+            for b in 0..5000 {
+                access(&mut c, k((b * 17) % 47));
+                assert!(access(&mut c, k(1)));
+                assert!(access(&mut c, k(2)));
+            }
+        }
+    }
+
     #[test]
     fn golden() {
         let mut lru = Cache::new(Policy::Lru, 3);
