@@ -100,7 +100,10 @@ def evaluate(db, spec, identity, proof):
         job, state, data = record["job"], record["state"], record["data"]
         e.require(type(job) is int and job == next(local.pending(), None) and state in h.TERMINAL)
         fields = {"binding", "seconds", "cpu", "reason", "scores", "peak"}
-        e.require(set(data) in (fields, fields | {"source", "members"}))
+        extras = {"source", "members"}
+        if cfg["version"] == 3:
+            extras.add("context")
+        e.require(set(data) in (fields, fields | extras))
         req = local.request(job)
         attempt = req["attempt"]
         e.require(record["attempt"] == attempt and data["binding"] == e.digest(req), "identity")
@@ -135,6 +138,6 @@ def evaluate(db, spec, identity, proof):
     e.require(local.seconds <= limits["seconds"] and local.cpu <= limits["cpu_seconds"]
               and proof["state"] == "finished" and len(local.latest) == len(local.jobs)
               and all(r["state"] == "accepted" for r in local.latest.values()), "incomplete")
-    h.append(db, name, "finished")
+    h.append(db, name, "finished", size=proof["size"])
     public.project(h.History(db, name), "review")
     return local

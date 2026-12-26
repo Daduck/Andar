@@ -157,11 +157,17 @@ def cycle(root, client):
     return "delivered"
 
 
-def run(root, once):
+def run(root, once, until=None):
     client = read(root / "worker.json")
     with h.single_worker(root):
         previous = None
         while True:
+            if until:
+                acks = [read(p) for p in root.glob("job-*/ack.json")]
+                e.require(all(a.get("counted") is True for a in acks), "unaccepted campaign")
+                if len(acks) >= until:
+                    print("All local campaigns accepted", flush=True)
+                    return
             try:
                 status = cycle(root, client)
             except DISCONNECTED:
@@ -173,4 +179,9 @@ def run(root, once):
                 previous = status
             if once:
                 return
-            time.sleep(1 if status == "delivered" else 3)
+            # Keep short matched batches from missing each other's dispatch.
+            # Return to normal polling for the longer buffered campaigns.
+            if until and len(acks) < 10 and status != "offline":
+                time.sleep(.25)
+            else:
+                time.sleep(1 if status == "delivered" else 3)

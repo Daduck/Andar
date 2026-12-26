@@ -62,13 +62,14 @@ def approve(db, alias, group, request):
     event(db, "invited", alias=alias)
 
 
-def queue(db, spec, target=None, retries=1):
+def queue(db, spec, target=None, retries=1, held=False):
     cfg = spec["config"]
     e.require(0 <= retries <= 5 and spec["revision"] == settings(db)["revision"])
     e.require(not h.events(db, cfg["campaign"]))
-    db.execute("INSERT INTO tasks VALUES(?,?,?,?, 'queued')",
-               (cfg["campaign"], e.encode(spec), label(target) if target else None, retries))
-    event(db, "queued", cfg["campaign"])
+    state = "held" if held else "queued"
+    db.execute("INSERT INTO tasks VALUES(?,?,?,?,?)",
+               (cfg["campaign"], e.encode(spec), label(target) if target else None, retries, state))
+    event(db, state, cfg["campaign"])
 
 
 def remaining(db):
@@ -112,8 +113,8 @@ def control(db, action, name):
             close(db, row, "cancelled")
             return
     before, after = {"pause": ("queued", "paused"), "resume": ("paused", "queued"),
-                     "cancel": ("queued", "cancelled")}[action]
-    e.require(db.execute("UPDATE tasks SET state=? WHERE name=? AND (state=? OR (state='paused' AND ?='cancel'))",
+                     "release": ("held", "queued"), "cancel": ("queued", "cancelled")}[action]
+    e.require(db.execute("UPDATE tasks SET state=? WHERE name=? AND (state=? OR (state IN ('paused','held') AND ?='cancel'))",
                          (after, name, before, action)).rowcount, "invalid state")
     event(db, after, name)
 

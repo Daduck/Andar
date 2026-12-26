@@ -83,6 +83,21 @@ three alternating LRU/CLOCK calibration pairs and independent A/A
 before each comparison. Freeze at least five alternating pairs before
 dispatch. Raw levels, IQR and bands stay local to each reference.
 
+## Delivery throughput
+
+H6 uses five blocks of four small-profile simulation seeds per worker.
+Use disjoint inputs for the two workers. Schedule the same two batches
+serially and concurrently within each block, alternating which mode goes
+first. Keep dispatch, idle polling between serial claims and delivery in
+the elapsed interval from first grant to last acceptance. Require actual
+overlap in the concurrent mode. Report paired per-block differences,
+inclusive quartiles, totals, reservations and retries. This is a queue
+capacity check with no A/A timing qualification or engine speed claim.
+Dispatch only after both workers have enrolled. Hold confirmation until
+the full primary file panel has passed verification on both computers.
+
+## Interpretation
+
 A positive change indicates improvement. Use the existing inclusive
 IQR rule, exact serial reads, complete work, zero errors and a ten-second
 limit per scan. Require at least 20% fewer mixed file bytes and at most

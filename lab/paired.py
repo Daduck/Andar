@@ -173,7 +173,21 @@ def measure(directory, request, build, execute):
         source = request["source"]
         folder = directory.parent / f'0-{source["attempt"]}' / "source"
         e.require(e.file_hash([folder / "pages.andar"]) == source["sha256"], "snapshot")
-    return run_pair(directory, request, execute, source, folder)
+    if request.get("version") != 3:
+        return run_pair(directory, request, execute, source, folder)
+    import os
+    import time
+    from . import precision
+    begin = time.time()
+    before = precision.busy_ticks()
+    scores, proof = run_pair(directory, request, execute, source, folder)
+    busy = precision.load_between(before, precision.busy_ticks())
+    try:
+        load = os.getloadavg()[0] if busy is None else None
+    except (AttributeError, OSError):
+        load = None
+    proof["context"] = dict(start=begin, finish=time.time(), busy=busy, load=load)
+    return scores, proof
 
 
 def run_pair(directory, request, execute, source, folder):
