@@ -55,6 +55,11 @@ in a fresh root after the guarded build. Reconcile it offline. Longer studies
 are opt-in. Preserve prior evidence and freeze the [protocol](experiments/reuse-study.md)
 before measuring. Keep independent checks out of the optimizer.
 
+For a physical replication change, also run `python -m lab.doctor` and
+`python -m lab.replica_check` on a clean locked release. The latter uses
+historical diagnostic inputs in a temporary directory. Keep the approved
+[physical study](experiments/physical-run.md) separate from tests and CI.
+
 For the optional browser check, serve a journal with at least one real
 accepted job. From the repository root, using Playwright CLI 0.1.27 with
 a local browser, run `playwright-cli open http://127.0.0.1:8765/` followed

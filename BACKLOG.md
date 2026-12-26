@@ -55,9 +55,8 @@ and diagnosis. The performance target remains unresolved across depths.
       cover the protocol on one physical machine.
 - [x] Reconcile a separate native ARM64 [functional replay](experiments/reuse-screening.md#independent-arm64-replay).
       Keep different allocation counts visible.
-- [ ] Qualify another physical worker. For a native macOS worker first
-      add and test resource sampling, build validation and monitor
-      support. Keep the Windows and Linux paths covered. Repeat one job
+- [x] Add native macOS probes, release checks, worker enrollment and monitor labels.
+- [ ] Qualify another physical worker. Repeat one job
       on the second host and compare local deltas.
       Follow the [physical acceptance checklist](docs/private-pool.md#physical-acceptance-exercise).
       Verify distinct jobs, an independent mixed comparison and one late
@@ -104,10 +103,20 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] Reconcile the [2,678 pairs](experiments/reuse-results.md) at both
       primary depths and diagnostic depth 4. Retire the three independent
       inputs. Retain the defaults and preserve all partial panels.
-- [ ] On separate hardware, predeclare fresh mixed, repeat and A-alone
-      checks. Measure stability before judging the p99 penalty.
+
+### 4e · Physical replication
+
+- [x] [Preregister](experiments/physical-study.md) fresh mixed, repeat and
+      A-alone checks, along with a matched test of completed work per hour.
+- [ ] Verify deterministic replay and resource accounting on both hosts.
+- [ ] Measure stability before judging the p99 penalty. Distinguish common
+      duration from local selection and retire all confirmation inputs.
 - [ ] Test the control transition between 2,049 and 2,176 pages using
       fixed references as well as the calibrated reference.
+
+- [ ] Reconcile the complete [physical run](experiments/physical-run.md).
+      Review disagreement, resolved subthreshold results and exclusions
+      in the monitor. Record the decision on defaults.
 
 ### 5a–5c · Establish where storage helps
 
