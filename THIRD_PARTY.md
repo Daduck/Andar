@@ -18,6 +18,9 @@ standard-library only. The CLI uses serde_json for machine-readable results.
 
 The local coordinator uses the existing Python 3.10+ runtime and standard
 library SQLite support. The website has no external runtime dependencies.
+The optional private pool uses the system [OpenSSL](https://github.com/openssl/openssl)
+CLI for certificate creation (Windows 4.0.0, Ubuntu 3.0.13, Apache-2.0)
+and Python's standard TLS client and server. No key is bundled.
 Optional browser verification used [Playwright CLI](https://github.com/microsoft/playwright-cli)
 0.1.27 (Apache-2.0) from npm. It is not bundled.
 

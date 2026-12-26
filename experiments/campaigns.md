@@ -63,6 +63,15 @@ evaluations, whichever comes first. Reserve part of the allowance for repeats.
 Count builds, failures and retries against the time budget. These values are
 illustrative. Require explicit limits in each campaign.
 
+## Private pool pilot
+
+The [operating guide](../docs/private-pool.md) covers reviewed definitions,
+hardware groups, HTTPS and the two-host acceptance checklist. A lease is
+one complete local campaign with one immutable alias. The coordinator
+reconstructs its E1 requests and validates the whole receipt before
+committing scores. Distinct aliases preserve independent repetitions.
+Use [v2 controls](policy-study.md) for the expanded buffered policy set.
+
 ## Leaving the lab running after E3 and E4
 
 The operator chooses allowed work, available hours, machine limits and an

@@ -54,5 +54,6 @@ Keep competing builds off a timed host, including other lab roots and VMs.
 Cancel or pause the campaign, stop the website and retain its private root.
 Keep the originating checkout and binary to reproduce the measurements.
 The standalone CLI and immutable storage format remain usable independently.
-Start a fresh root for an incompatible journal version. Cross-machine leases,
-untrusted candidates, publication and promotion require separate decisions.
+Start a fresh root for an incompatible journal version. [Private leases](0007-private-pull.md)
+extend this journal in a dedicated pool root. Untrusted candidates,
+publication and promotion require separate decisions.

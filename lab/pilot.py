@@ -2,7 +2,6 @@
 
 import argparse
 from contextlib import closing
-import json
 from pathlib import Path
 import sqlite3
 
@@ -14,7 +13,7 @@ def definitions():
     for alias, workload in (("north-repeat", "repeat"), ("south-shuffle", "shuffle"),
                             ("north-mixed", "mixed"), ("south-mixed", "mixed")):
         yield study.definition(workload) | dict(campaign=alias)
-    yield json.loads((e.ROOT / "experiments/local.json").read_bytes()) | dict(campaign="failover")
+    yield study.definition("shift-after") | dict(campaign="failover")
 
 
 def audit(db):

@@ -39,6 +39,11 @@ worker, resumes with the server offline, restarts on the same loopback URL,
 checks byte-identical exports, tests cancellation and exhausts trial and
 storage limits. Avoid running it alongside timing studies.
 
+For changes to the private pool, also run `python -m lab.pool_check --buffered`
+with OpenSSL on PATH. It creates temporary credentials and starts private
+loopback processes. This verifies recovery on one host. Use the [pilot](docs/private-pool.md)
+for distinct hardware. Never attach a private worker to CI.
+
 For the optional browser check, serve a journal with at least one real
 accepted job. From the repository root, using Playwright CLI 0.1.27 with
 a local browser, run `playwright-cli open http://127.0.0.1:8765/` followed

@@ -1,7 +1,8 @@
 # 0004 · Continuous experiments on one or more computers
 
 **Status** · E1 and E2 run locally under the [local journal decision](0005-local-journal.md).
-Transport, enrollment, public hosting and search remain open for later review.
+[Private transport and enrollment](0007-private-pull.md) are available for
+the E3 pilot. Physical acceptance, public hosting and search remain open.
 
 ## Decision
 
