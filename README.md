@@ -76,6 +76,12 @@ In the [first one-host series](experiments/local-results.md) both searches
 selected the same setting. It saved about 20% on mixed and more than
 doubled file traffic on repeat. No variant qualified for promotion.
 
+The [reuse study](experiments/reuse-study.md) adds a seeded random arm,
+three bounded policy families and separate measurement-quality checks.
+For a first simulation, follow the [short explore preset](experiments/campaigns.md#precision-and-reuse-search).
+For longer studies the monitor shows the search history, per-database
+traffic, signed changes, uncertainty and independent checks.
+
 [Monitor guide](docs/progress-website.md) · [Verification](AGENTS.md#verification) ·
 [Research plan](PLAN.md) · [Backlog](BACKLOG.md) ·
 [Campaign protocol](experiments/campaigns.md) ·

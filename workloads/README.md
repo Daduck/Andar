@@ -53,7 +53,7 @@ future keys, scan labels or answers to the policy.
 IDs 0–11 remain the original development set. The [local search](../experiments/local-search.md)
 also reverses consecutive groups of 16 requests within each warm and
 measured phase of mixed during simulation. This replay never changes the
-trace format. ID 12 stays out of the scheduler's selection inputs.
+trace format. ID 12 stays out of E4 selection. E5 treats it as a development control.
 
 The permutation RNG is SplitMix64 seeded with the trial seed XOR
 `0x52324f5244455202`. Draw separately from A, swapping each descending
@@ -61,6 +61,31 @@ position with an unbiased position between zero and itself inclusive.
 The repeated range is 2,048 pages on small at **both** byte budgets.
 Changing the cache leaves the workload unchanged. Cold groups preserve
 the multiset of scan keys. Reuse controls deliberately change it.
+
+## Bounded reuse study
+
+The [4d experiment](../experiments/reuse-study.md) appends schedule IDs
+to the study format. Keep the synthetic small profile and A ordering.
+Each added schedule contains exactly 32,768 measured B requests.
+A partial final pass stops at the common request count.
+
+| ID | Schedule | B sequence |
+|---|---|---|
+| 13–18 | range-N | Cycle through 1,536, 2,016, 2,047, 2,049, 2,176 or 3,072 pages |
+| 19–21 | below, at, above | Cycle through floor(0.75, 1 or 1.25 times LRU slots) at the current cap |
+| 22 | twice | Repeat the first 2,048 pages once, then resume cold reads at offset 4,096 |
+| 23–24 | gap-short, gap-long | Insert 256 or 8,192 distinct B reads before that second pass |
+| 25 | overlap | Alternate two 2,048-page ranges with 1,024 pages in common |
+| 26 | interleaved | Alternate individual requests into two disjoint 1,024-page cycles |
+| 27 | partial | Cycle over 2,048 pages and shuffle every other 16-page group |
+| 28 | return-jitter | Cycle across three 2,048-page ranges offset by 512 pages and shuffle within eights |
+
+Use IDs 0–27 plus the separate reverse-16 replay in simulation.
+Reserve ID 28 for the independently frozen checks. Unlike the original
+fixed repeat, the relative cases scale with the control's capacity at
+16, 24 and 32 MiB. Keep that range fixed across policies even when a
+larger tag table reduces usable slots. File comparisons use only 32 MiB.
+A gap counts B requests. It adds no artificial wall-clock sleep.
 
 ## Planned workloads
 
