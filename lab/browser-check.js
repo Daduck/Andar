@@ -31,6 +31,13 @@ async page => {
     return run;
   };
   const sample = {version:1,campaigns:[fixture("lru","fixture-a"),fixture("clock","fixture-b")]};
+  sample.pools = [{ttl:10, workers:[
+    {machine:"Linux 1",group:1,seen:new Date().toISOString(),activity:"active"},
+    {machine:"Linux 2",group:2,seen:"2025-01-03T10:00:00Z",activity:"idle"}],
+    leases:[{machine:"Linux 1",state:"active",generation:2,progress:1,name:"fixture-a"}],
+    tasks:[{name:"fixture-a",total:2,state:"active"}],
+    log:[{time:"2026-01-03T10:00:00Z",name:"fixture-a",state:"late",generation:1,machine:"Linux 2"}],
+    remaining:{seconds:30,cpu_seconds:60,trials:3,disk_mib:50}}];
   let fresh = true;
   await page.route("**/progress.json", route => route.fulfill({
     json:sample, headers:{"X-Fresh":fresh?"1":"0"}
@@ -38,8 +45,16 @@ async page => {
   try {
     for (const width of [1366,375]) {
       await page.setViewportSize({width,height:900});
+      sample.pools[0].workers[0].seen = new Date().toISOString();
       await page.goto(base);
       await page.getByText("Connected",{exact:true}).waitFor();
+      const workers = page.locator("#workers");
+      for (const label of ["Busy","Offline","1 / 2"]) expect((await workers.innerText()).includes(label),label);
+      await workers.locator("summary").click();
+      expect((await workers.innerText()).includes("Late"),"late delivery missing");
+      await page.locator("#matrix summary").click();
+      expect((await page.locator("#matrix").innerText()).includes("−10%"),"matrix missing");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),"matrix overflow");
       const panels = page.locator(".panel");
       expect(await panels.count()===2 && await page.locator(".point").count()===4, "series or exclusions");
       const content = await page.locator("#charts").innerText();

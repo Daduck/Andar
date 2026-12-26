@@ -6,6 +6,7 @@
   <title>Experiment monitor · AndarDB</title>
   <link rel="icon" href="/mark.svg">
   <link rel="stylesheet" href="/style.css">
+  <script src="/overview.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -24,6 +25,7 @@
     <div class="stamp"><span id="recorded"></span><span id="refreshed"></span></div>
   </div>
   <section id="activity" aria-label="Campaign activity"></section>
+  <section id="workers" aria-label="Private workers" hidden></section>
   <section id="progress">
     <div class="heading"><h2>Progress</h2>
       <div class="line"><button id="toggle" type="button" aria-expanded="false" aria-controls="filters">Filters</button>
@@ -46,6 +48,7 @@
       <label>Horizontal axis<select id="axis"><option value="time">Completion time · UTC</option><option value="hours">Worker hours</option></select></label>
     </div>
     <p class="hint">Positive means better. Each panel keeps one reference, budget and machine. Estimates include earlier pairs in the series. Use Stage to inspect A/A and observer costs.</p>
+    <section id="matrix" aria-label="Policy matrix" hidden></section>
     <div id="charts"></div>
   </section>
   <section id="log">

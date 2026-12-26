@@ -117,3 +117,20 @@ footer{padding:35px 0}
  td:before{content:attr(data-label);font:12px system-ui;color:var(--muted);text-align:left}
 }
 @media(max-width:400px){nav a{display:none}}
+
+.s4{stroke:#00729e}.s5{stroke:#ae315e}
+.f4{fill:#00729e;background:#00729e}.f5{fill:#ae315e;background:#ae315e}
+#workers{margin:0 0 24px}
+.worker-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:12px;margin:12px 0}
+.worker,#workers details,#matrix{background:white;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+.worker{padding:16px}
+.worker .line{margin-bottom:8px}
+#workers details{margin:10px 0}
+#workers summary,#matrix summary{padding:14px 18px;font-weight:600}
+#matrix svg{display:block;width:88px;margin:4px 0 0 auto;stroke:currentColor}
+#matrix line:first-child{stroke:var(--ink)}
+#matrix line:last-child{stroke-width:5}
+#matrix td{vertical-align:top}
+@media(min-width:661px) and (max-width:950px){
+ #matrix .detail{overflow-x:auto}
+}

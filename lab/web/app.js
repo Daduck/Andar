@@ -22,7 +22,7 @@ const tone = n => n > 0 ? "good" : n < 0 ? "bad" : "";
 const stamp = date => date.slice(0, 19).replace("T", " ");
 const duration = s => s == null ? "Running" : s < 60 ? fmt(s, 1) + " s" :
   Math.floor(s / 60) + "m " + Math.floor(s % 60) + "s";
-const names = {lru:"LRU", clock:"CLOCK", direct:"Uncached", "scan-resistant":"Scan-resistant",
+const names = {"window-32":"Window 32", "resident-2q":"Resident 2Q", lru:"LRU", clock:"CLOCK", direct:"Uncached", "scan-resistant":"Scan-resistant",
   noise:"A/A", calibration:"Calibration", overhead:"Observer cost", comparison:"Comparison",
   simulation:"Simulation", buffered:"Buffered file", alone:"A alone", mixed:"Mixed",
   uniform:"Uniform", shift:"Hot shift", scan:"Scan alone", created:"Ready", resume:"Resumed",
@@ -33,11 +33,14 @@ const measures = {
   A_p99_ns:"A · p99 (ns)", A_requests_per_second:"A · requests/s", B_p99_ns:"B · p99 (ns)",
   B_requests_per_second:"B · requests/s", B_requests:"B · completions",
   p99_ns:"Overall p99 (ns)", requests_per_second:"Total requests/s", scan_seconds:"B · scan (s)",
-  cpu_seconds:"CPU (s)", peak_rss_bytes:"Peak RSS (bytes)", device_bytes:"Device bytes"
+  cpu_seconds:"CPU (s)", peak_rss_bytes:"Peak RSS (bytes)", device_bytes:"Device bytes",
+  A_p50_ns:"A · p50 (ns)", A_p95_ns:"A · p95 (ns)", A_file_reads:"A · file reads",
+  B_file_reads:"B · file reads", A_cache_hits:"A · cache hits", B_cache_hits:"B · cache hits",
+  slots:"Cache slots", shared:"Shared reads", metadata_and_flights_bytes:"Cache overhead (bytes)"
 };
 const target = key => ["source_bytes","file_bytes"].includes(key) ? 20 :
-  key.startsWith("A_") ? -5 : null;
-const colors = {"scan-resistant":0, clock:1, direct:2, lru:3};
+  ["A_p99_ns","A_requests_per_second"].includes(key) ? -5 : null;
+const colors = {"scan-resistant":0, clock:1, direct:2, lru:3, "window-32":4, "resident-2q":5};
 const match = (key, value) => !$(key).value || $(key).value === String(value);
 let data = [], limit = 30, last = "", refreshed = 0, failures = 0;
 
@@ -53,8 +56,8 @@ function filters() {
   const list = (id, values, all) =>
     options(id, [...new Set(values)].map(v => [String(v), title(String(v))]), all);
   list("campaign", data.map(c => c.alias), "All campaigns");
-  list("workload", ["mixed","alone","shift","uniform","scan"], "All workloads");
-  list("candidate", ["scan-resistant","clock","lru","direct"], "All candidates");
+  list("workload", ["mixed","alone","shift","uniform","scan",...data.map(c => c.workload || "mixed")], "All workloads");
+  list("candidate", ["scan-resistant","window-32","resident-2q","clock","lru","direct"], "All candidates");
   list("machine", data.map(c => c.machine), "All machines");
   list("layer", ["simulation","buffered"], "All layers");
   list("profile", ["small","tiny"], "All datasets");
@@ -196,7 +199,7 @@ function detail(c, a, key) {
   const stage = title(a.stage), counted = a.state === "accepted";
   const desc = box("detail",make("p",[
     c.alias, c.machine, title(c.layer), c.profile, stage, "Depth " + a.depth,
-    "Seed " + a.seed, "Reference " + title(a.reference)
+    "Generator v" + (c.generator || 1), "Seed " + a.seed, "Reference " + title(a.reference)
   ].join(" · ")));
   desc.append(make("p",counted ? "Verified · Included in " + stage + " results." :
     a.state === "running" ? "Awaiting verification." : "Excluded · " + (a.reason || a.state)));
@@ -205,6 +208,14 @@ function detail(c, a, key) {
     a.stage === "noise" ? "How much do identical trials vary?" :
     "Can admission or replacement reduce scan interference for A?";
   desc.append(make("p",question));
+  if (c.generator === 2) {
+    const policy = {"window-32":"Eight distinct blocks in a trailing 32-block window.",
+      "resident-2q":"FIFO probation with a protected LRU and a quarter-capacity split.",
+      "scan-resistant":"Exact consecutive scan detector."};
+    desc.append(make("p",policy[a.candidate] || "Control policy."));
+    if (c.profile === "small") desc.append(small("Standard study definition · python -m lab.study definition " +
+      c.workload + " --seed " + a.seed + " · Compare with the recorded limits before rerunning."));
+  }
   if (a.scores.length) {
     desc.append(table(["Metric","Workload","Candidate","Reference","Measured","Change","Series"],
       a.scores.map(s => [measures[s.metric],title(s.workload),title(s.candidate),fmt(s.reference,6),
@@ -262,7 +273,7 @@ function render() {
       const eligible = s => match("candidate",s.candidate) && match("workload",s.workload);
       if (a.scores.length ? !a.scores.some(eligible) :
           (a.candidate && !match("candidate",a.candidate)) ||
-          (c.layer === "buffered" && !match("workload","mixed"))) continue;
+          (c.layer === "buffered" && !match("workload",c.workload || "mixed"))) continue;
       if (match("outcome",a.state)) trials.push({c,a});
       if (a.state !== "accepted" || (!$("stage").value && !["simulation","comparison"].includes(a.stage))) continue;
       for (const s of a.scores.filter(eligible)) {
@@ -274,6 +285,7 @@ function render() {
       }
     }
   }
+  matrix(trials);
   const charts = [...groups.values()].sort((one,two) =>
     Number(two[0].s.workload === "mixed") - Number(one[0].s.workload === "mixed"));
   $("charts").replaceChildren(...charts.map(panel));
@@ -288,6 +300,7 @@ function render() {
 }
 
 function health() {
+  document.querySelectorAll("#workers .badge").forEach(s => s.onTick?.());
   const stale = failures >= 2 || (refreshed && Date.now()-refreshed > 10500);
   $("health").textContent = stale ? "Stale data" : refreshed ? "Connected" : "Connecting";
   $("health").classList.toggle("stale", Boolean(stale));
@@ -300,10 +313,11 @@ async function refresh() {
     if (last !== raw) {
       const snapshot = JSON.parse(raw);
       if (snapshot.version !== 1) throw Error();
+      showPools(snapshot.pools || []);
       data = snapshot.campaigns;
       filters();
       render();
-      const latest = data.map(c => c.updated).sort().at(-1);
+      const latest = data.map(c => c.updated).concat((snapshot.pools || []).flatMap(p => p.log.map(r => r.time))).sort().at(-1);
       $("recorded").textContent = latest ? "Last event " + stamp(latest) + " UTC" : "No events";
       last = raw;
     }
