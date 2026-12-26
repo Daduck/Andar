@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from . import evidence as e, fleet as f, history as h, overview, receipt
+from . import evidence as e, fleet as f, history as h, overview, pilot, receipt
 
 
 class Fleet(unittest.TestCase):
@@ -98,6 +98,25 @@ class Fleet(unittest.TestCase):
         self.assertNotIn("host", e.encode(view))
         self.assertNotIn(self.auth["one"]["token"], e.encode(view))
         self.assertEqual(view["log"][-1]["state"], "conflict")
+
+    def test_pilot_requires_late_result_after_acceptance(self):
+        with self.assertRaisesRegex(e.Invalid, "loopback"):
+            pilot.audit(self.db)
+        self.send("one")
+        self.send("two", at=11)
+        proof = self.pack()
+        self.send("one", "submit", 12, gen=1, name="first", proof=proof)
+        self.send("two", "submit", 13, gen=2, name="first", proof=proof)
+        accepted = self.db.execute("SELECT * FROM leases WHERE state='accepted'").fetchone()
+        for raw in (None, {"state": "lost"}):
+            if raw:
+                self.send("one", "submit", 14, gen=1, name="first", proof=raw)
+            with self.assertRaisesRegex(e.Invalid, "missing late result"):
+                pilot.check_failover(self.db, "first", accepted, "one")
+        self.send("one", "submit", 15, gen=1, name="first", proof=proof)
+        pilot.check_failover(self.db, "first", accepted, "one")
+        with self.assertRaises(e.Invalid):
+            pilot.check_failover(self.db, "first", accepted, "vm")
 
     def test_no_partial_import(self):
         self.send("one")

@@ -122,8 +122,11 @@ draining the old one. A new pool needs an explicit new budget.
    Restart north to deliver the late receipt. The original remains
    excluded. Verify that the independent E1 CLI still runs offline.
 4. Run `python -m lab.pilot audit runs/pool`. It checks aliases,
-   definitions, distinct host profiles and groups, expiry, retry and late
-   delivery. The printed columns are campaign, depth, policy, control,
+   complete definitions, consistent worker assignments, distinct host
+   profiles and groups, expiry and a late submission after acceptance.
+   A worker-loss notice alone fails the check. Compare the late digest
+   in the private ledger with the original outbox when reviewing delivery.
+   The printed columns are campaign, depth, policy, control,
    signed changes in bytes, A p99 and A throughput, then verdict.
    Record physical separation manually. A group label cannot prove it.
 
@@ -172,7 +175,10 @@ optional buffered job. Two real worker processes used simulated groups.
 The rehearsal covered concurrent independent campaigns, a repeated
 candidate, a killed worker, coordinator restart, a disconnected outbox,
 expiry, reassignment, a late original, identical redelivery, conflicting
-redelivery and revocation. The regenerated export was byte-identical.
+redelivery and revocation. A second loss scenario lets the original
+worker finish offline, accepts a full retry and delivers the original
+receipt last. Its digest must match the outbox and the accepted campaign
+must remain byte-for-byte unchanged. The regenerated export was byte-identical.
 The monitor identifies loopback groups and the physical audit rejects
 them.
 

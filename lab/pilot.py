@@ -17,35 +17,58 @@ def definitions():
     yield study.definition("shift-after") | dict(campaign="failover")
 
 
+def check_failover(db, name, lease, original):
+    """Receipt order comes from the coordinator, independent of worker clocks."""
+    lost = db.execute("SELECT * FROM leases WHERE name=? AND state='expired' AND gen=1", (name,)).fetchone()
+    e.require(lost and lost["alias"] == original and lost["physical"] != lease["physical"]
+              and lease["gen"] == 2, "expiry")
+    events = db.execute("""SELECT seq, state, alias, gen, digest FROM ledger
+                           WHERE name=? ORDER BY seq""", (name,)).fetchall()
+    scored = [r for r in events if r["state"] == "accepted"]
+    e.require(len(scored) == 1 and scored[0]["alias"] == lease["alias"] and scored[0]["gen"] == 2
+              and scored[0]["digest"] == lease["receipt"], "acceptance")
+    e.require(any(r["state"] == "late" and r["gen"] == 1 and r["alias"] == original
+                  and r["seq"] > scored[0]["seq"] and r["digest"]
+                  and r["digest"] != e.digest({"state": "lost"}) for r in events),
+              "missing late result after acceptance")
+
+
 def audit(db):
     e.require(not ipaddress.IPv4Address(fleet.settings(db)["host"]).is_loopback, "loopback pilot")
-    groups, hosts = set(), set()
+    machines = {}
+    results = []
     for cfg in definitions():
         name = cfg["campaign"]
         lease = db.execute("SELECT * FROM leases WHERE name=? AND state='accepted'", (name,)).fetchone()
         e.require(lease, "missing accepted " + name)
         local = history.History(db, name)
-        e.require(local.config == cfg and local.control == "finished", "changed campaign")
+        e.require(local.config == cfg and local.control == "finished" and local.jobs
+                  and len(local.latest) == len(local.jobs)
+                  and all(a["state"] == "accepted" for a in local.latest.values()), "incomplete campaign")
         view = public.project(local, "local")
+        alias = "south" if name == "failover" else name.split("-")[0]
+        machine = (lease["physical"], local.plan["identity"]["host"])
+        e.require(lease["alias"] == alias and machines.setdefault(alias, machine) == machine,
+                  "wrong worker")
         if name == "failover":
-            lost = db.execute("SELECT * FROM leases WHERE name=? AND state='expired' AND gen=1", (name,)).fetchone()
-            e.require(lost and lost["physical"] != lease["physical"] and lease["gen"] == 2, "expiry")
-            e.require(db.execute("SELECT 1 FROM ledger WHERE name=? AND gen=1 AND state='late'",
-                                 (name,)).fetchone(), "late")
-            continue
-        e.require(name.startswith(lease["alias"] + "-"), "wrong worker")
-        if cfg["workload"] == "mixed":
-            groups.add(lease["physical"])
-            hosts.add(local.plan["identity"]["host"])
+            check_failover(db, name, lease, "north")
+        elif cfg["workload"] == "mixed":
+            pending = {(depth, policy) for depth in cfg["depths"] for policy in ("window-32", "resident-2q")}
             for a in view["attempts"]:
-                if a["stage"] != "comparison" or a["candidate"] not in ("window-32", "resident-2q"):
+                key = a["depth"], a["candidate"]
+                if a["state"] != "accepted" or a["stage"] != "comparison" or key not in pending:
                     continue
                 stats = {s["metric"]: s for s in a["scores"]}
-                if stats["file_bytes"]["count"] == 5:
-                    print(name, a["depth"], a["candidate"], "vs", a["reference"],
-                          *(round(stats[k]["median"], 2) for k in
-                            ("file_bytes", "A_p99_ns", "A_requests_per_second")), a["decision"])
-    e.require(len(groups) == len(hosts) == 2, "need distinct resource groups and host profiles")
+                if stats["file_bytes"]["count"] == cfg["pairs"]:
+                    pending.remove(key)
+                    results.append((name, *key, "vs", a["reference"],
+                                    *(round(stats[k]["median"], 2) for k in
+                                      ("file_bytes", "A_p99_ns", "A_requests_per_second")), a["decision"]))
+            e.require(not pending, "missing mixed comparisons")
+    e.require(all(a != b for a, b in zip(machines["north"], machines["south"])),
+              "need distinct resource groups and host profiles")
+    for row in results:
+        print(*row)
     print("Journal checks passed. Physical separation requires operator confirmation.")
 
 

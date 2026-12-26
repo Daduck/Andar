@@ -10,7 +10,7 @@ import sys
 import tempfile
 import time
 
-from . import agent, evidence as e, history as h, public, transport
+from . import agent, evidence as e, history as h, pilot, public, transport
 from .check import check, stop, wait_until
 
 
@@ -132,13 +132,15 @@ def exercise(root, buffered=False):
         server = serve()
         cli(left, "work", "--once")
         before = h.events(db, "delayed")
-        check(count("leases WHERE name='delayed' AND gen=2 AND state='accepted'") == 1, "retry")
+        accepted = db.execute("SELECT * FROM leases WHERE name='delayed' AND state='accepted'").fetchone()
+        check(accepted and accepted["gen"] == 2, "retry")
         cli(right, "work", "--once")
         check(agent.read(outbox.with_name("ack.json")) == dict(status="late", counted=False)
               and h.events(db, "delayed") == before and count(
                   "events WHERE campaign='delayed' AND state='accepted'") == 8, "late score")
         check(db.execute("SELECT digest FROM ledger WHERE name='delayed' AND state='late'").fetchone()[0]
               == e.digest(original), "lost original receipt binding")
+        pilot.check_failover(db, "delayed", accepted, "right")
         cli(coordinator, "revoke", "left")
         finish(start(left, "work", "--once"), False)
         stop(server)
