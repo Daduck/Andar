@@ -49,8 +49,10 @@ and diagnosis. The performance target remains unresolved across depths.
 
 - [x] Implement private worker enrollment, capability matching, leases and
       heartbeats under the [private transport decision](docs/decisions/0007-private-pull.md).
-- [ ] Test two workers, lease expiry, late and duplicate submissions, network
+- [x] Test two workers, lease expiry, late and duplicate submissions, network
       loss and coordinator restart. Verify isolated machine histories.
+      [Loopback and cross-OS checks](docs/private-pool.md#local-verification-record)
+      cover the protocol on one physical machine.
 - [ ] Repeat one job on a second physical host and compare local deltas.
       Follow the [physical acceptance checklist](docs/private-pool.md#physical-acceptance-exercise).
       Verify distinct jobs, an independent mixed comparison and one late

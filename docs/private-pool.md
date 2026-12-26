@@ -164,3 +164,22 @@ from the physical checklist. Do not run checks during timing studies.
   heartbeat. Disconnected work can continue until its local deadline.
   Late, invalid and conflicting receipts cannot score. The operator
   controls retries. No result authorizes deployment or promotion.
+
+## Local verification record
+
+Windows and Ubuntu under WSL2 each ran the loopback check with the
+optional buffered job. Two real worker processes used simulated groups.
+The rehearsal covered concurrent independent campaigns, a repeated
+candidate, a killed worker, coordinator restart, a disconnected outbox,
+expiry, reassignment, a late original, identical redelivery, conflicting
+redelivery and revocation. The regenerated export was byte-identical.
+The monitor identifies loopback groups and the physical audit rejects
+them.
+
+A separate cross-OS check at revision `9692dd4` used an Ubuntu coordinator
+and a Windows worker over loopback. All eight simulation seeds were
+accepted. A Windows worker and a Linux worker then ran the same tiny
+repeat definition at depth 1 under separate aliases in one physical group.
+Both sets of 33 pairs were accepted. This checked portable inputs, local
+executable binding and independent receipts. These runs are transport
+checks only. Two physically separate computers remain unverified.

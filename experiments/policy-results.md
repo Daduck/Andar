@@ -95,3 +95,75 @@ Use the separate probe pairs to assess observation costs. At depth 16
 on seed 42, instrumenting exact, window and resident 2Q reduced median
 paired A throughput by 38.05%, 41.59% and 39.59% respectively. Do not
 substitute instrumented latency for the comparison series.
+
+## Confirmation and decision
+
+The reserved seed 101 repeated the mixed campaign with fresh calibration
+and all three depths. LRU won calibration across the study. The following
+are **separate depth-16 series**, five uninstrumented pairs each. Brackets
+give the inclusive paired IQR in percentage points. Neither a favorable
+point estimate nor an improvement in one metric passes the joint target.
+
+| Seed and policy | File bytes | A p99 | A throughput |
+|---|---:|---:|---:|
+| 42 · CLOCK | −6.88 [−6.90, −6.86] | +3.34 [−5.14, +14.51] | −2.04 [−9.95, −0.26] |
+| 42 · Uncached | −150.53 [−150.57, −150.53] | +89.61 [+89.45, +90.24] | +134.71 [+132.86, +152.22] |
+| 42 · Exact | +1.92 [+1.49, +4.08] | +10.83 [−4.71, +15.74] | +3.13 [−2.91, +5.47] |
+| 42 · Window 32 | +19.73 [+19.65, +19.76] | +12.76 [+5.05, +20.75] | +32.13 [+22.19, +35.54] |
+| 42 · Resident 2Q | +19.81 [+19.80, +19.81] | +2.96 [−0.26, +15.36] | +9.53 [+4.33, +10.24] |
+| 101 · CLOCK | −6.80 [−6.82, −6.79] | +3.65 [+2.87, +7.75] | +0.80 [−1.81, +4.10] |
+| 101 · Uncached | −149.71 [−149.71, −149.68] | +85.29 [+83.82, +86.27] | +111.84 [+95.28, +114.09] |
+| 101 · Exact | +2.38 [+2.19, +2.81] | −14.81 [−14.87, −2.90] | −0.88 [−5.35, +0.96] |
+| 101 · Window 32 | +20.27 [+20.16, +20.27] | +6.85 [+6.57, +7.84] | +23.06 [+22.81, +25.25] |
+| 101 · Resident 2Q | +20.23 [+20.23, +20.24] | +6.41 [+4.96, +8.76] | +14.37 [+6.24, +14.72] |
+
+A/A bands for p99 were 8.76% and 22.79% on seeds 42 and 101.
+Throughput bands were 2.40% and 7.16%. The byte direction replicated,
+but the 20% threshold did not. Both new policies missed it at depth 16
+on seed 42. Neither can resolve the p99 guardrail on either seed.
+At depth 1 window saved 20.40% and 20.76%, resident 2Q saved 19.82%
+and 20.26%. Both throughput estimates were inconclusive there.
+Diagnostic depth 4 saved 20.40% and 20.76% with window and 19.81%
+and 20.26% with resident 2Q. The p99 guardrail remained unresolved.
+
+### Absolute context
+
+These are role medians on mixed seed 42 at depth 16. The LRU column
+belongs to the window pairs. Each candidate had its own matched LRU
+member. Dividing the column medians does not reproduce paired changes.
+
+| Metric | LRU with window | Exact | Window 32 | Resident 2Q |
+|---|---:|---:|---:|---:|
+| File bytes | 434,575,400 | 426,236,000 | 348,819,800 | 348,491,800 |
+| Rereads | 12,209 | 11,192 | 1,751 | 1,711 |
+| A hits / misses | 79,735 / 20,265 | 80,752 / 19,248 | 90,226 / 9,774 | 90,269 / 9,731 |
+| A p50 / p95 / p99 µs | 1.14 / 93.85 / 226.16 | 1.16 / 93.75 / 201.81 | 0.89 / 75.39 / 175.52 | 0.94 / 80.61 / 198.61 |
+| A requests/s | 479,879 | 481,219 | 612,925 | 522,974 |
+| B scan ms | 156.27 | 152.45 | 103.77 | 140.23 |
+| B p99 µs | 330.18 | 266.12 | 247.57 | 324.16 |
+| CPU seconds | 1.76 | 1.71 | 1.41 | 1.60 |
+| Peak RSS bytes | 44,933,120 | 44,937,216 | 45,064,192 | 45,064,192 |
+
+All 32,768 B requests completed with zero hits on this single-pass
+workload. Across the 13 buffered campaigns 1,104 pairs were accepted
+with zero failed or excluded attempts. The longest B interval was
+0.935 s against a 10 s limit. The benchmark charged 1,335.45 worker
+seconds and 10,888.62 lane seconds. Maximum recorded member RSS was
+94,896,128 bytes. The outer watchdog sampled up to 109,199,360 bytes
+including work outside measurement. The private WSL2 study occupied
+about 8.5 GiB.
+[Regenerate the complete estimates](policy-study.md#reading-private-evidence)
+for all absolute values, individual pairs, exclusions and uncertainty.
+
+### Next tests
+
+- **4c** · Freeze LRU and the snapshot. Test a shorter cache critical
+  section first. The fast uncached control under a warm OS cache and
+  [4a observations](order-results.md) justify investigating coordination
+  cost. They do not prove which operation causes it. Measure lock hold
+  separately from uninstrumented throughput and recheck cancellation,
+  pins, duplicate fills and bounded memory.
+- **E4** · Keep exact, window, resident 2Q and both cached controls in a
+  fixed comparison. Require repeated-range, shifting and shuffled cases
+  before trying an adaptive search. Reserve new confirmation inputs.
+  Seed 101 is now observed. No score changes a default or grants execution.

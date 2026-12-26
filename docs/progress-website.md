@@ -32,8 +32,10 @@ A pending best means no independently confirmed result is available.
 Verified trials do not promote themselves. The policy matrix shows paired
 changes for each candidate, machine, campaign, workload, depth and local
 reference. Bar lengths saturate at 50% in either direction. The numeric
-labels retain the full change. Candidate RSS uses visible pairs. Inspect
-each trial for both absolute values and generator version.
+labels retain the full change. Candidate RSS uses visible pairs. Select a local series
+in the matrix to plot peak RSS against paired A throughput. Its legend
+lists the same values. Inspect each trial for both absolute values and
+generator version.
 
 For a [private pool](private-pool.md), point the monitor at the coordinator
 root. Each worker card shows its anonymous resource group, last contact,
