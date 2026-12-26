@@ -452,6 +452,10 @@ pub fn prepare(args: &[String]) -> io::Result<()> {
             trace = study_input(dir, p, seed, workload, true)?;
             names.extend(["window-32", "resident-2q"]);
         }
+        [workload, flag] if flag == "--replica" && p.name == "small" => {
+            trace = study_input(dir, p, seed, workload, true)?;
+            names = vec!["lru", "clock", "direct", "q2", "second-4096-8"];
+        }
         _ => return Err(Error::other("invalid preparation")),
     }
     let mut allocation = json!({});

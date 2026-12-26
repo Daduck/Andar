@@ -1,7 +1,7 @@
 //! Study v2 changes schedules independently of the frozen v1 trace and oracle.
 use super::*;
 
-pub const NAMES: [&str; 29] = [
+pub const NAMES: [&str; 36] = [
     "mixed",
     "order-4",
     "order-16",
@@ -31,6 +31,14 @@ pub const NAMES: [&str; 29] = [
     "interleaved",
     "partial",
     "return-jitter",
+    // Append only. Trace IDs are encoded by position.
+    "range-2064",
+    "range-2080",
+    "range-2096",
+    "range-2112",
+    "range-2128",
+    "range-2144",
+    "range-2160",
 ];
 
 pub fn may_reuse(name: &str) -> bool {
@@ -161,6 +169,7 @@ mod tests {
         for (name, distinct) in [
             ("range-2047", 2047),
             ("range-2049", 2049),
+            ("range-2112", 2112),
             ("at", 2019),
             ("below", 1514),
             ("above", 2523),

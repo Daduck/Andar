@@ -115,6 +115,27 @@ pub fn reuse(args: &[String]) -> io::Result<()> {
     let mut out = json!({});
     let names = match (stage.as_str(), extra) {
         ("file", [one]) => vec![one.as_str()],
+        ("transition", []) if seed == 710061 => {
+            let mut names = vec![
+                "mixed",
+                "repeat",
+                "alternate",
+                "alone",
+                "uniform",
+                "shift-during",
+                "shift-after",
+                "overlap",
+                "partial",
+                "below",
+                "at",
+                "above",
+                "range-2047",
+                "range-2049",
+                "range-2176",
+            ];
+            names.extend_from_slice(&study::NAMES[29..36]);
+            names
+        }
         ("full" | "quick" | "extend", []) if [42, 211, 223, 227].contains(&seed) => {
             let mut names = study::NAMES[..28].to_vec();
             names.push("reverse-16");
