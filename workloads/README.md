@@ -24,6 +24,10 @@ Tiny uses halves of 256 pages, 16 hot, 32 slots and 1,000 measured points
 with the same proportions. Seed 42 starts with 13679457532755275413.
 Small mixed must yield 100,000 A plus 32,768 B measured accesses.
 
+The [order study](../experiments/order-results.md) replays original,
+dispatched and observed lookups for the v1 mixed workload, then replays
+interleaved publications at identical capacity. The trace format is unchanged.
+
 ## Planned workloads
 
 Keep trace v1 and its golden outputs stable. Version new schedules, identities
@@ -33,8 +37,8 @@ the candidate.
 
 ### Policy controls
 
-- Replay original, dispatched and observed lookup orders under the
-  [concurrency protocol](../experiments/README.md#concurrency-diagnosis).
+- Extend the [concurrency protocol](../experiments/README.md#concurrency-diagnosis)
+  to each new control.
 - Repeat a scan over the same range, alternate ranges, then shuffle the
   same cold blocks. Separate useful reuse from accidental sequentiality.
 - Move the active range during and after a scan. Include a small recurring

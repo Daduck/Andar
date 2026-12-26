@@ -20,3 +20,5 @@ jobs:
       - run: cargo test --locked --workspace
       - run: cargo run --locked --release -p andar-bench -- demo --profile small --seed 42 --out runs/ci
       - run: target/release/andar-bench verify --run runs/ci
+      - run: python3 -m unittest discover -s lab -t .
+      - run: python3 -m lab.check

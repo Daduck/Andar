@@ -12,23 +12,20 @@ disposable PostgreSQL 19 control, deterministic replay and an immutable Rust
 file reader. Serial reads improved on one workload. The gain weakened at
 depth 16 under WSL2. Physical savings and SQL gains remain open.
 
-The current CLI runs individual experiments and creates a local HTML report
-for each simulation. The campaign runner, shared queue, automatic search and
-progress website below are planned.
+E1, E2 and 4a are implemented locally. The [paired study](experiments/order-results.md)
+separates lookup reordering from delayed cache insertion and quantifies the
+cost of observation. Only one environment and depth met the joint mixed
+target. No default changes. Follow the [backlog](BACKLOG.md) for next work.
 
 ## First delivery
 
-On one computer, start one bounded campaign using two existing policies as
-candidates against a fixed reference. Leave it running across a queue of
-seeded simulations. Interrupt it, resume it and open the same website URL. The history
-must include completed work, interrupted attempts and a known regression,
-with no duplicate results. Use labeled synthetic fixtures to test any outcome
-the real run did not produce. Keep fixtures out of research totals.
-
-Build **E1 and E2 first** with a minimal local queue and static read-only view,
-and start **4a** alongside them using existing workloads so lab tooling does not
-delay **4a** or **5a**. Prove the full loop before adding a second machine or a
-new storage tier.
+The [local campaign](experiments/campaigns.md#run-locally) runs CLOCK and
+scan-resistant against LRU. The [website](docs/progress-website.md) shows
+the full attempt history. The first demonstration recovered from a worker
+crash with eight accepted jobs in nine attempts. A separate seed set
+confirmed the direction of the mixed byte result. Windows and WSL2 then
+provided two separate series on one physical host for the concurrency
+diagnosis. The additional worker in E3 requires a second physical host.
 
 ## Continuous experimentation
 

@@ -4,38 +4,43 @@ The [plan](PLAN.md) defines outcomes. This file tracks implementation work.
 Unchecked items are pending. Ready items can start independently unless a
 dependency is named. Link the evidence and decision when closing an item.
 
-## Ready now
+## Verified locally
+
+See the [local journal decision](docs/decisions/0005-local-journal.md),
+[campaign and order results](experiments/order-results.md) and
+[repeatable checks](AGENTS.md#verification). Completion records delivery
+and diagnosis. The performance target remains unresolved across depths.
 
 ### E1 · Local campaign runner
 
-- [ ] Define a versioned [campaign and result format](experiments/campaigns.md).
+- [x] Define a versioned [campaign and result format](experiments/campaigns.md).
       Add fixtures for a complete pair, a failed trial and a superseded result.
-- [ ] Wrap the existing CLI in a local runner. Queue LRU as reference and
+- [x] Wrap the existing CLI in a local runner. Queue LRU as reference and
       CLOCK and scan-resistant as distinct candidates. Reuse identical inputs
       and separate output directories. Verify before recording scores.
-- [ ] Persist attempts and remaining time, CPU, memory and disk limits.
+- [x] Persist attempts and remaining time, CPU, memory and disk limits.
       Test pause, resume, cancellation, process death and disk exhaustion.
-- [ ] Run the [first delivery](PLAN.md#first-delivery) with E2. Preserve a
+- [x] Run the [first delivery](PLAN.md#first-delivery) with E2. Preserve a
       campaign summary and replay instructions without committing raw outputs.
 
 ### E2 · Progress website
 
-- [ ] Build the [read-only views](docs/progress-website.md) against E1 fixtures.
+- [x] Build the [read-only views](docs/progress-website.md) against E1 fixtures.
       Start with a timeline, current activity and a trial detail page.
-- [ ] Export approved fields from the local history. Test automatic refresh,
+- [x] Export approved fields from the local history. Test automatic refresh,
       coordinator restart, stale data and atomic replacement of a failed build.
-- [ ] Exercise the website acceptance cases in desktop and mobile browsers.
+- [x] Exercise the website acceptance cases in desktop and mobile browsers.
       Verify that no raw artifacts, private identifiers or execution controls
       are exposed.
 
 ### 4a · Diagnose concurrency
 
-- [ ] Add switchable instrumentation without changing cache behavior. Record
+- [x] Add switchable instrumentation without changing cache behavior. Record
       original, dispatch, lookup and fill order. Join by event and shared read.
-- [ ] Replay the captured order. Compare scan admissions, A misses and bytes.
+- [x] Replay the captured order. Compare scan admissions, A misses and bytes.
       Profile lock wait and hold time, page copies and waiter wakeups. Include
       the uncached path and quantify overhead with instrumentation disabled.
-- [ ] Implement A/A noise checks and alternating pairs. Emit median, spread,
+- [x] Implement A/A noise checks and alternating pairs. Emit median, spread,
       per-database latency, throughput and scan completion for the website.
 
 ## Next experiments

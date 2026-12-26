@@ -1,7 +1,7 @@
 # Experiment protocol
 
 The first sections describe the current CLI. The [campaign protocol](campaigns.md)
-and [comparison rules](#comparison-protocol) specify the planned continuous lab.
+and [comparison rules](#comparison-protocol) describe the local lab and future workers.
 
 ## Simulation
 
@@ -86,7 +86,7 @@ See [first results](first-results.md) for positive and negative observations.
 
 ## Comparison protocol
 
-These are requirements for future campaigns. The current fixed-order file
+These rules govern local campaigns. The current fixed-order file
 command is an exploratory run. Its two LRU samples cannot establish a timing
 winner. Use the same protocol on one machine and on a pool of workers.
 

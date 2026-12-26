@@ -16,5 +16,10 @@ standard-library only. The CLI uses serde_json for machine-readable results.
 | syn | 3.0.10 | MIT or Apache-2.0 |
 | unicode-ident | 1.0.27 | (MIT or Apache-2.0) and Unicode-3.0 |
 
+The local coordinator uses the existing Python 3.10+ runtime and standard
+library SQLite support. The website has no external runtime dependencies.
+Optional browser verification used [Playwright CLI](https://github.com/microsoft/playwright-cli)
+0.1.27 (Apache-2.0) from npm. It is not bundled.
+
 See [SQL control](bench/postgres/README.md) for the external PostgreSQL image.
 No dependency source or executable is vendored. Include upstream notices when distributing binaries.

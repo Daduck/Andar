@@ -11,26 +11,40 @@ pages and a separate PostgreSQL control.
 | Local file reader | Verified locally on Windows and Linux under WSL2. Immutable snapshots only |
 | PostgreSQL 19 | Separate SQL control verified locally. Integration planned |
 | Object storage | Planned |
-| Continuous experiments on one or more computers | Planned |
-| Progress website across runs | Planned |
+| Bounded campaigns | One local worker. Multiple computers planned |
+| Progress website across runs | Read-only loopback monitor with a rebuildable history |
 
 On the [first small run](experiments/first-results.md), scan-resistant admission
 requested **20.4% fewer file bytes** than LRU at depth one. At depth 16 under
 WSL2 that advantage shrank to 4.5%. The experiment did not establish a
 latency improvement or physical disk savings.
 
-## Where the project is going
+## Run a campaign
 
-The next step is a lab that can keep testing competing solutions within
-a fixed budget. Start with one computer. Add workers to explore separate
-ideas or independently repeat a promising result. Each machine measures
-its own reference. The search can propose new trials as evidence accumulates.
+Use a clean checkout, stable Rust, Git and Python 3.10+ with SQLite on
+Windows or Linux. The worker and website use the Python standard library.
+Run these commands from the repository root. On Linux use `python3` if needed.
 
-A [progress website](docs/progress-website.md) will show what is running,
-which changes helped or hurt, and where the evidence is inconclusive.
-The [first delivery](PLAN.md#first-delivery) connects one local queue to
-that history. Today the CLI produces a separate report for each simulation.
+```sh
+cargo build --locked --release -p andar-bench
+python -m lab init experiments/local.json
+python -m lab serve
+```
 
+Open [the local monitor](http://127.0.0.1:8765/). In another terminal run
+`python -m lab run first`. One campaign tests CLOCK and scan-resistant
+against fixed LRU on eight seeds. Use `python -m lab pause first` and
+`python -m lab resume first` to drain and restart. Keep the checkout and
+binary unchanged during a campaign. The worker can run without the website.
+
+The [paired study](experiments/order-results.md) found that replaying
+actual cache lookup order reproduced most of the additional reads under
+WSL2 at depth 16. The median byte improvement fell to 1.80% in that series.
+Read [the protocol](experiments/README.md#mixed-order-study) before running
+`python -m lab init experiments/concurrency.json` and `python -m lab run order`.
+Keep other benchmarks and builds off the host during timing.
+
+[Monitor guide](docs/progress-website.md) · [Verification](AGENTS.md#verification) ·
 [Research plan](PLAN.md) · [Backlog](BACKLOG.md) ·
 [Campaign protocol](experiments/campaigns.md) ·
 [Worker architecture](docs/decisions/0004-experiment-workers.md) ·

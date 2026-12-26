@@ -1,7 +1,7 @@
 # 0004 · Continuous experiments on one or more computers
 
-**Status** · Accepted direction for E1–E4. Implementation is planned.
-Queue storage, transport, hosting and the search algorithm remain open.
+**Status** · E1 and E2 run locally under the [local journal decision](0005-local-journal.md).
+Transport, enrollment, public hosting and search remain open for later review.
 
 ## Decision
 

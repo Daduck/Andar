@@ -21,3 +21,27 @@ For continuous experiments, follow the [worker boundaries](docs/decisions/0004-e
 and [website export rules](docs/progress-website.md#publication-boundary).
 Keep private workers independent of public CI. A score cannot authorize
 execution, promotion, deployment or publication.
+
+## Verification
+
+Run the Rust checks above and the [demo and verification](README.md#run-the-experiment).
+For the coordinator use a clean checkout, a locked release build and the
+following checks. Use `python3` where needed.
+
+```sh
+cargo build --locked --release -p andar-bench
+python -m unittest discover -s lab -t .
+python -m lab.check
+```
+
+The last check uses a fresh temporary local journal. It kills its own test
+worker, resumes with the server offline, restarts on the same loopback URL,
+checks byte-identical exports, tests cancellation and exhausts trial and
+storage limits. Avoid running it alongside timing studies.
+
+For the optional browser check, serve a journal with at least one real
+accepted job. From the repository root, using Playwright CLI 0.1.27 with
+a local browser, run `playwright-cli open http://127.0.0.1:8765/` followed
+by `playwright-cli run-code --filename lab/browser-check.js` and
+`playwright-cli close`. Browser-only fixtures exercise both signs, changed
+references, exclusions, stale data and recovery. No test route is served.

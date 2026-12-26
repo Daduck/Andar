@@ -107,6 +107,6 @@ not identify the cause. The [stock-server pressure control](../bench/postgres/RE
 will test whether PostgreSQL experiences similar interference.
 
 Keep these observations as historical evidence. The fixed-order samples
-do not meet the later paired timing protocol. A future [progress website](../docs/progress-website.md)
-should label them exploratory and keep the compression comparison separate
-from the policy comparison.
+do not meet the later paired timing protocol. The [progress website](../docs/progress-website.md)
+keeps these exploratory standalone runs out of campaign totals. The
+[paired follow-up](order-results.md) measures the effect of lookup order.

@@ -1,8 +1,7 @@
 # Campaign protocol
 
-**Planned for E1–E4.** A campaign runs several competing solutions under
-the same rules, keeps the full history and can choose a next experiment from
-verified evidence. The [standalone CLI](../README.md#run-the-experiment) also runs individual
+A campaign runs several competing solutions under the same rules and
+keeps the full history. The [standalone CLI](../README.md#run-the-experiment) also runs individual
 workloads. Distributed workers, scheduled rounds and search are future work.
 
 ## Run locally
@@ -35,9 +34,11 @@ The standalone HTML and CSV retain their exploratory reference selection.
 Limits cover benchmark attempts including verification and retries, excluding
 one-time setup and compilation. A trial is one attempt. CPU budget charges
 wall time for all reserved lanes including a helper, a conservative upper
-estimate for the serial CLI. An interrupted worker loses its full reservation
-on recovery. Memory is peak benchmark RSS sampled every 50 ms. Disk covers
+estimate for the serial CLI. On loss of the worker the benchmark exits when its pipe closes.
+Recovery charges the full outstanding reservation. Memory is peak benchmark RSS sampled every 50 ms. Disk covers
 retained campaign artifacts, with 64 MiB free required per simulation.
+The initial small file pair reserves at least 600 MiB. Keep the [paired
+protocol](README.md#mixed-order-study) separate from deterministic simulation.
 These are admission and watchdog limits for trusted workloads. Short peaks
 can escape sampling. Keep the queue on local storage with space for its
 journal. Never run untrusted code under this monitor.
@@ -62,7 +63,7 @@ evaluations, whichever comes first. Reserve part of the allowance for repeats.
 Count builds, failures and retries against the time budget. These values are
 illustrative. Require explicit limits in each campaign.
 
-## Leaving the lab running
+## Leaving the lab running after E3 and E4
 
 The operator chooses allowed work, available hours, machine limits and an
 overall allowance for a series of rounds. Start a worker once and let it
@@ -78,7 +79,7 @@ Keep reserved confirmations separate. Show when workers are idle, paused,
 out of eligible work or waiting for the next window. Stop automatically
 when the overall allowance is spent or the schedule expires.
 
-## Proposed record format
+## Record format and planned extensions
 
 Version every record. Keep the following information in private durable storage.
 The website receives a [limited export](../docs/progress-website.md#publication-boundary).
@@ -119,7 +120,7 @@ Track execution separately from evaluation and promotion.
   or approve a replacement. A new baseline starts a new series. Preserve
   the old history and run an overlap comparison to explain the transition.
 
-## Iterative search
+## Iterative search after E4
 
 1. Freeze the reference, comparison rules, workloads and resource envelope.
    Establish noise and verify at least two reviewed variants.
