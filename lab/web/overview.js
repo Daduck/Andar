@@ -12,7 +12,7 @@ function showPools(pools) {
     const active = leases.filter(l => l.state === "active");
     const losses = leases.filter(l => !["accepted","active"].includes(l.state));
     const charged = leases.filter(l => l.state !== "active").reduce((n,l) => n+l.seconds,0);
-    const heading = box("heading",make("h2","Worker pool " + (i+1)),
+    const heading = box("heading",make("h2","Worker pool " + (i+1) + (pool.loopback ? " · Loopback test" : "")),
       text(queued+" queued · "+active.length+" active · "+losses.length+" excluded","badge"));
     const cards = box("worker-list");
     for (const w of workers) {

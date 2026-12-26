@@ -26,7 +26,7 @@ class Fleet(unittest.TestCase):
         self.spec = dict(config=self.cfg, revision=receipt.revision(self.identity),
                          jobs=[dict(inputs="test", seed=42)], expected=[self.scores])
         allowance = {k: 2 * self.cfg["limits"][k] for k in f.UNITS}
-        options = dict(budget=allowance, ttl=10, revision=self.spec["revision"])
+        options = dict(host="127.0.0.1", budget=allowance, ttl=10, revision=self.spec["revision"])
         self.db.execute("INSERT INTO pool VALUES(1,?)", (e.encode(options),))
         f.queue(self.db, self.spec)
         self.auth = {}
@@ -92,6 +92,7 @@ class Fleet(unittest.TestCase):
         self.assertEqual(f.remaining(self.db)["trials"], 11)
         assignments = {}
         view = overview.project(self.db, 1, assignments)
+        self.assertTrue(view["loopback"])
         self.assertEqual(assignments["first"], view["workers"][2]["machine"])
         self.assertEqual([x["group"] for x in view["workers"]], [1, 1, 2])
         self.assertNotIn("host", e.encode(view))

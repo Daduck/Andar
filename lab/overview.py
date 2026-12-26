@@ -1,6 +1,7 @@
 """Read-only, deterministic pool projection. Derive online status in the browser."""
 
 from datetime import datetime, timezone
+import ipaddress
 import json
 
 from . import evidence as e, fleet
@@ -14,6 +15,7 @@ def project(db, index, assignments):
     if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pool'").fetchone():
         return None
     options = fleet.settings(db)
+    loopback = ipaddress.IPv4Address(options["host"]).is_loopback
     states = {"queued", "paused", "accepted", "expired", "invalid", "failed", "cancelled",
               "revoked", "active", "idle", "incompatible", "fenced", "budget", "local-limit",
               "stop", "late", "revoke", "duplicate", "conflict", "pause", "resume", "enrolled", "invited"}
@@ -24,7 +26,8 @@ def project(db, index, assignments):
         if row["info"]:
             os_name = json.loads(row["info"])["identity"]["build"]["os"]
             e.require(os_name in ("windows", "linux"))
-        alias = f"Pool {index} · {os_name.title()} {len(labels)+1}"
+        prefix = "Loopback" if loopback else "Pool"
+        alias = f"{prefix} {index} · {os_name.title()} {len(labels)+1}"
         labels[row["alias"]] = alias
         state = "revoked" if row["revoked"] else row["activity"] or "invited"
         e.require(state in states)
@@ -51,6 +54,6 @@ def project(db, index, assignments):
         log.append(dict(time=stamp(row["at"]), name=fleet.label(row["name"]) if row["name"] else None,
                         generation=int(row["gen"]) if row["gen"] else None,
                         machine=labels.get(row["alias"]), state=row["state"]))
-    return dict(workers=workers, tasks=tasks, leases=leases, log=log,
+    return dict(loopback=loopback, workers=workers, tasks=tasks, leases=leases, log=log,
                 ttl=int(options["ttl"]), remaining={k: float(v) for k, v in fleet.remaining(db).items()
                                                     if k in fleet.UNITS})

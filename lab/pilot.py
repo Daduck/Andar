@@ -1,11 +1,12 @@
 """Generate the private two-host rehearsal and check its journal without combining timings."""
 
 import argparse
+import ipaddress
 from contextlib import closing
 from pathlib import Path
 import sqlite3
 
-from . import evidence as e, history, public, study
+from . import evidence as e, fleet, history, public, study
 
 
 def definitions():
@@ -17,6 +18,7 @@ def definitions():
 
 
 def audit(db):
+    e.require(not ipaddress.IPv4Address(fleet.settings(db)["host"]).is_loopback, "loopback pilot")
     groups, hosts = set(), set()
     for cfg in definitions():
         name = cfg["campaign"]
