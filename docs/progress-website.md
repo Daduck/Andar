@@ -98,6 +98,11 @@ reference and decision boundary.
 python -m lab --root runs/overnight serve --include runs/precision
 ```
 
+- **Repeated comparisons over time** appears for matching completed
+  development contrasts. Match host and build identity, protocol,
+  workload, fixed input, depth, epoch count, policy and reference. Keep
+  each run's own band and pair count. A change starts a separate series.
+  Export only an ordinal for the host and build group.
 - **Measurement quality** reports the A/A bands, first versus second
   position, drift from early to late member levels, host load, warmup
   and peak memory. A settling pass and the instrumented trial are

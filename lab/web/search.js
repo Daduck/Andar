@@ -14,6 +14,7 @@ function showSearches(searches) {
   }
   section.hidden = !searches.length;
   section.replaceChildren();
+  if (searches.length>1) showComparable(searches,section,previous);
   searches.forEach((s,i) => {
     const panel = box("panel");
     const id = suffix => suffix+"-"+i;

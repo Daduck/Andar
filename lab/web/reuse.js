@@ -1,5 +1,37 @@
 "use strict";
 
+// Never pool observations across builds, hosts, epochs or reference changes.
+function showComparable(searches,section,previous) {
+  const groups = new Map();
+  for (const search of searches) {
+    if (search.protocol!==3 || !search.cohort) continue;
+    for (const r of search.rows) {
+      if (r.stage!=="comparison" || r.workload.startsWith("reserved") || r.count!==r.planned) continue;
+      const key = ["Group "+search.cohort,r.workload,"d"+r.depth,r.candidate+" vs "+r.reference,r.epochs+" epochs"].join(" · ");
+      if (!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push({...r,alias:search.alias});
+    }
+  }
+  const keys = [...groups.keys()].filter(k=>groups.get(k).length>1);
+  if (!keys.length) return;
+  const field = make("select"), label = make("label","Matched series"), plot = box("detail");
+  field.id = "past-search";
+  for (const k of keys) field.add(new Option(k,k));
+  if (keys.includes(previous.get(field.id))) field.value = previous.get(field.id);
+  label.append(field);
+  function show() {
+    const rows = groups.get(field.value).sort((a,b)=>a.utc-b.utc);
+    const change = m => box("",bar(m.median),small(m.outcome));
+    plot.replaceChildren(table(["Run","UTC","Pairs","Bytes","A rate","A p99","Decision"],rows.map(r=>[
+      r.alias,stamp(new Date(r.utc*1000).toISOString()),String(r.count),change(r.metrics.file_bytes),
+      change(r.metrics.A_requests_per_second),change(r.metrics.A_p99_ns),r.decision])),
+      small("Chronological development comparisons with the same host, build, protocol, input, duration and reference. Each row keeps its own noise band."));
+  }
+  field.onchange = show;
+  show();
+  section.append(fold("past","Repeated comparisons over time",box("",box("heading controls",label),plot)));
+}
+
 function showPrecision(s,section,id) {
   const values = s.precision.map(r=>{
     const band = (key,target) => {

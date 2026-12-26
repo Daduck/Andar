@@ -116,7 +116,7 @@ def remaining(j):
     return total - sum(r["stage"] == stage for r, _ in cell)
 
 
-def project(db, index):
+def project(db, index, cohorts=None):
     if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='search'").fetchone():
         return None
     j = log.Journal(db)
@@ -164,7 +164,12 @@ def project(db, index):
     os = j.identity["build"]["os"]
     e.require(os in ("windows", "linux"))
     decisions = gates(rows, state == "finished") if j.protocol == 3 else verdicts(rows, state == "finished")
-    return dict(deadline=public.number(j.active["duration"]) if j.active else None,
+    # This ordinal is local to one export. Never send the grouping key.
+    cohort = index
+    if cohorts is not None:
+        key = e.digest([j.identity, j.protocol])
+        cohort = cohorts.setdefault(key, len(cohorts) + 1)
+    return dict(cohort=cohort, deadline=public.number(j.active["duration"]) if j.active else None,
                 protocol=j.protocol, research=extra, alias=f"Local search {index}", worker=f"{os.title()} {index}",
                 preset=cfg["preset"], state=state, reason=j.reason, utc=updated,
                 next=next_at, reserved=bool(j.active), current=None if terminal else describe(j.pending),

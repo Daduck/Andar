@@ -175,14 +175,14 @@ def confirm(db, name, against):
 
 def snapshot(roots):
     from . import overview, search_view
-    searches = []
+    searches, cohorts = [], {}
     campaigns, machines, seen, pools = [], {}, set(), []
     for root in roots:
         uri = (root / "history.sqlite").resolve().as_uri() + "?mode=ro"
         with closing(sqlite3.connect(uri, uri=True)) as db:
             db.row_factory = sqlite3.Row
             db.execute("BEGIN")
-            search = search_view.project(db, len(searches) + 1)
+            search = search_view.project(db, len(searches) + 1, cohorts)
             if search:
                 searches.append(search)
             assignments = {}

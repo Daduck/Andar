@@ -99,6 +99,21 @@ class Policies(TestCase):
         with self.assertRaises(e.Invalid):
             reuse_check.check(job, dict(candidate=dict(A=dict(file_reads=100000))))
 
+    def test_compatibility_is_private_and_scoped_to_one_export(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            roots = []
+            for i, host in enumerate(("private-a", "private-b", "private-a")):
+                root = Path(tmp) / str(i)
+                roots.append(root)
+                db = history.connect(root)
+                try:
+                    log.create(db, log.config("hour"), dict(build=dict(os="linux"), host=host))
+                finally:
+                    db.close()
+            view = public.snapshot(roots)
+            self.assertEqual([s["cohort"] for s in view["searches"]], [1, 2, 1])
+            self.assertNotIn("private-", e.encode(view))
+
     def test_recover_and_mask(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
