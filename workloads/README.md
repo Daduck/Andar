@@ -23,3 +23,48 @@ after the ith request in this interval. Case IDs in order from zero:
 Tiny uses halves of 256 pages, 16 hot, 32 slots and 1,000 measured points
 with the same proportions. Seed 42 starts with 13679457532755275413.
 Small mixed must yield 100,000 A plus 32,768 B measured accesses.
+
+## Planned workloads
+
+Keep trace v1 and its golden outputs stable. Version new schedules, identities
+and oracles separately. Save each seed, input digest, operation count and
+generator version. Never expose future requests, scan labels or answers to
+the candidate.
+
+### Policy controls
+
+- Replay original, dispatched and observed lookup orders under the
+  [concurrency protocol](../experiments/README.md#concurrency-diagnosis).
+- Repeat a scan over the same range, alternate ranges, then shuffle the
+  same cold blocks. Separate useful reuse from accidental sequentiality.
+- Move the active range during and after a scan. Include a small recurring
+  hot range inside an otherwise cold scan. Retain the uniform control.
+
+### Many databases
+
+Start with 10 synthetic databases and scale to 100 and 1,000. Include a
+small high-frequency tenant, a few busy tenants and many mostly idle ones.
+Run identical foreground requests with and without a competing report.
+Rotate the busy tenants and the scan owner. Include a small database that
+wakes after a long idle period. Record the distribution and resource budget.
+
+Report per-database completions, sample counts, p99, throughput, misses,
+rereads and recovery after the scan. Show the largest relative regression
+and the smallest active database alongside totals. Mark sparse percentiles
+inconclusive. Extend the run within budget if needed. No aggregate gain can
+hide a starved database.
+
+### Local object storage model
+
+Run deterministic latency profiles of 5, 10, 25, 50 and 100 ms before
+introducing a real service. Vary one factor at a time, including bandwidth,
+concurrency, cache size, retries and fault rate. Compare 8 KiB point reads
+with grouped ranges of 32, 128, 512 and 1,024 KiB. Count useful bytes,
+transferred bytes, GETs, retries, request wait and verification failures.
+Use a seeded virtual clock for the first sweep. Separate modeled time from
+wall time measured against a local fault-injecting server.
+
+Include delayed, truncated, corrupt, missing and stale responses. Specify
+a versioned price model and ceilings on requests, bytes and cost. Compare
+cost per completed workload and per useful byte. This experiment needs no
+account, new snapshot format or real object store.

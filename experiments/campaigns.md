@@ -1,0 +1,107 @@
+# Campaign protocol
+
+**Planned for E1–E4.** A campaign runs several competing solutions under
+the same rules, keeps the full history and can choose a next experiment from
+verified evidence. The [existing CLI](../README.md#run-the-experiment) runs
+individual workloads today. The following is a design contract.
+
+## Example campaign
+
+Ask whether a scan detector can protect A when requests arrive out of order.
+First exercise the runner with the existing small mixed simulation, seed 42,
+LRU as a fixed reference and both CLOCK and the current detector as candidates.
+A single replay already produces all three results. Extract the comparisons
+from that run once. Queue further seeds as separate jobs. Repeating an
+identical deterministic replay checks reproducibility. It adds no independent
+evidence about timing or other inputs.
+
+After 4a, alternate reference and candidate file trials on one machine.
+A second computer can explore other approved detector windows or repeat a
+promising result using its own local reference. Keep an unmodified detector
+as a control. Change one parameter per comparison before exploring interactions.
+
+An example stopping rule is two hours of aggregate worker time or 30 candidate
+evaluations, whichever comes first. Reserve part of the allowance for repeats.
+Count builds, failures and retries against the time budget. These values are
+illustrative. Require explicit limits in each campaign.
+
+## Leaving the lab running
+
+The operator chooses allowed work, available hours, machine limits and an
+overall allowance for a series of rounds. Start a worker once and let it
+pull jobs during those hours. A local worker can explore parameter choices
+overnight. With two hosts, one can explore while the other confirms earlier
+results. Rotate roles to check that an apparent improvement follows the
+candidate across machines. Keep builds off a host during timed runs.
+
+Persist the next scheduled round, search state and remaining allowance.
+Resume after interruption without replaying completed jobs. Use verified
+development results to seed the next round within the approved search space.
+Keep reserved confirmations separate. Show when workers are idle, paused,
+out of eligible work or waiting for the next window. Stop automatically
+when the overall allowance is spent or the schedule expires.
+
+## Proposed record format
+
+Version every record. Keep the following information in private durable storage.
+The website receives a [limited export](../docs/progress-website.md#publication-boundary).
+
+| Record | Required information |
+|---|---|
+| Campaign | ID, question, start UTC, owner-approved candidate set, primary metric and direction, controls, limits, stopping rule, search method and seed |
+| Series | ID, pinned reference and selection rule, evaluator revision, build and dependency identity, workload version, seed or fixed seed set, depth, cache and storage limits, I/O mode, machine profile and measurement method |
+| Candidate | Immutable ID, parent ID if any, implementation revision or patch digest, parameters, hypothesis and proposed change |
+| Job | ID, campaign, series, candidate, workload, pair and repeat IDs, execution order, required capabilities and reserved budget |
+| Attempt | ID, job, lease version, private worker ID, state, UTC timestamps, monotonic durations, resource use, failure category and local artifact references |
+| Evaluation | ID, attempt, verifier revision, correctness checks, completed work, raw metric values with units, paired deltas, uncertainty and decision |
+| History event | Unique event ID, coordinator sequence, UTC timestamp, record ID, transition and optional superseded event ID |
+
+A job is one independently repeatable unit. For timed comparisons it owns
+both members of the pair on the same host. Preserve both measurements.
+If either member fails, exclude the pair and record why. Retry the whole
+pair under a new attempt. The [lease rules](../docs/decisions/0004-experiment-workers.md#scheduling-and-recovery)
+prevent duplicate scoring.
+
+Use an append-only event history. Corrections identify the superseded record
+and reason. Rebuild current views by coordinator sequence. Worker clock skew
+must not change which result counts. Associate each accepted measurement with
+its completion time and show delayed ingestion explicitly.
+
+## Outcomes and comparison
+
+Track execution separately from evaluation and promotion.
+
+- **Execution** proceeds from queued to leased to running. Terminal attempts
+  are completed, failed, cancelled or expired. A retry preserves its predecessor.
+- **Verification** is pending, valid or invalid. Only valid, complete results
+  from accepted attempts enter comparisons. A failed trial stays visible.
+- **Comparison** is improved, regressed, unchanged or inconclusive for each
+  metric under the [comparison protocol](README.md#comparison-protocol).
+  A valid result may improve bytes and worsen latency simultaneously.
+- **Review** can retain the baseline, schedule confirmation, retire an idea
+  or approve a replacement. A new baseline starts a new series. Preserve
+  the old history and run an overlap comparison to explain the transition.
+
+## Iterative search
+
+1. Freeze the reference, comparison rules, workloads and resource envelope.
+   Establish noise and verify at least two reviewed variants.
+2. Run an exhaustive or seeded sample of approved parameter combinations.
+   Save the search seed, completed combinations and next position for restart.
+3. In a separate equal-budget campaign, use verified development results to
+   propose nearby variants. Reserve a share for unexplored ideas. Record
+   lineage, rejected hypotheses and the reason for each selection.
+4. Screen by correctness and simulation before file trials. Eliminate
+   candidates that starve a database or exceed a resource constraint.
+   Measure search cost as well as the best verified outcome per worker-hour.
+5. Freeze a finalist before testing on reserved workloads. Confirm on another
+   host when available. Label single-host evidence explicitly. Retire a
+   reserved set if its results guide subsequent tuning.
+6. Stop on the configured budget, cancellation or declared stagnation limit.
+   Persist a decision even if nothing beats the reference. A scheduled next
+   campaign draws its allowance from the preapproved total. A restart cannot
+   reset consumed budget.
+
+Search begins with parameter choices among trusted implementations. Generated
+patches require the [separate isolation checks](../docs/decisions/0004-experiment-workers.md#trust-and-rollback).
+Keep search, confirmation and historical observations distinguishable in every view.

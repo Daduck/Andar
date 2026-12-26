@@ -1,5 +1,8 @@
 # 0002 · Dense, read-only snapshot v1
 
+Accepted for the synthetic file reader. Preserve this format and its
+format tests independently of the [proposed v2 layout](0003-tiered-roadmap.md#layout-and-manifest).
+
 The file holds two equally sized datasets (1, 2), each with relation 1 and
 zero-based contiguous pages. Limit each half to 32,768 pages. Every integer is
 little endian. At offset zero write ASCII ANDARP01, u32 page size 8192, u32

@@ -98,7 +98,15 @@ completed about 47 and 53 scans/s. Relation read byte deltas in order were
 memory-resident control does not demonstrate SQL integration or interference
 on a constrained server.
 
-**Next hypothesis** — scheduling can break consecutive observations at
-depth 16. Record the observed per-relation order, replay that order against
-the same policy offline and compare with the original order. Test this before
-adding another cache layer or changing PostgreSQL.
+## Follow-up questions
+
+At depth 16 the candidate performed 17,855 A file reads under WSL2 and
+9,421 on Windows. Both completed 32,768 B reads. This difference motivates
+the [order and contention study](README.md#concurrency-diagnosis). It does
+not identify the cause. The [stock-server pressure control](../bench/postgres/README.md#planned-pressure-control)
+will test whether PostgreSQL experiences similar interference.
+
+Keep these observations as historical evidence. The fixed-order samples
+do not meet the later paired timing protocol. A future [progress website](../docs/progress-website.md)
+should label them exploratory and keep the compression comparison separate
+from the policy comparison.

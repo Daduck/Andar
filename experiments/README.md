@@ -1,4 +1,9 @@
-# Reading a run
+# Experiment protocol
+
+The first sections describe the current CLI. The [campaign protocol](campaigns.md)
+and [comparison rules](#comparison-protocol) specify the planned continuous lab.
+
+## Simulation
 
 The preselected comparison is [total source bytes](../docs/decisions/0001-lab.md).
 See the [workload contract](../workloads/README.md) for generation and scheduling.
@@ -72,3 +77,98 @@ Oversized entries bypass admission. Compare only these two rows with each
 other. Both run full byte verification before measurement.
 
 See [first results](first-results.md) for positive and negative observations.
+
+## Comparison protocol
+
+These are requirements for future campaigns. The current fixed-order file
+command is an exploratory run. Its two LRU samples cannot establish a timing
+winner. Use the same protocol on one machine and on a pool of workers.
+
+### Freeze the reference
+
+- Before running a candidate, record its hypothesis, primary metric, direction,
+  workload, seed set, depth, resource limits, control workloads and noise rule.
+  Keep the reference revision and evaluator fixed within a series.
+- For the original mixed byte question, use the lower source-byte total of
+  LRU and CLOCK at equal capacity. For a campaign, select the reference on
+  a separate calibration run using the lower median byte count at each depth
+  and profile. Break ties with LRU. Freeze that choice before candidate trials.
+- Compare latency and throughput to that **same named policy** in the paired
+  trials. Also show both cached controls and the uncached path where available.
+  Do not construct a fictitious policy from the best value in each column.
+  A campaign about a different resource must declare its own reference.
+- Compare engine changes with the previous engine and a fixed policy. Compare
+  policies on a fixed engine. Keep the original equal-slot simulation as a
+  regression fixture. New policy comparisons charge metadata, ghost entries,
+  retained shared pages, indexes and scratch space to equal byte budgets.
+
+### Run and interpret pairs
+
+Use depth 1 and 16 for primary comparisons and depth 4 as a diagnostic.
+Each worker measures both variants on the same host, with fresh application
+caches, matched OS cache conditions, warmup, request sequence and resource
+limits. Record offered load separately from achieved throughput. For
+closed-loop trials record concurrency instead of inventing an arrival rate.
+For scheduled arrivals measure latency from the intended arrival, including
+queue time. Keep these methods in separate series.
+
+Run identical binaries against each other first (A/A). Measure instrumentation
+overhead separately. For timing claims use at least five complete paired
+trials alternating reference-first and candidate-first. Report individual
+deltas, median, interquartile range and sample count. If A/A variation
+obscures the target or results remain unstable, mark the comparison
+inconclusive. Extend only within the declared budget. Show failed and
+excluded attempts with reasons. Never discard an inconvenient valid pair.
+
+For a positive reference value R and candidate value C, calculate one
+improvement per pair before aggregating.
+
+| Metric | Improvement |
+|---|---|
+| Lower is better, including bytes, GETs, p99 and CPU time | 100 × (R − C) / R |
+| Higher is better, including throughput | 100 × (C − R) / R |
+
+Report absolute values and units alongside percentages. A zero reference
+has no relative delta. Missing data stays unavailable. The existing demo
+CSV uses a different convention, candidate bytes **minus** reference bytes.
+Derive website values from the original counts, never copy that signed
+column into an improvement chart.
+
+Record a per-metric tolerance from calibration before evaluation. For exact
+deterministic counters use zero tolerance. For timing, classify the result as
+improved or regressed only when the paired interquartile range lies entirely
+above or below the tolerance band. Inside the band report unchanged. A
+partial overlap, too few pairs or noise too large to resolve the guardrail
+means inconclusive. This descriptive rule is not a statistical confidence
+interval. Show spread even for favorable results.
+
+### Decide what the evidence supports
+
+Apply the [plan's targets](../PLAN.md#decisions-after-each-experiment) to
+each required workload, machine profile and depth. Evaluate A p99 and
+throughput per active database, including the smallest. Flag a decline over
+5% in either metric on mixed, shifted, repeated-scan and uniform controls.
+Report B completions, latency and elapsed scan time. Reject missing work.
+Record a predeclared scan-time limit so slowing the scan cannot manufacture
+a win. An unresolved comparison cannot pass the guardrail.
+
+Track simulated source bytes, buffered file bytes, isolated device bytes,
+remote bytes, GETs and modeled cost as distinct measures. For physical or
+remote trials also compare against an uncached source under the same I/O
+method. A RAM-resident control helps diagnose bookkeeping overhead. It
+cannot establish physical savings. Never pool absolute timings across hosts.
+Require confirmation on reserved inputs before recommending a new default.
+
+### Concurrency diagnosis
+
+Keep the original event ID through dispatch, lookup under the cache lock,
+and completion and insertion after I/O. Record a global sequence at each
+observation point plus the relation and shared-read ID. Mark hits, bypasses,
+followers and failed fills explicitly. They do not all have insertion events.
+Preserve the relative order of A and B when extracting per-relation views.
+
+Replay the original and observed lookup orders at identical capacity. Then
+account separately for fill order and overlapping misses. Compare detector
+resets, scan admissions, A misses and source bytes. Serial replay alone
+cannot reproduce concurrent latency. Compare instrumented and uninstrumented
+builds before attributing an effect to the detector, lock or scheduler.

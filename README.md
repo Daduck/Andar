@@ -1,6 +1,9 @@
 # AndarDB
 
-AndarDB is an experimental Rust storage engine for PostgreSQL 19. The first experiment asks whether a large sequential scan pushes frequently used pages out of a small cache.
+AndarDB is an experimental Rust storage engine for PostgreSQL 19. Can one
+machine serve more databases while keeping small lookups fast during a
+large historical scan? The current lab tests that question with synthetic
+pages and a separate PostgreSQL control.
 
 | Component | Status |
 |---|---|
@@ -8,11 +11,30 @@ AndarDB is an experimental Rust storage engine for PostgreSQL 19. The first expe
 | Local file reader | Verified locally on Windows and Linux under WSL2. Immutable snapshots only |
 | PostgreSQL 19 | Separate SQL control verified locally. Integration planned |
 | Object storage | Planned |
+| Continuous experiments on one or more computers | Planned |
+| Progress website across runs | Planned |
 
 On the [first small run](experiments/first-results.md), scan-resistant admission
 requested **20.4% fewer file bytes** than LRU at depth one. At depth 16 under
 WSL2 that advantage shrank to 4.5%. The experiment did not establish a
 latency improvement or physical disk savings.
+
+## Where the project is going
+
+The next step is a lab that can keep testing competing solutions within
+a fixed budget. Start with one computer. Add workers to explore separate
+ideas or independently repeat a promising result. Each machine measures
+its own reference. The search can propose new trials as evidence accumulates.
+
+A [progress website](docs/progress-website.md) will show what is running,
+which changes helped or hurt, and where the evidence is inconclusive.
+The [first delivery](PLAN.md#first-delivery) connects one local queue to
+that history. Today the CLI produces a separate report for each simulation.
+
+[Research plan](PLAN.md) · [Backlog](BACKLOG.md) ·
+[Campaign protocol](experiments/campaigns.md) ·
+[Worker architecture](docs/decisions/0004-experiment-workers.md) ·
+[Storage options](docs/decisions/0003-tiered-roadmap.md)
 
 ## Run the experiment
 
@@ -44,4 +66,4 @@ accepts arbitrary 8 KiB payloads through `andar_core::store::Layout::create`.
 Use only synthetic data here. This prototype has no SQL adapter, live writes
 or recovery protocol.
 
-[Workloads](workloads/README.md) · [Protocol](experiments/README.md) · [SQL control](bench/postgres/README.md) · [Plan](PLAN.md) · [Backlog](BACKLOG.md) · [Dependencies](THIRD_PARTY.md) · [Apache-2.0](LICENSE)
+[Workloads](workloads/README.md) · [Protocol](experiments/README.md) · [SQL control](bench/postgres/README.md) · [Dependencies](THIRD_PARTY.md) · [Apache-2.0](LICENSE)

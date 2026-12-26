@@ -1,0 +1,90 @@
+# Progress website
+
+**Planned for E2.** The website answers three questions. What is running?
+Which changes helped or hurt? Can the evidence be reproduced? It covers
+many campaigns over time. The existing per-run HTML report remains available
+offline for detailed simulation analysis.
+
+## Delivery
+
+Start with a local read-only website at a stable URL on the coordinator.
+Generate a small versioned snapshot from the [campaign history](../experiments/campaigns.md).
+Refresh it after each recorded event and poll from the browser. Target a
+visible update within 60 seconds while connected. Keep the last complete
+snapshot if generation fails. Show the data timestamp, last successful
+refresh and an explicit stale indicator when two refresh intervals pass
+without a successful freshness check.
+
+One machine must be sufficient. With multiple workers the same website
+shows the combined history. Publishing to the internet, choosing a host and
+adding a database are separate decisions. The site must never be required
+for the queue to run.
+
+## Views
+
+| View | What the reader can learn |
+|---|---|
+| Overview | Active campaigns, worker activity and idle reasons, next scheduled round, queue length, elapsed worker-hours, remaining allowance, age of latest data and current reviewed baseline |
+| Progress | Time series for each metric with a zero line, paired observations, median and spread, last result, best confirmed result and target |
+| Trial history | Every attempt including losses, failures, retries, expired leases, cancellations and superseded results. Show which attempts counted and why. |
+| Candidate detail | Hypothesis, parent, parameter change, baseline, absolute values and units, sample count, worst affected database, verification status and reproduction instructions |
+| Machine comparison | Same workload, separate panels for each machine profile and local reference. Identify results reproduced on another physical host. |
+
+Filter by date, campaign, candidate family, workload, dataset, depth,
+measurement layer and machine profile. Default to the full outcome history.
+Show recent regressions even when the best confirmed result is unchanged.
+Use labels and signs as well as colors. Support narrow screens and a table
+alternative to every chart.
+
+## Reading the charts
+
+Use coordinator UTC time for activity and accepted completion time for
+measurements. Offer cumulative worker-hours as a second horizontal axis.
+Show sample count and spread alongside each estimate. Draw separate series
+when the baseline, hardware, evaluator, workload or budget changes. Annotate
+the boundary. Never connect unrelated runs as one improving line.
+
+Use the [signed improvement convention](../experiments/README.md#comparison-protocol).
+Positive means better for the selected metric. Show both underlying values.
+Keep bytes, GET count, estimated cost, p99, throughput, CPU and peak RAM
+separate. Distinguish simulated, buffered, device, remote and SQL evidence.
+A missing counter is unavailable. An invalid attempt appears on the timeline
+without a performance value. A target miss and a regression are different.
+
+For example, the [first results](../experiments/first-results.md) show 20.4%
+fewer serial file bytes and 68.8% more reads in the fixed-slot compression
+experiment. These belong in separate comparisons with different references.
+Neither establishes a confirmed timing trend.
+
+## Publication boundary
+
+The local coordinator exports only versioned, validated fields needed by
+the views. Use campaign aliases, non-identifying machine labels, public
+revision IDs where available, approved synthetic workload descriptions,
+aggregate metrics, units, comparison metadata and reason codes. Render text
+as data. Reject unexpected fields. Do not serve the checkout or raw run tree.
+
+Keep hostnames, network addresses, usernames, absolute paths, credentials,
+raw pages, traces, prompts, diffs, full logs, private revisions and reserved
+workloads out of the website. A future public mirror requires a separate
+reviewed export, with sensitive activity and worker details omitted. No
+website action can submit work, control a worker or promote a candidate.
+
+## Acceptance examples
+
+Use labeled synthetic fixtures in a separate test history.
+
+- A reference uses 100 reads. Successive verified candidates use 80 and 110.
+  Show +20% then −10%, with the later loss visible beside the earlier gain.
+- Throughput rises from 100 to 110 requests/s while p99 rises from 10 to
+  12 ms. Show +10% throughput and −20% latency improvement. Flag the
+  latency regression even though another metric improved.
+- A worker disconnects, a retry succeeds and the original worker reports
+  late. Show both attempts and count one result. A failed checksum creates
+  a failure event and no point on the performance chart.
+- A baseline changes. Keep the previous line, start a new one and show the
+  overlap trial. An unknown device counter never appears as zero.
+- Restart the coordinator, rebuild from history and verify identical counts.
+  Break an export, verify the stale indicator and recover without losing
+  history. Validate refresh, filters, keyboard access and readable mobile
+  tables. Inject a private test path and confirm it never reaches the browser.

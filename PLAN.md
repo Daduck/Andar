@@ -1,12 +1,78 @@
-# Storage lab implementation plan
+# AndarDB research plan
 
-Start at 071443f. Keep each milestone runnable and review the evidence before advancing.
+The goal is to serve more PostgreSQL databases on one machine while keeping
+small, frequent queries responsive during large scans. Build a lab where one
+or more computers can test competing solutions over time. A read-only website
+must show what improved, what regressed and which results remain uncertain.
 
-1. **Lab** — isolate generated data, record the environment and lock the build. Run a fresh PostgreSQL 19 cluster with deterministic SQL checks, query plans, and paired lookup/scan trials. Require the exact server major, 8 KiB pages and matching clients. A missing reference remains an explicit open check independent of Rust development.
-2. **Simulation** — freeze the binary trace and oracle, then implement bounded LRU, CLOCK and a sequential bypass experiment. Compare the same active sequence alone, mixed and shifted. Include uniform and scan controls. Gate on golden cases, complete counts, repeatable replay, rejection of corrupt artifacts, an offline report and clean-checkout CI commands.
-3. **Local engine** — after the simulator gate, write immutable synthetic pages. Validate every byte, corruption handling and restart before timing positioned reads. Compare uncached and three cached paths, then test concurrent readers at depths 1, 4 and 16 including failed shared reads. Account for memory, CPU and latency. Test compression separately. Require evidence before adding another layer.
-4. **Later** — reproduce on independent hardware and inspect real storage traffic before proposing a PostgreSQL adapter. Keep remote storage, policy search and writes out of this iteration.
+## Starting point
 
-The first three milestones have local evidence in [first results](experiments/first-results.md).
-Physical I/O, independent hardware and the latency guardrails remain open.
-See [decisions](docs/decisions/0001-lab.md) and [backlog](BACKLOG.md).
+Milestones 1–3 have [local evidence](experiments/first-results.md) for a
+disposable PostgreSQL 19 control, deterministic replay and an immutable Rust
+file reader. Serial reads improved on one workload. The gain weakened at
+depth 16 under WSL2. Physical savings and SQL gains remain open.
+
+The current CLI runs individual experiments and creates a local HTML report
+for each simulation. The campaign runner, shared queue, automatic search and
+progress website below are planned.
+
+## First delivery
+
+On one computer, start one bounded campaign using two existing policies as
+candidates against a fixed reference. Leave it running across a queue of
+seeded simulations. Interrupt it, resume it and open the same website URL. The history
+must include completed work, interrupted attempts and a known regression,
+with no duplicate results. Use labeled synthetic fixtures to test any outcome
+the real run did not produce. Keep fixtures out of research totals.
+
+Build **E1 and E2 first** with a minimal local queue and static read-only view,
+and start **4a** alongside them using existing workloads so lab tooling does not
+delay **4a** or **5a**. Prove the full loop before adding a second machine or a
+new storage tier.
+
+## Continuous experimentation
+
+| Step | Outcome | Evidence required to finish |
+|---|---|---|
+| E1 · One computer | Run multiple approved variants from a durable local queue under one resource budget. | Two variants, paired references, verified results, restart, pause, cancellation and budget exhaustion all work without a cloud account. |
+| E2 · Progress website | Serve a persistent read-only history locally, refreshed after every recorded outcome. | A browser shows gains, losses, uncertainty and failures across restarts. Rebuilding the site from history reproduces the same data. |
+| E3 · Multiple computers | Opt-in workers pull compatible jobs from one private coordinator. | Two real machines run different jobs, cross-check one candidate, recover a dropped worker and report a late retry without double counting. E1 still works offline. |
+| E4 · Iterative search | Use previous verified results to propose further trials within approved limits. | A bounded search competes with a fixed sweep on equal resources. An independent rerun and reserved workloads test the finalist. Scheduled rounds resume without resetting limits. A campaign can end with no winner. |
+
+E3 follows E1–E2. E4 can start on one machine after E1–E2 and the comparison
+checks in 4a. Adding workers increases the number of independent jobs.
+Keep each timed candidate and its reference on the same machine.
+
+## Storage research
+
+| Step | Research question | Evidence required to finish |
+|---|---|---|
+| 4a · Diagnose | Where does concurrency change the result? | Separate request ordering, cache insertion, lock waits, copies and wakeups. Quantify instrumentation cost and repeatability. |
+| 4b · Compare policies | Which admission or replacement rule protects active data? | Compare current and new policies on identical traces and byte budgets with the engine held fixed. Include a no-change outcome. |
+| 4c · Test engine changes | Which measured bottleneck warrants a change? | Hold the policy fixed. Measure one change at a time and rerun correctness and contention tests. Retain the simpler path if evidence is weak. |
+| 5a · PostgreSQL pressure | Does the problem occur on stock PostgreSQL 19? | Compare lookups alone and with scans under controlled memory pressure, with SQL answers, plans and I/O evidence. |
+| 5b · Storage model and fairness | Which access patterns justify another tier? | Model range reads, request costs, faults and competition between databases. Report the worst affected database. |
+| 5c · Physical I/O and portability | Do logical improvements survive on independent hardware? | Separate buffered and direct I/O on isolated Linux storage. Cross-check deterministic outputs on ARM64 and repeat the SQL control on a second host. |
+| 6a · Format and manifest | Does a new layout justify migration? | Compare segment sizes and read amplification against v1. Demonstrate exact generation lookup, damage detection and rollback before adopting a format. |
+| 6b · Optional storage tiers | Is a local SSD tier worth its space and complexity? | Compare direct, RAM-only and tiered reads under explicit resource limits. Verify fault recovery locally before considering an opt-in remote trial. |
+| 7 · PostgreSQL integration | Can a bounded subset be observed and served correctly? | Complete the [five integration checks](docs/decisions/0003-tiered-roadmap.md#postgresql-integration) and record a separate go/no-go decision. |
+
+After 4a, run 5a and 5b in parallel with 4b–4c on independent resources.
+5b needs neither a new file format nor a remote account. Use 5a–5c to decide
+whether 6a, 6b or a PostgreSQL adapter is justified. Offline page and trace
+studies can start earlier. Live writes and recovery require a separate plan.
+
+## Decisions after each experiment
+
+1. **Correctness is mandatory.** Reject incorrect data, incomplete work,
+   budget violations and failed recovery checks. Preserve the reason.
+2. **Performance is a target.** Aim for 20% fewer bytes at the measured layer
+   with at most 5% regression in active p99 and throughput. Apply the
+   [comparison protocol](experiments/README.md#comparison-protocol) per workload,
+   depth and database. A target miss cannot be reported as a pass.
+3. **Research can finish with a loss.** Record the evidence, uncertainty and
+   decision to retain, repeat, revise or retire the idea. Missing hardware
+   leaves the relevant check open. Changing a default requires review.
+
+[Work queue](BACKLOG.md) · [Storage decisions](docs/decisions/0003-tiered-roadmap.md) ·
+[Campaigns](docs/decisions/0004-experiment-workers.md) · [Website](docs/progress-website.md)

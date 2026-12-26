@@ -1,26 +1,94 @@
-# Backlog
+# AndarDB backlog
 
-See [plan](PLAN.md) and [results](experiments/first-results.md).
+The [plan](PLAN.md) defines outcomes. This file tracks implementation work.
+Unchecked items are pending. Ready items can start independently unless a
+dependency is named. Link the evidence and decision when closing an item.
 
-## Next experiment
+## Ready now
 
-- Capture the order seen by the detector at depth 16. Replay it and the
-  original mixed order with identical capacity. Count scan admissions, A
-  misses and bytes for both, then measure observation overhead separately.
-- Profile time spent waiting for the cache mutex and copying pages. Include
-  the uncached path in every comparison. Keep the 5% p99 and throughput
-  limits open until at least five alternating pairs support a conclusion.
+### E1 · Local campaign runner
 
-## Independent checks
+- [ ] Define a versioned [campaign and result format](experiments/campaigns.md).
+      Add fixtures for a complete pair, a failed trial and a superseded result.
+- [ ] Wrap the existing CLI in a local runner. Queue LRU as reference and
+      CLOCK and scan-resistant as distinct candidates. Reuse identical inputs
+      and separate output directories. Verify before recording scores.
+- [ ] Persist attempts and remaining time, CPU, memory and disk limits.
+      Test pause, resume, cancellation, process death and disk exhaustion.
+- [ ] Run the [first delivery](PLAN.md#first-delivery) with E2. Preserve a
+      campaign summary and replay instructions without committing raw outputs.
 
-- Reproduce logical results on ARM64 and repeat the SQL control on another host.
-- Measure isolated Linux device traffic with a working set larger than RAM. Compare I/O modes separately when supported.
-- Run paired randomized trials with uncertainty estimates before selecting a default. Include repeated scans and changes of locality.
-- Investigate overflow handling only if a variable-size layout can justify
-  its bookkeeping. The first fixed-slot LZ4 experiment lost. Defer Zstd
-  and asynchronous I/O until profiling identifies a reason to add them.
+### E2 · Progress website
 
-## Integration boundary
+- [ ] Build the [read-only views](docs/progress-website.md) against E1 fixtures.
+      Start with a timeline, current activity and a trial detail page.
+- [ ] Export approved fields from the local history. Test automatic refresh,
+      coordinator restart, stale data and atomic replacement of a failed build.
+- [ ] Exercise the website acceptance cases in desktop and mobile browsers.
+      Verify that no raw artifacts, private identifiers or execution controls
+      are exposed.
 
-- Require a frozen generation and complete physical page identity before shadow reads. Measure forwarding overhead before choosing FFI.
-- Design crash recovery and WAL ordering separately before considering writes.
+### 4a · Diagnose concurrency
+
+- [ ] Add switchable instrumentation without changing cache behavior. Record
+      original, dispatch, lookup and fill order. Join by event and shared read.
+- [ ] Replay the captured order. Compare scan admissions, A misses and bytes.
+      Profile lock wait and hold time, page copies and waiter wakeups. Include
+      the uncached path and quantify overhead with instrumentation disabled.
+- [ ] Implement A/A noise checks and alternating pairs. Emit median, spread,
+      per-database latency, throughput and scan completion for the website.
+
+## Next experiments
+
+### E3 · Distribute work after E1–E2
+
+- [ ] Implement private worker enrollment, capability matching, leases and
+      heartbeats using the [worker decision](docs/decisions/0004-experiment-workers.md).
+- [ ] Test two workers, lease expiry, late and duplicate submissions, network
+      loss and coordinator restart. Verify isolated machine histories.
+- [ ] Repeat one job on a second physical host and compare local deltas.
+      Keep simulated workers labeled separately.
+
+### E4 · Improve candidates after E1–E2 and 4a
+
+- [ ] Start with a fixed parameter sweep and a bounded adaptive search over
+      the same approved policies. Record parent candidates and consumed budgets.
+- [ ] Reserve trials for alternatives and independent confirmation. Test
+      scheduled rounds, aggregate limits across restarts, stagnation, no
+      winner and rollback to the last reviewed baseline.
+- [ ] Before generated code can run, demonstrate isolation, an independent
+      evaluator and rejection of altered inputs, scores or resource limits.
+
+### 4b–4c · Separate policy and engine effects
+
+- [ ] Compare the current detector, a bounded reordering window and a
+      probation policy such as 2Q or S3-FIFO. Include LRU and CLOCK, the
+      [new controls](workloads/README.md#planned-workloads) and equal total budgets.
+- [ ] With the policy fixed, test only changes supported by profiles, such as
+      shorter lock holds, shared pages, sharding or targeted wakeups. Charge
+      retained pages to the budget and retest cancellation and pressure.
+
+### 5a–5c · Establish where storage helps
+
+- [ ] 5a · Run the [PostgreSQL pressure control](bench/postgres/README.md#planned-pressure-control).
+- [ ] 5b · Simulate remote latency, bandwidth, request pricing, range grouping,
+      retries and failures. Run the multi-database fairness matrix.
+- [ ] 5c · Test an isolated memory cap and Linux direct I/O separately. Record
+      alignment support, device counters and unavailable measurements. Verify
+      logical outputs on ARM64 and repeat the SQL control on another host.
+
+## Conditional on evidence
+
+- [ ] 6a · Prototype the [manifest and layout alternatives](docs/decisions/0003-tiered-roadmap.md#layout-and-manifest).
+      Test missing, stale, corrupt and partially published generations.
+- [ ] 6b · Compare optional RAM and NVMe tiers. Test expiry, partial responses,
+      retries, coalescing, waiter release and restart locally. Define explicit
+      cost limits and obtain authorization before external trials.
+- [ ] 7a–7b · Verify exported pages and trace coverage on pinned PostgreSQL 19.
+- [ ] 7c–7d · Measure pass-through overhead and test shadow reads with
+      generation and mutation accounting.
+- [ ] 7e · Review the evidence for a frozen subset. Keep PostgreSQL authoritative
+      unless a separate decision changes that boundary.
+
+Variable-size compression, Zstd, asynchronous I/O, in-process FFI and persistent
+cache recovery remain [deferred](docs/decisions/0003-tiered-roadmap.md#deferred-work).
