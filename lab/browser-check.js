@@ -21,7 +21,7 @@ async page => {
         expect((await view.innerText()).includes(word),word);
       }
       await page.locator("#matched-0 summary").click();
-      expect((await view.innerText()).includes("Equal time"),"no equal-cost comparison");
+      expect(await page.locator('#matched-0 td[data-label="Equal time"]').first().isVisible(),"no equal-cost comparison");
       await page.locator("#matrix-reuse-0 summary").click();
       await page.locator("#setting-0").selectOption("1/"+search.history[0].candidate);
       await page.locator("#sensitivity-0").selectOption("repeat");
