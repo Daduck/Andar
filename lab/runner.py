@@ -33,8 +33,12 @@ def peak_bytes(proc):
                         return int(line.split()[1]) * 1024
         except (ProcessLookupError, FileNotFoundError):
             pass
-    if proc.poll() is None:
-        raise e.Invalid("memory-probe")
+    # Linux can release the address space (and VmHWM) just before waitpid
+    # reports exit. Never ignore a missing sample from a still-running child.
+    try:
+        proc.wait(timeout=0.05)
+    except subprocess.TimeoutExpired as exc:
+        raise e.Invalid("memory-probe") from exc
     return 0
 
 

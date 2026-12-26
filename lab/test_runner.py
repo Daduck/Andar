@@ -4,7 +4,7 @@ import sqlite3
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from . import evidence as e, history as h, runner
 
@@ -89,6 +89,16 @@ class Queue(unittest.TestCase):
             result = self.run_queue()
         self.assertEqual(result.control, "exhausted")
         self.assertEqual(result.latest[0]["payload"]["reason"], "memory")
+
+    @patch.object(runner.sys, "platform", "linux")
+    def test_exit_without_address_space(self):
+        child = Mock(pid=999)
+        with patch("builtins.open", side_effect=FileNotFoundError):
+            child.wait.return_value = 0
+            self.assertEqual(runner.peak_bytes(child), 0)
+            child.wait.side_effect = subprocess.TimeoutExpired("bench", 0.05)
+            with self.assertRaises(e.Invalid):
+                runner.peak_bytes(child)
 
     def test_cpu_and_time(self):
         self.init(cpu_seconds=4)
