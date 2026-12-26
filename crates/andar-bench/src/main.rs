@@ -20,7 +20,7 @@ fn manifest(p: Profile, seed: u64) -> Value {
         "method":"one source read per miss, equal page slots, no prefetch"})
 }
 
-fn simulate(dir: &Path, p: Profile, seed: u64, create: bool) -> io::Result<()> {
+fn simulate(dir: &Path, p: Profile, seed: u64, create: bool) -> io::Result<String> {
     let mut report = report::Report::new(p, seed);
     for case in Case::ALL {
         let path = dir.join(case.name());
@@ -51,7 +51,7 @@ fn simulate(dir: &Path, p: Profile, seed: u64, create: bool) -> io::Result<()> {
             return Err(Error::other(format!("{name} differs from replay")));
         }
     }
-    Ok(())
+    Ok(report.summary)
 }
 
 fn demo(dir: &Path, p: Profile, seed: u64) -> io::Result<()> {
@@ -87,7 +87,7 @@ fn saved(dir: &Path) -> io::Result<(Profile, u64)> {
 
 fn compare(dir: &Path, policies: &str) -> io::Result<()> {
     let (p, seed) = saved(dir)?;
-    simulate(dir, p, seed, false)?;
+    let summary = simulate(dir, p, seed, false)?;
     let names: Vec<_> = policies.split(',').collect();
     if names
         .iter()
@@ -95,7 +95,6 @@ fn compare(dir: &Path, policies: &str) -> io::Result<()> {
     {
         return Err(Error::other("unknown policy"));
     }
-    let summary = fs::read_to_string(dir.join("summary.csv"))?;
     let mut lines = summary.lines();
     println!("{}", lines.next().ok_or(Error::other("missing header"))?);
     let mut seen = std::collections::BTreeSet::new();
@@ -130,6 +129,26 @@ fn main() -> io::Result<()> {
   codec   --run DIR                                      Test LZ4 on a file run"
         );
         return Ok(());
+    }
+    // The coordinator hashes these exact generator bytes before dispatch.
+    if let [command, profile, seed, mode] = args.as_slice()
+        && command == "__inputs"
+    {
+        use io::Write;
+        let p = Profile::parse(profile)?;
+        let seed = seed.parse().map_err(Error::other)?;
+        let cases: &[Case] = match mode.as_str() {
+            "simulation" => &Case::ALL,
+            "buffered" => &[Case::Mixed],
+            _ => return Err(Error::other("unknown measurement layer")),
+        };
+        let mut out = io::stdout().lock();
+        for case in cases {
+            let (trace, oracle) = workload::encode(p, seed, *case);
+            out.write_all(&trace)?;
+            out.write_all(&oracle)?;
+        }
+        return out.flush();
     }
     if args == ["identity"] {
         println!("{}", environment::identity()?);
