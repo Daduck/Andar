@@ -135,9 +135,9 @@ def verify_row(row, request, name, allocation, observed, binding):
 
 
 def measure(directory, request, build, execute):
-    args = [request["profile"], str(request["seed"])]
-    study = [request["workload"]] if "workload" in request else []
     if not request["job"]:
+        args = [request["profile"], str(request["seed"])]
+        study = [request["workload"]] if "workload" in request else []
         folder = directory / "source"
         proof = json.loads(execute(["__prepare", folder, *args, *study], verify=True))
         e.check_run(folder, request, build)
@@ -147,6 +147,12 @@ def measure(directory, request, build, execute):
         source = request["source"]
         folder = directory.parent / f'0-{source["attempt"]}' / "source"
         e.require(e.file_hash([folder / "pages.andar"]) == source["sha256"], "snapshot")
+    return run_pair(directory, request, execute, source, folder)
+
+
+def run_pair(directory, request, execute, source, folder):
+    args = [request["profile"], str(request["seed"])]
+    study = [request["workload"]] if "workload" in request else []
     members = {}
     order = ("candidate", "reference") if request["candidate_first"] else ("reference", "candidate")
     for role in order:
