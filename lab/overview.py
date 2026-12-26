@@ -16,7 +16,7 @@ def project(db, index, assignments):
     options = fleet.settings(db)
     states = {"queued", "paused", "accepted", "expired", "invalid", "failed", "cancelled",
               "revoked", "active", "idle", "incompatible", "fenced", "budget", "local-limit",
-              "stop", "late", "duplicate", "conflict", "pause", "resume", "enrolled", "invited"}
+              "stop", "late", "revoke", "duplicate", "conflict", "pause", "resume", "enrolled", "invited"}
     labels, groups, workers = {}, {}, []
     for row in db.execute("SELECT * FROM workers ORDER BY rowid"):
         group = groups.setdefault(row["physical"], len(groups) + 1)

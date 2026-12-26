@@ -135,6 +135,9 @@ class Fleet(unittest.TestCase):
         self.assertEqual(self.send("one", window=10), "local-limit")
         self.assertEqual(self.send("one"), "active")
         f.control(self.db, "revoke", "one")
+        view = overview.project(self.db, 1, {})
+        self.assertEqual(view["workers"][0]["activity"], "revoked")
+        self.assertEqual(view["log"][-1]["state"], "revoke")
         with self.assertRaises(e.Invalid):
             self.send("one")
         self.assertEqual(self.send("two"), "active")
