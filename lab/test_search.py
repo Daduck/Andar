@@ -112,6 +112,8 @@ class Recovery(TestCase):
         job = dict(stage="comparison", depth=16, workload="mixed", candidate=plan.ENGINE)
         metrics = {k: dict(outcome="improved", median=12, count=9) for k in report.COSTS}
         self.assertEqual(report.decision(job, metrics), "cell passed")
+        metrics[report.BYTES]["median"] = 19.999
+        self.assertEqual(report.decision(dict(job, candidate="q2"), metrics), "byte target missed")
         metrics[report.TAIL]["outcome"] = "inconclusive"
         self.assertEqual(report.decision(job, metrics), "inconclusive")
         metrics[report.TAIL].update(outcome="unchanged", median=3)

@@ -16,8 +16,12 @@ const small = text => make("small", text);
 const text = (value, cls) => make("span", value, cls);
 const fmt = (n, digits = 2) => n == null ? "Unavailable" :
   n.toLocaleString("en-US", {maximumFractionDigits: digits});
-const signed = n => n == null ? "Unavailable" :
-  (n > 0 ? "+" : n < 0 ? "−" : "") + fmt(Math.abs(n)) + "%";
+const signed = n => {
+  if (n == null) return "Unavailable";
+  // A near miss must not be displayed as a pass at a decision threshold.
+  const close = [0,5,10,20].some(t => Math.abs(Math.abs(n)-t)<.005);
+  return (n > 0 ? "+" : n < 0 ? "−" : "") + fmt(Math.abs(n),close ? 6 : 2) + "%";
+};
 const tone = n => n > 0 ? "good" : n < 0 ? "bad" : "";
 const stamp = date => date.slice(0, 19).replace("T", " ");
 const duration = s => s == null ? "Running" : s < 60 ? fmt(s, 1) + " s" :
