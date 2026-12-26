@@ -20,6 +20,18 @@ class Paired(unittest.TestCase):
         ]:
             self.assertEqual(paired.statistics(values, noise)["outcome"], outcome)
 
+    def test_joint_target(self):
+        rows = [dict(metric=k, count=5, median=v, outcome="improved") for k,v in
+                zip(("file_bytes", "A_p99_ns", "A_requests_per_second"), (20, 2, 1))]
+        self.assertEqual(paired.decision(rows, 1, 10), "mixed target met")
+        self.assertEqual(paired.decision(rows, 11, 10), "scan limit exceeded")
+        rows[1].update(outcome="inconclusive")
+        self.assertEqual(paired.decision(rows, 1, 10), "inconclusive")
+        rows[2].update(median=-6)
+        self.assertEqual(paired.decision(rows, 1, 10), "A guardrail missed")
+        rows[0].update(median=19)
+        self.assertEqual(paired.decision(rows, 1, 10), "byte target missed")
+
     def test_order_and_binding(self):
         config = json.loads((e.ROOT / "experiments/concurrency.json").read_bytes())
         config.update(profile="tiny", depths=[1])

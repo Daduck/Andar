@@ -70,6 +70,7 @@ def project(h, machine):
     e.require(h.control in (*history.STOPS, "pause", "resume", "created"))
     attempts, requests = {}, {}
     samples, noise = defaultdict(list), defaultdict(list)
+    slowest = defaultdict(float)
     elapsed = 0
     series = e.digest(h.plan)
     for event in h.events:
@@ -118,6 +119,11 @@ def project(h, machine):
                 band.append(row["delta"])
             stats = paired.statistics(samples[group], band, item["stage"] == "simulation")
             item["scores"].append(dict(**row, **stats))
+        if item["stage"] == "comparison":
+            scan = next(s for s in item["scores"] if s["metric"] == "scan_seconds")
+            group = (item["depth"], item["candidate"], item["reference"])
+            slowest[group] = max(slowest[group], scan["reference"], scan["value"])
+            item["decision"] = paired.decision(item["scores"], slowest[group], cfg["scan_limit_seconds"])
         if item["stage"] == "overhead":
             item["diagnosis"] = diagnosis(data["members"]["candidate"]["diagnosis"])
     running = any(a["state"] == "running" for a in attempts.values())

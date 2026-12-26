@@ -164,3 +164,20 @@ def statistics(deltas, noise, exact=False):
     elif low >= -tol and high <= tol:
         result.update(outcome="unchanged")
     return result
+
+
+def decision(scores, slowest_scan, scan_limit):
+    """The mixed target is local to one comparison. It cannot change a default."""
+    by_name = {s["metric"]: s for s in scores}
+    checks = [by_name[k] for k in ("file_bytes", "A_p99_ns", "A_requests_per_second")]
+    if min(s["count"] for s in checks) < 5:
+        return "insufficient pairs"
+    if slowest_scan > scan_limit:
+        return "scan limit exceeded"
+    if checks[0]["median"] < 20:
+        return "byte target missed"
+    if any(s["median"] < -5 for s in checks[1:]):
+        return "A guardrail missed"
+    if any(s["outcome"] == "inconclusive" for s in checks):
+        return "inconclusive"
+    return "mixed target met"
