@@ -2,8 +2,45 @@
 
 **Planned for E1–E4.** A campaign runs several competing solutions under
 the same rules, keeps the full history and can choose a next experiment from
-verified evidence. The [existing CLI](../README.md#run-the-experiment) runs
-individual workloads today. The following is a design contract.
+verified evidence. The [standalone CLI](../README.md#run-the-experiment) also runs individual
+workloads. Distributed workers, scheduled rounds and search are future work.
+
+## Run locally
+
+From a clean checkout on Windows or Linux with Python 3.10+ and Rust, run
+the following commands at the repository root. Use Python 3 for `python`.
+
+```sh
+cargo build --release --locked -p andar-bench
+python -m lab init experiments/local.json
+python -m lab run first
+python -m lab status first
+```
+
+Use a second terminal for `python -m lab pause first` (drain the current job)
+or `python -m lab cancel first` (stop permanently). Ctrl+C interrupts the
+foreground attempt. Use `python -m lab resume first` after a pause or crash.
+Keep the original checkout and binary. To repeat from scratch, copy
+[the definition](local.json) under runs/ and change its campaign alias.
+Use a fresh alias for every new series. Use only non-identifying public aliases.
+
+The journal in `runs/lab/history.sqlite` and per-attempt directories are
+private. Only one worker owns the local root at a time. Use one root per
+physical machine. The worker refuses a different build or host. The initial
+workload digests cover every trace and oracle in generator order. The worker
+records a unique attempt and binds it to the plan before invoking the CLI.
+Only a successful replay can supply the two comparisons per case.
+The standalone HTML and CSV retain their exploratory reference selection.
+
+Limits cover benchmark attempts including verification and retries, excluding
+one-time setup and compilation. A trial is one attempt. CPU budget charges
+wall time for all reserved lanes including a helper, a conservative upper
+estimate for the serial CLI. An interrupted worker loses its full reservation
+on recovery. Memory is peak benchmark RSS sampled every 50 ms. Disk covers
+retained campaign artifacts, with 64 MiB free required per simulation.
+These are admission and watchdog limits for trusted workloads. Short peaks
+can escape sampling. Keep the queue on local storage with space for its
+journal. Never run untrusted code under this monitor.
 
 ## Example campaign
 

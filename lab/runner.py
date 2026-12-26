@@ -1,0 +1,177 @@
+"""One foreground worker with durable reservations, cancellation and bounded retries."""
+
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+from . import evidence as e
+from .history import (History, MIB, STOPS, append, finish, single_worker, transaction)
+
+
+def footprint(path):
+    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
+
+
+def peak_bytes(proc):
+    if sys.platform == "win32":
+        import ctypes as c
+
+        class Counters(c.Structure):
+            _fields_ = [("size", c.c_uint32), ("faults", c.c_uint32),
+                        ("peak", c.c_size_t), ("rest", c.c_size_t * 7)]
+        mem = Counters()
+        if c.windll.psapi.GetProcessMemoryInfo(c.c_void_p(int(proc._handle)),
+                                               c.byref(mem), c.sizeof(mem)):
+            return mem.peak
+    elif sys.platform.startswith("linux"):
+        try:
+            with open(f"/proc/{proc.pid}/status") as stream:
+                for line in stream:
+                    if line.startswith("VmHWM:"):
+                        return int(line.split()[1]) * 1024
+        except (ProcessLookupError, FileNotFoundError):
+            pass
+    if proc.poll() is None:
+        raise e.Invalid("memory-probe")
+    return 0
+
+
+class Stop(Exception):
+    pass
+
+
+def reserve(db, root, name):
+    """No executable is launched until the caller commits this reservation."""
+    h = History(db, name)
+    if h.control in (*STOPS, "pause"):
+        return None
+    i = next(h.pending(), None)
+    if i is None:
+        append(db, name, "finished")
+        return None
+    remaining = h.remaining()
+    req = h.request(i)
+    # Charge all benchmark lanes plus a helper for the full elapsed time.
+    lanes = 2
+    duration = min(h.limits["attempt_seconds"], remaining["seconds"],
+                   remaining["cpu_seconds"] / lanes)
+    disk = min(h.limits["disk_mib"] * MIB - footprint(root / name),
+               shutil.disk_usage(root).free - 16 * MIB)
+    reason = None
+    if remaining["trials"] == 0:
+        reason = "trials"
+    elif duration <= 0:
+        reason = "time" if remaining["seconds"] <= 0 else "cpu"
+    elif disk < 64 * MIB:
+        reason = "disk"
+    elif h.limits["memory_mib"] < 64:
+        reason = "memory"
+    if reason:
+        append(db, name, "exhausted", reason=reason)
+        return None
+    append(db, name, "running", i, req["attempt"], request=req, reserved=duration,
+           lanes=lanes, disk=disk)
+    return req, duration, lanes, disk
+
+
+def recover(db, name):
+    # We hold the process lock. A lost attempt consumes its entire reservation.
+    for row in History(db, name).latest.values():
+        if row["state"] == "running":
+            p = row["payload"]
+            finish(db, p["request"], "interrupted", p["reserved"],
+                   p["reserved"] * p["lanes"], "worker-lost")
+
+
+def attempt(db, root, plan, reservation):
+    request, duration, lanes, disk = reservation
+    name = request["campaign"]
+    directory = root / name / f'{request["job"]}-{request["attempt"]}'
+    limits = plan["config"]["limits"]
+    start = time.monotonic()
+    peak = 0
+
+    def check():
+        if time.monotonic() - start >= duration:
+            raise Stop("deadline")
+        if peak > limits["memory_mib"] * MIB:
+            raise Stop("memory")
+        if footprint(directory) > disk:
+            raise Stop("disk")
+        state = db.execute("SELECT state FROM events WHERE campaign=? AND job IS NULL "
+                           "ORDER BY seq DESC LIMIT 1", (name,)).fetchone()[0]
+        if state == "cancel":
+            raise Stop("cancel")
+
+    def execute(args, verify=False):
+        nonlocal peak
+        check()
+        e.require(e.file_hash([e.BENCH]) == plan["identity"]["build"]["binary_sha256"], "build")
+        env = dict(os.environ, ANDAR_JOB=e.digest(request))
+        # Redirect instead of polling a pipe that could fill before the child exits.
+        with (directory / "stderr.log").open("ab") as log, (directory / "output").open("w+b") as output:
+            with subprocess.Popen([e.BENCH, *args], stdout=output, stderr=log, env=env) as proc:
+                try:
+                    while True:
+                        peak = max(peak, peak_bytes(proc))
+                        check()
+                        try:
+                            code = proc.wait(timeout=0.05)
+                            break
+                        except subprocess.TimeoutExpired:
+                            continue
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                check()
+                if code:
+                    if verify:
+                        raise e.Invalid("verification")
+                    raise OSError("benchmark failed")
+                output.seek(0)
+                return output.read()
+
+    state, reason, scores = "accepted", None, []
+    try:
+        directory.mkdir(parents=True)
+        scores = e.simulation(directory / "run", request, plan["identity"]["build"], execute)
+        check()
+    except e.Invalid as exc:
+        state, reason = "invalid", str(exc)
+    except (ValueError, KeyError, TypeError, IndexError):
+        state, reason = "invalid", "schema"
+    except OSError as exc:
+        state, reason = "failed", "disk" if exc.errno == 28 else "execution"
+    except Stop as exc:
+        state, reason = "failed", str(exc)
+    except KeyboardInterrupt:
+        state, reason = "interrupted", "keyboard"
+    elapsed = time.monotonic() - start
+    with transaction(db):
+        finish(db, request, state, elapsed, elapsed * lanes, reason,
+               scores if state == "accepted" else [], peak=peak)
+        if History(db, name).control not in STOPS:
+            if state == "interrupted":
+                append(db, name, "pause")
+            elif reason in ("memory", "disk"):
+                append(db, name, "exhausted", reason=reason)
+    print(name, request["job"], request["attempt"], state, reason or "", flush=True)
+
+
+def run(db, root, name):
+    with single_worker(root):
+        with transaction(db):
+            recover(db, name)
+        history = History(db, name)
+        if history.control in (*STOPS, "pause"):
+            return
+        plan = history.plan
+        e.require(e.identity() == plan["identity"], "different build or machine")
+        while True:
+            with transaction(db):
+                reservation = reserve(db, root, name)
+            if not reservation:
+                return
+            attempt(db, root, plan, reservation)
