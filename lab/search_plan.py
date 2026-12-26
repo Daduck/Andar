@@ -64,8 +64,8 @@ def verify_serial(job, result, screens):
     for role, row in result.items():
         name = "lru" if job[role] == ENGINE else job[role]
         expected = screens[name][job["workload"] + "/32768"]
-        e.require(expected["a_misses"] == row["A"]["file_reads"] and
-                  expected["b_misses"] == row["B"]["file_reads"] and
+        e.require(expected["a_misses"] * job.get("epochs", 1) == row["A"]["file_reads"] and
+                  expected["b_misses"] * job.get("epochs", 1) == row["B"]["file_reads"] and
                   expected["cache_bytes"] == row["cache_bytes"] and
                   expected["slots"] == row["slots"], "replay")
 

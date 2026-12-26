@@ -10,7 +10,8 @@ def describe(job):
     if not job:
         return None
     stage = job["stage"]
-    why = {"control": "establish a simulation baseline", "snapshot": "freeze finalists",
+    why = {"precision": "test baseline variation", "settling": "check an extra settling pass",
+           "control": "establish a simulation baseline", "snapshot": "freeze finalists",
            "preflight": "verify complete page contents", "calibration": "choose the byte reference",
            "noise": "measure baseline noise", "comparison": "test the frozen contrast",
            "overhead": "isolate instrumentation cost"}
@@ -112,8 +113,14 @@ def project(db, index):
     for _, _, seconds, utc in j.results:
         public.number(seconds)
         public.number(utc)
-    history, arms = selection(j)
-    rows = comparisons(j.results)
+    diagnostics = []
+    if j.protocol == 2:
+        from .precision import summary
+        diagnostics = summary(j)
+        history, arms, rows = [], [], []
+    else:
+        history, arms = selection(j)
+        rows = comparisons(j.results)
     terminal = state in log.STOP
     next_at = None if terminal or state == "pause" else search.window(j, updated)
     used = {k: public.number(j.used[k]) for k in ("trials", "seconds", "cpu_seconds",
@@ -130,7 +137,7 @@ def project(db, index):
     return dict(alias=f"Local search {index}", worker=f"{os.title()} {index}",
                 preset=cfg["preset"], state=state, reason=j.reason, utc=updated,
                 next=next_at, reserved=bool(j.active), current=None if terminal else describe(j.pending),
-                accepted=len(j.results), remaining=remaining(j), losses=losses, arms=arms, history=history,
+                precision=diagnostics, accepted=len(j.results), remaining=remaining(j) if j.protocol == 1 else int(not terminal), losses=losses, arms=arms, history=history,
                 used=used, limits={k: cfg[k] for k in used}, rounds=cfg["rounds"],
                 armLimit=cfg["arm_seconds"], hours=cfg["hours"], interval=cfg["interval"],
                 rows=rows, verdicts=list(verdicts(rows, state == "finished")))

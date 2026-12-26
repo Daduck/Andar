@@ -8,6 +8,7 @@ from . import evidence as e, history, search_plan as plan
 STOP = ("cancel", "failed", "finished", "exhausted")
 PRESETS = {
     # rounds, pairs, occupied seconds, lane seconds, attempts, disk MiB
+    "precision": (1, 5, 7200, 122400, 500, 2048),
     "check": (4, 5, 180, 600, 24, 128),
     "series": (6, 5, 3600, 60000, 1200, 5120),
     "night": (10, 15, 28800, 460800, 3600, 8192),
@@ -42,7 +43,7 @@ def create(db, cfg, identity):
         for op in ("UPDATE", "DELETE"):
             db.execute(f"CREATE TRIGGER search_{op} BEFORE {op} ON search "
                        "BEGIN SELECT RAISE(ABORT,'append only'); END")
-        add(db, "ready", config=cfg, identity=identity, protocol=1)
+        add(db, "ready", config=cfg, identity=identity, protocol=2 if cfg["preset"] == "precision" else 1)
 
 
 def control(db):
@@ -64,6 +65,7 @@ class Journal:
         self.results = []
         self.screens = {}
         self.accepted_ids = []
+        self.load = {}
         self.losses = []
         self.active = None
         self.last_round = 0
@@ -73,9 +75,12 @@ class Journal:
             e.require(state in (*STOP, "ready", "pause", "resume", "reserved", "accepted",
                                 "interrupted"), "state")
             if seq == 1:
-                e.require(state == "ready" and data["protocol"] == 1)
+                e.require(state == "ready" and data["protocol"] in (1, 2))
                 self.cfg, self.identity = data["config"], data["identity"]
-                self.flow = plan.schedule(self.cfg)
+                from . import precision
+                self.protocol = data["protocol"]
+                e.require((self.protocol == 2) == (self.cfg["preset"] == "precision"))
+                self.flow = precision.schedule() if self.protocol == 2 else plan.schedule(self.cfg)
                 self.pending = next(self.flow)
             if state == "reserved":
                 e.require(not self.active and data["job"] == self.pending and
@@ -97,6 +102,9 @@ class Journal:
                   and data["peak"] >= 0 and data["disk"] >= 0, "accounting")
         if state == "accepted":
             self.accepted_ids.append(self.active["attempt"])
+            load = data.get("busy")
+            e.require(load is None or (type(load) in (float, int) and 0 <= load <= 100))
+            self.load[self.active["attempt"]] = load
         self.active = None
         self.used.update(seconds=seconds, cpu_seconds=data["cpu_seconds"], disk_mib=data["disk"])
         self.used["memory_mib"] = max(self.used["memory_mib"], data["peak"])

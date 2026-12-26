@@ -10,7 +10,7 @@ import shutil
 import sqlite3
 import time
 
-from . import agent, evidence as e, history, paired, runner, search_log as log, search_plan as plan, slot
+from . import precision, agent, evidence as e, history, paired, runner, search_log as log, search_plan as plan, slot
 from .history import MIB
 
 
@@ -57,7 +57,7 @@ def window(journal, now):
     t = datetime.fromtimestamp(after, timezone.utc)
     remaining = agent.window((start, stop), t)
     # Do not begin work with less than one full reservation left in a window.
-    if remaining < 61:
+    if remaining < (181 if journal.cfg["preset"] == "precision" else 61):
         after += (start * 3600 - (after % 86400)) % 86400
     return after
 
@@ -67,7 +67,10 @@ def reserve(db, j, root):
     stage = job["stage"]
     lanes = job.get("depth", 1) + 1  # Charge a helper as in the v1 worker.
     space = {"snapshot": 600, "overhead": 40, "preflight": 12}.get(stage, 1)
-    duration = min(60 if stage in ("snapshot", "preflight") else 15,
+    cap = 60 if stage in ("snapshot", "preflight") else 15
+    if "epochs" in job:
+        cap = 180
+    duration = min(cap,
                    cfg["seconds"] - j.used["seconds"],
                    (cfg["cpu_seconds"] - j.used["cpu_seconds"]) / lanes)
     if "arm" in job:
@@ -116,6 +119,7 @@ def attempt(db, root, j, lock):
     def execute(args, binding=None):
         return runner.watched(directory, j.identity, r, check, sample, args, True, binding)
 
+    before = precision.busy_ticks() if j.protocol == 2 else None
     state, reason, result = "accepted", None, None
     try:
         directory.mkdir(parents=True)
@@ -138,6 +142,8 @@ def attempt(db, root, j, lock):
     elapsed = time.monotonic() - start
     data = dict(seconds=elapsed, cpu_seconds=elapsed * r["lanes"], peak=peak / MIB,
                 disk=runner.footprint(directory) / MIB, result=result if state == 'accepted' else None, reason=reason)
+    if before:
+        data["busy"] = precision.load_between(before, precision.busy_ticks())
     with history.transaction(db):
         log.add(db, state, **data)
         if reason == "keyboard" and log.control(db) != "cancel":
