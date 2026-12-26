@@ -118,6 +118,8 @@ footer{padding:35px 0}
 }
 @media(max-width:400px){nav a{display:none}}
 
+.s6{stroke:#77582b}.s7{stroke:#264a97}
+.f6{fill:#77582b;background:#77582b}.f7{fill:#264a97;background:#264a97}
 .s4{stroke:#00729e}.s5{stroke:#ae315e}
 .f4{fill:#00729e;background:#00729e}.f5{fill:#ae315e;background:#ae315e}
 #workers{margin:0 0 24px}

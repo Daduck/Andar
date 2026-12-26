@@ -26,7 +26,7 @@ const tone = n => n > 0 ? "good" : n < 0 ? "bad" : "";
 const stamp = date => date.slice(0, 19).replace("T", " ");
 const duration = s => s == null ? "Running" : s < 60 ? fmt(s, 1) + " s" :
   Math.floor(s / 60) + "m " + Math.floor(s % 60) + "s";
-const names = {"window-32":"Window 32", "resident-2q":"Resident 2Q", lru:"LRU", clock:"CLOCK", direct:"Uncached", "scan-resistant":"Scan-resistant",
+const names = {q2:"Q2", "second-4096-8":"Second 4096/8", "window-32":"Window 32", "resident-2q":"Resident 2Q", lru:"LRU", clock:"CLOCK", direct:"Uncached", "scan-resistant":"Scan-resistant",
   noise:"A/A", calibration:"Calibration", overhead:"Observer cost", comparison:"Comparison",
   simulation:"Simulation", buffered:"Buffered file", alone:"A alone", mixed:"Mixed",
   uniform:"Uniform", shift:"Hot shift", scan:"Scan alone", created:"Ready", resume:"Resumed",
@@ -44,7 +44,8 @@ const measures = {
 };
 const target = key => ["source_bytes","file_bytes"].includes(key) ? 20 :
   ["A_p99_ns","A_requests_per_second"].includes(key) ? -5 : null;
-const colors = {"scan-resistant":0, clock:1, direct:2, lru:3, "window-32":4, "resident-2q":5};
+const colors = {"scan-resistant":0, clock:1, direct:2, lru:3, "window-32":4, "resident-2q":5, q2:6, "second-4096-8":7};
+const seriesLabel = a => a.panel ? title(a.panel)+" · "+a.epochs+" epochs · " : "";
 const match = (key, value) => !$(key).value || $(key).value === String(value);
 let data = [], limit = 30, last = "", refreshed = 0, failures = 0;
 
@@ -61,12 +62,12 @@ function filters() {
     options(id, [...new Set(values)].map(v => [String(v), title(String(v))]), all);
   list("campaign", data.map(c => c.alias), "All campaigns");
   list("workload", ["mixed","alone","shift","uniform","scan",...data.map(c => c.workload || "mixed")], "All workloads");
-  list("candidate", ["scan-resistant","window-32","resident-2q","clock","lru","direct"], "All candidates");
+  list("candidate", ["scan-resistant","window-32","resident-2q","clock","lru","direct","q2","second-4096-8"], "All candidates");
   list("machine", data.map(c => c.machine), "All machines");
   list("layer", ["simulation","buffered"], "All layers");
   list("profile", ["small","tiny"], "All datasets");
   list("depth", [1,4,16], "All depths");
-  list("stage", ["simulation","comparison","noise","overhead","calibration"], "All trials");
+  list("stage", ["simulation","comparison","noise","overhead","calibration","precision"], "All trials");
   list("outcome", ["accepted","running","failed","interrupted","expired","cancelled","invalid","superseded"], "All outcomes");
   options("metric", Object.entries(measures));
 }
@@ -184,7 +185,7 @@ function panel(rows, id) {
   }
   const values = rows.filter(r => r.s.delta != null);
   const titleLine = box("",make("h3",title(s.workload) + " · " + measures[metric]),
-    small([c.alias,c.machine,c.profile,"Depth "+a.depth,title(a.stage)].join(" / ")));
+    small([c.alias,c.machine,c.profile,"Depth "+a.depth,seriesLabel(a)+title(a.stage)].join(" / ")));
   const section = box("panel",box("line",titleLine,text("vs "+title(a.reference),"badge")),
     box("plot",values.length ? svg : text("No comparable measurements","empty"),aside));
   if (values.length) {
@@ -203,7 +204,7 @@ function detail(c, a, key) {
   const stage = title(a.stage), counted = a.state === "accepted";
   const desc = box("detail",make("p",[
     c.alias, c.machine, title(c.layer), c.profile, stage, "Depth " + a.depth,
-    "Generator v" + (c.generator || 1), "Seed " + a.seed, "Reference " + title(a.reference)
+    "Generator v" + (c.generator || 1), c.generator === 3 ? seriesLabel(a) + a.seed : "Seed " + a.seed, "Reference " + title(a.reference)
   ].join(" · ")));
   desc.append(make("p",counted ? "Verified · Included in " + stage + " results." :
     a.state === "running" ? "Awaiting verification." : "Excluded · " + (a.reason || a.state)));
@@ -283,7 +284,7 @@ function render() {
       for (const s of a.scores.filter(eligible)) {
         const metric = $("metric").value;
         if (metric === "bytes" ? !["source_bytes","file_bytes"].includes(s.metric) : s.metric !== metric) continue;
-        const key = [c.machine,c.alias,a.stage,a.reference,a.depth,s.workload,s.metric].join("/");
+        const key = [c.machine,c.alias,a.stage,a.panel,a.epochs,a.reference,a.depth,s.workload,s.metric].join("/");
         if (!groups.has(key)) groups.set(key,[]);
         groups.get(key).push({c,a,s});
       }

@@ -175,6 +175,32 @@ fewer serial file bytes and 68.8% more reads in the fixed-slot compression
 experiment. These belong in separate comparisons with different references.
 Neither establishes a confirmed timing trend.
 
+## Physical replication
+
+The private pool cards show heartbeat age, current generation, completed
+pairs, resource group and approved limits. A held campaign is waiting
+for a stage boundary. Pause and release are separate operator decisions.
+The pool rate counts verified jobs once, from the first lease to the last
+accepted delivery including idle time and retries. Its task mix changes.
+Use the [matched experiment](../experiments/physical-study.md#delivery-throughput)
+for any claim about throughput.
+
+The replication table groups the four-epoch comparison by workload,
+primary or confirmation input, and depth within a single physical pool.
+Each machine retains its own named reference and A/A band. Read the
+worker and metric lines in the same order. A resolved mixed gain on
+both machines is below target if either median falls short of 20%.
+An inconclusive result on either machine leaves the comparison open.
+A missing worker is pending. Different resolved outcomes are divergent.
+These labels describe one metric at a time. Qualification requires the
+complete set of controls.
+
+Use the progress filters to inspect individual pairs. The local duration
+panel, Q2, opposite control and common comparisons have independent
+series. Depth 4 is diagnostic. The monitor labels the reserved panel
+without exporting its seeds. UTC times on the pair charts come from
+the worker for v3. Delivery history uses the coordinator clock.
+
 ## Publication boundary
 
 The local coordinator exports only versioned, validated fields needed by

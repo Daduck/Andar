@@ -92,8 +92,16 @@ async page => {
   };
   const sample = {version:1,campaigns:[fixture("lru","fixture-a"),fixture("clock","fixture-b")]};
   sample.pools = [{ttl:10, workers:[
-    {machine:"Linux 1",group:1,seen:new Date().toISOString(),activity:"active"},
+    {machine:"Linux 1",group:1,seen:new Date().toISOString(),activity:"active",
+     capacity:{cpus:8,ram:24576,lanes:17,memory_mib:2048,layers:["buffered"]}},
     {machine:"Linux 2",group:2,seen:"2025-01-03T10:00:00Z",activity:"idle"}],
+    pace:{completed:4,campaigns:2,per_hour:12},
+    replication:[{workload:"mixed",depth:16,panel:"primary",
+      status:{file_bytes:"below target",A_requests_per_second:"divergent",A_p99_ns:"inconclusive"},
+      cells:["Linux 1","Linux 2"].map((machine,i)=>({machine,reference:i?"clock":"lru",
+        effects:{file_bytes:{delta:19+i,outcome:"improved"},
+          A_requests_per_second:{delta:i?-9:9,outcome:i?"regressed":"improved"},
+          A_p99_ns:{delta:1,outcome:"inconclusive"}}}))}],
     leases:[{machine:"Linux 1",state:"active",generation:2,progress:1,name:"fixture-a"}],
     tasks:[{name:"fixture-a",total:2,state:"active"}],
     log:[{time:"2026-01-03T10:00:00Z",name:"fixture-a",state:"late",generation:1,machine:"Linux 2"}],
@@ -110,7 +118,10 @@ async page => {
       await page.getByText("Connected",{exact:true}).waitFor();
       const workers = page.locator("#workers");
       for (const label of ["Busy","Offline","1 / 2"]) expect((await workers.innerText()).includes(label),label);
-      await workers.locator("summary").click();
+      await workers.locator("#agreement-0 summary").click();
+      for (const word of ["Below target","Divergent","Inconclusive","24 GiB","12 jobs per wall hour"])
+        expect((await workers.innerText()).includes(word),word);
+      await workers.locator("#pool-log-0 summary").click();
       expect((await workers.innerText()).includes("Late"),"late delivery missing");
       await page.locator("#matrix summary").click();
       expect((await page.locator("#matrix").innerText()).includes("−10%"),"matrix missing");

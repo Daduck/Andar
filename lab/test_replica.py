@@ -40,6 +40,15 @@ class Panel(unittest.TestCase):
                 score = dict(reference=10, value=11 if panel == "local" else 9)
                 h.latest[i] = dict(state="accepted", payload=dict(source={}, members=pair, scores=[score]))
 
+    def test_signed_agreement(self):
+        same = ["improved"]*2
+        self.assertEqual(replica.agreement(same, [20, 19.99], True), "below target")
+        self.assertEqual(replica.agreement(same, [20, 20], True), "improved")
+        self.assertEqual(replica.agreement(same, [1, 2], False), "improved")
+        self.assertEqual(replica.agreement(["regressed", "improved"], [-9, 8], False), "divergent")
+        self.assertEqual(replica.agreement(["inconclusive", "improved"], [8, 8], True), "inconclusive")
+        self.assertEqual(replica.agreement(["improved"], [12], True), "pending")
+
     def test_fixed_cost_offset(self):
         predictions = {p: dict(cache_bytes=size, slots=slots) for p, size, slots in [
             ("direct", 0, 0), (replica.POLICY, 33548911, 4047),

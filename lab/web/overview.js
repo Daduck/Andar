@@ -9,11 +9,12 @@ function showPools(pools) {
   pools.forEach((pool, i) => {
     const {workers, tasks, leases, log, remaining} = pool;
     const queued = tasks.filter(t => t.state === "queued").length;
+    const held = tasks.filter(t => t.state === "held").length;
     const active = leases.filter(l => l.state === "active");
     const losses = leases.filter(l => !["accepted","active"].includes(l.state));
     const charged = leases.filter(l => l.state !== "active").reduce((n,l) => n+l.seconds,0);
     const heading = box("heading",make("h2","Worker pool " + (i+1) + (pool.loopback ? " · Loopback test" : "")),
-      text(queued+" queued · "+active.length+" active · "+losses.length+" excluded","badge"));
+      text(queued+" queued · "+held+" held · "+active.length+" active · "+losses.length+" excluded","badge"));
     const cards = box("worker-list");
     for (const w of workers) {
       const current = active.find(l => l.machine === w.machine);
@@ -28,8 +29,11 @@ function showPools(pools) {
       };
       update();
       state.onTick = update;
+      const cap = w.capacity;
       cards.append(box("worker", box("line",make("strong",w.machine),state),
         small("Resource group " + w.group + " · " + (w.seen ? stamp(w.seen)+" UTC" : "No heartbeat")),
+        ...(cap ? [small(cap.cpus+" logical CPUs · "+fmt(cap.ram/1024,1)+" GiB RAM · "+
+          cap.lanes+" lanes · "+cap.memory_mib+" MiB RSS limit · "+cap.layers.map(title).join(", "))] : []),
         current ? text(current.name+" · attempt "+current.generation+" · "+current.progress+" / "+total) :
           small("No active lease")));
     }
@@ -42,8 +46,40 @@ function showPools(pools) {
           log.slice().reverse().map(r => [stamp(r.time),r.machine || "—",r.name || "—",String(r.generation || "—"),
             title(r.state),r.state === "accepted" ? "Yes" : "No"]))));
     entries.open = open.has(entries.id);
-    section.append(heading,cards,balance,entries);
+    section.append(heading,cards);
+    if (pool.pace) section.append(text(pool.pace.completed+" verified jobs across "+
+      pool.pace.campaigns+" campaigns · "+fmt(pool.pace.per_hour,1)+
+      " jobs per wall hour through last acceptance, including idle time and retries"));
+    section.append(balance,entries);
+    if (pool.replication?.length) {
+      const review = agreementTable(pool.replication,i);
+      review.open = open.has(review.id);
+      section.append(review);
+    }
   });
+}
+
+function agreementTable(rows, index) {
+  const count = key => rows.filter(r => r.status.file_bytes === key).length;
+  const card = (key, label) => box("worker",make("strong",String(count(key))),small(label));
+  const effect = (row, metric) => {
+    const verdict = row.status[metric];
+    const tone = ["below target","improved"].includes(verdict) ? "good" :
+      verdict === "regressed" ? "bad" : "";
+    return box("",text(title(verdict),tone),...row.cells.map(c =>
+      small(signed(c.effects[metric].delta)+" · "+title(c.effects[metric].outcome))));
+  };
+  return fold("agreement-"+index,"Physical replication · Second 4096/8 · "+rows.length+" cells",
+    box("detail",
+      make("p","Common four-epoch pairs. Each line uses its own control. Positive means better. A gain below target is resolved on both hosts but misses 20% on at least one. Depth 4 is diagnostic."),
+      box("worker-list",card("improved","Byte gains within target or control"),
+        card("below target","Mixed gains below 20%"),card("regressed","Byte regressions"),
+        card("divergent","Different outcomes"),card("inconclusive","Unresolved"),card("pending","Awaiting replication")),
+      table(["Cell","Worker and control","File bytes","A rate","A p99"], rows.map(r => [
+        box("",title(r.workload)+" · D"+r.depth,small(title(r.panel))),
+        box("",...r.cells.map(c => small(c.machine+" / "+title(c.reference)))),
+        effect(r,"file_bytes"),effect(r,"A_requests_per_second"),effect(r,"A_p99_ns")
+      ]))));
 }
 
 function bar(value) {
@@ -68,7 +104,7 @@ function matrix(trials) {
   const rows = new Map();
   for (const {c,a} of trials) {
     if (a.stage !== "comparison" || a.state !== "accepted") continue;
-    const key = [c.machine,c.alias,a.reference,a.depth,a.candidate].join("/");
+    const key = [c.machine,c.alias,a.panel,a.epochs,a.reference,a.depth,a.candidate].join("/");
     const values = rows.get(key) || {c,series:[]};
     values.series.push(a);
     rows.set(key,values);
@@ -85,12 +121,12 @@ function matrix(trials) {
     const peak = samples.length ? (samples[i]+samples[samples.length-1-i])/2097152 : null;
     const speed = find("A_requests_per_second")?.median;
     if (peak != null && speed != null && samples.length === bytes.count) {
-      const label = [c.machine,c.alias,title(bytes.workload),"Depth "+a.depth,"vs "+title(a.reference)].join(" / ");
+      const label = [c.machine,c.alias,seriesLabel(a),title(bytes.workload),"Depth "+a.depth,"vs "+title(a.reference)].join(" / ");
       if (!plots.has(label)) plots.set(label,[]);
       plots.get(label).push({peak,speed,policy:a.candidate});
     }
     lines.push([box("",make("strong",title(bytes.workload)+" · D"+a.depth),
-      small(c.machine+" / "+c.alias+" / v"+(c.generator || 1))),
+      small(c.machine+" / "+c.alias+" / "+seriesLabel(a)+"v"+(c.generator || 1))),
       box("",title(a.candidate),small("vs "+title(a.reference)+" · n="+bytes.count)),
       bar(bytes.median),bar(find("A_p99_ns")?.median),bar(find("A_requests_per_second")?.median),
       fmt(peak),box("",title(bytes.outcome),small(a.decision || "Awaiting pairs"))]);

@@ -76,6 +76,51 @@ def duration(h, req):
     return choose(groups)
 
 
+METRICS = ("file_bytes", "A_requests_per_second", "A_p99_ns")
+
+
+def agreement(outcomes, medians, mixed_bytes):
+    if len(outcomes) < 2:
+        return "pending"
+    if "inconclusive" in outcomes:
+        return "inconclusive"
+    if len(set(outcomes)) != 1:
+        return "divergent"
+    if outcomes[0] == "improved" and mixed_bytes and min(medians) < 20:
+        return "below target"
+    return outcomes[0]
+
+
+def review(views):
+    """One physical pool. Compare signed effects within each reference only."""
+    groups = {}
+    for view in views:
+        if view["generator"] != 3 or view["state"] != "finished":
+            continue
+        for item in view["attempts"]:
+            if (item["state"] != "accepted" or item["stage"] != "comparison"
+                    or item["candidate"] != POLICY or item["panel"] != "common"):
+                continue
+            scores = {s["metric"]: s for s in item["scores"] if s["metric"] in METRICS}
+            if not all(scores[k]["count"] == 5 for k in METRICS):
+                continue
+            key = (view["workload"], item["depth"], item["seed"])
+            groups.setdefault(key, []).append(dict(machine=view["machine"], reference=item["reference"],
+                effects={k: dict(delta=v["median"], outcome=v["outcome"]) for k, v in scores.items()}))
+    rows = []
+    for (name, depth, panel), cells in sorted(groups.items()):
+        if len({c["machine"] for c in cells}) != len(cells):
+            continue
+        status = {}
+        for metric in METRICS:
+            effects = [cell["effects"][metric] for cell in cells]
+            status[metric] = agreement([v["outcome"] for v in effects],
+                                       [v["delta"] for v in effects],
+                                       metric == "file_bytes" and name == "mixed")
+        rows.append(dict(workload=name, depth=depth, panel=panel, cells=cells, status=status))
+    return rows
+
+
 def prediction(name, seed, workload):
     import json
     import subprocess

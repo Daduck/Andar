@@ -118,6 +118,15 @@ def project(h, machine):
             e.require(not data["scores"])
             continue
         panel = item.get("panel"), item.get("epochs")
+        if cfg["version"] == 3:
+            from datetime import timezone
+            context = data["context"]
+            e.require(set(context) == {"busy", "load", "start", "finish"})
+            busy, load = context["busy"], context["load"]
+            e.require((busy is None or number(busy) <= 100) and (load is None or number(load) >= 0))
+            for field, stamp_key in (("start", "start"), ("time", "finish")):
+                instant = datetime.fromtimestamp(number(context[stamp_key]), timezone.utc)
+                item[field] = instant.isoformat(timespec="milliseconds")
         for row in scores(req, data):
             metric = row["metric"]
             group = (panel, item["depth"], item["stage"], item["reference"], row["candidate"],
@@ -197,6 +206,8 @@ def snapshot(roots):
             view = overview.project(db, len(pools) + 1, assignments)
             if view:
                 pools.append(view)
+            start = len(campaigns)
+            profiles = set()
             for row in db.execute("SELECT campaign FROM events WHERE state='created' ORDER BY seq"):
                 h = history.History(db, row[0])
                 identity = h.plan["identity"]
@@ -204,6 +215,8 @@ def snapshot(roots):
                 e.require(system in ("windows", "linux", "macos"))
                 machine = machines.setdefault(identity["host"], f"{system.title()} {len(machines)+1}")
                 machine = assignments.get(row[0], machine)
+                if h.config["version"] == 3 and row[0] in assignments:
+                    profiles.add(identity["host"])
                 key = (machine, row[0])
                 e.require(key not in seen, "duplicate history")
                 seen.add(key)
@@ -214,6 +227,12 @@ def snapshot(roots):
                         confirmed_scores(h, repeat, view, project(repeat, machine))
                         view["checked_against"] = repeat.config["campaign"]
                 campaigns.append(view)
+            if assignments and not pools[-1]["loopback"]:
+                rows = [v for v in campaigns[start:] if v["alias"] in assignments and v["generator"] == 3]
+                groups = {w["machine"]: w["group"] for w in pools[-1]["workers"]}
+                machines_used = {v["machine"] for v in rows}
+                if len({groups[m] for m in machines_used}) == len(machines_used) == len(profiles):
+                    pools[-1]["replication"] = replica.review(rows)
     return dict(version=1, campaigns=campaigns, pools=pools, searches=searches)
 
 
