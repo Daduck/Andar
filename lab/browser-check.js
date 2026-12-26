@@ -20,7 +20,7 @@ async page => {
         job:i===0?0:1, attempt:i || 1, seconds:1, state, reference:baseline, stage:"comparison",
         seed:42, depth:1, candidate:"scan-resistant", reason:i===4?"checksum":"late", scores:[]};
       const score = (metric,reference,value,delta) => ({workload:"mixed",candidate:"scan-resistant",
-        metric,reference,value,delta,count:1,median:delta,low:delta,high:delta,
+        metric,reference,value,delta,count:i===0?1:2,median:delta,low:delta,high:delta,
         outcome:delta>0?"improved":"regressed",confirmed:i===0});
       if (state==="accepted") row.scores = [
         score("file_bytes",100,i===0?80:110,i===0?20:-10),
@@ -59,7 +59,7 @@ async page => {
       expect((await page.locator(".trade-key").innerText()).includes("32 MiB"),"memory scale");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),"matrix overflow");
       const panels = page.locator(".panel");
-      expect(await panels.count()===2 && await page.locator(".point").count()===4, "series or exclusions");
+      expect(await panels.count()===2 && await page.locator("#charts .point").count()===4, "series or exclusions");
       const content = await page.locator("#charts").innerText();
       for (const text of ["vs LRU","vs CLOCK","−10%","Best confirmed +20%"])
         expect(content.includes(text), text);
@@ -71,7 +71,7 @@ async page => {
       await page.locator("#metric").selectOption("A_p99_ns");
       expect((await panels.innerText()).includes("−20%"),"latency sign");
       await page.locator("#metric").selectOption("device_bytes");
-      expect((await panels.innerText()).includes("Unavailable") && !await page.locator(".point").count(),
+      expect((await panels.innerText()).includes("Unavailable") && !await page.locator("#charts .point").count(),
              "unknown data");
       await page.locator("#axis").selectOption("hours");
       await page.locator("#metric").selectOption("bytes");
