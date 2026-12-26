@@ -124,6 +124,51 @@ Noisy or short A/A cells get four extra repeats. Mixed observer checks
 always use five pairs. Read the [preregistered design](local-search.md)
 before interpreting the results.
 
+### Precision and reuse search
+
+Use the same guarded release build, fresh roots and foreground worker.
+These are opt-in experiments. Run them sequentially. Start with the short
+screening check. Then run the precision study on each available OS and
+choose a single environment for the longer experiment.
+
+```sh
+python -m lab.search --root runs/explore init explore
+python -m lab.search --root runs/explore run
+python -m lab.search --root runs/explore verify
+python -m lab.search --root runs/precision init precision
+python -m lab.search --root runs/precision run
+python -m lab.search --root runs/precision verify
+python -m lab.search --root runs/overnight init overnight
+python -m lab.search --root runs/overnight run
+python -m lab.search --root runs/overnight verify
+```
+
+| Preset | Rounds per arm and run | Pairs before extension | Worker s | Lane s | Attempts | Disk MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| precision | Baseline only | 5 | 7,200 | 122,400 | 500 | 2,048 |
+| explore | 4 | Screening only | 600 | 1,200 | 40 | 256 |
+| hour | 12 | 5 | 3,600 | 61,200 | 2,000 | 5,120 |
+| overnight | 24 | 5 | 28,800 | 489,600 | 6,000 | 8,192 |
+| weekend | 48 | 9 | 172,800 | 2,937,600 | 24,000 | 12,288 |
+
+These names describe upper limits. A short budget can expire partway
+through validation. Verification reconciles the recorded work, including
+a partial run. Check the terminal state and coverage before interpreting
+any verdict. The [study](reuse-study.md) sets separate aggregate ceilings
+across all its roots. A single journal cannot enforce other roots' limits.
+
+Precision compares three durations per depth and keeps separate settling
+and observer measurements. The reuse presets follow [ADR 0009](../docs/decisions/0009-reuse.md).
+Explore checks one development run. The longer presets use three runs.
+Use an even `--rounds` between 2 and 48, `--arm-seconds` (default 900 per
+arm per run) and `--patience` (default 48). Check for stagnation every
+second round. Stop adding first-pass settings when no arm improves for
+that many rounds. Extend half of the completed settings per arm. A hard
+budget stop never fabricates missing evaluations. The next stage assesses
+the best full result from each arm. Additional file work is shared for
+identical finalists. No worker automatically installs, schedules a system
+task, changes power settings or restarts after reboot.
+
 ### Operate and recover
 
 Use the same root throughout. Substitute the current root for `runs/night`.

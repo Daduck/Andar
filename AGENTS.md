@@ -50,6 +50,11 @@ and its offline reconciliation in a fresh root. Keep the same pinned
 checkout and environment across restarts. Serialize even unrelated builds
 and validation on this host. All timing and screening remains opt-in.
 
+For E5 and 4d, use the [reuse check](experiments/campaigns.md#precision-and-reuse-search)
+in a fresh root after the guarded build. Reconcile it offline. Longer studies
+are opt-in. Preserve prior evidence and freeze the [protocol](experiments/reuse-study.md)
+before measuring. Keep independent checks out of the optimizer.
+
 For the optional browser check, serve a journal with at least one real
 accepted job. From the repository root, using Playwright CLI 0.1.27 with
 a local browser, run `playwright-cli open http://127.0.0.1:8765/` followed

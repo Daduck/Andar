@@ -87,6 +87,38 @@ time. The controls below the search view apply to ordinary campaigns.
   shows buffered measurements. Independent checks never influence
   candidate selection. Partial series cannot qualify for review.
 
+## Precision and reuse
+
+For an [E5 study](../experiments/campaigns.md#precision-and-reuse-search),
+open the read-only monitor from another terminal. Include earlier journals
+to inspect histories independently. Each panel keeps its own OS, build,
+reference and decision boundary.
+
+```sh
+python -m lab --root runs/overnight serve --include runs/precision
+```
+
+- **Measurement quality** reports the A/A bands, first versus second
+  position, drift from early to late member levels, host load, warmup
+  and peak memory. A settling pass and the instrumented trial are
+  separate diagnostics. A pending band requires more pairs.
+- **Search efficiency** separates first pass and full evidence by run.
+  A higher bar means fewer cells lost over 5% simulated bytes.
+  Compare rankings at matched counts and matched occupied seconds.
+  An extension pays for the earlier stage. Overlap between arms is
+  measured independently. The planner, shared controls and shared file
+  work are identified separately. The first screen meeting the byte gates
+  still needs file evidence.
+- **Reuse and working set** shows measured-phase hits and admissions
+  for A and B, evictions, returns, charged tags and usable slots. An
+  empty workload means no such observation for this setting.
+- **Buffered file evidence** separates independent checks, negative
+  results, unresolved changes and incomplete panels. Absolute bytes,
+  counts and CPU cover a whole member unless labelled per epoch. See
+  the paired chart for the per-epoch traffic breakdown. The frontier
+  uses complete contrasts with the same workload, depth and reference.
+  No comparison crosses an OS or physical machine boundary.
+
 ## Delivery
 
 Start with a local read-only website at a stable URL on the coordinator.
