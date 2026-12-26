@@ -9,6 +9,39 @@ async page => {
   const actual = await live.json();
   const search = actual.searches?.[0];
   expect(search?.accepted || actual.campaigns.some(c => c.attempts.some(a => a.state === "accepted")), "no real data");
+  if (search?.protocol === 3 && search.history.length) {
+    expect(!/97000(381|399|427)|return-jitter|search_seed|sha256|\.andar/.test(JSON.stringify(search)), "private study data");
+    for (const width of [1366,375]) {
+      await page.setViewportSize({width,height:900});
+      await page.goto(page.url());
+      const view = page.locator("#searches");
+      await view.locator(".reuse-grid").first().waitFor();
+      await page.locator("#fidelity-0").selectOption("quick");
+      for (const word of ["Adaptive","Random","Fixed","Latest worst","worker hours"]) {
+        expect((await view.innerText()).includes(word),word);
+      }
+      await page.locator("#matched-0 summary").click();
+      expect((await view.innerText()).includes("Equal time"),"no equal-cost comparison");
+      await page.locator("#matrix-reuse-0 summary").click();
+      await page.locator("#setting-0").selectOption("1/"+search.history[0].candidate);
+      await page.locator("#sensitivity-0").selectOption("repeat");
+      expect((await view.innerText()).includes("KiB tags"),"no charged history");
+      if (search.precision.length) {
+        await page.locator("#precision-0 summary").click();
+        expect((await view.innerText()).includes("Drift"),"no precision");
+      }
+      if (search.rows.some(r=>r.stage==="comparison")) {
+        await page.locator("#pareto-0 summary").click();
+        await page.locator("#measure-0").selectOption("A_p99_ns");
+        expect(await view.locator(".timeline svg").first().isVisible(),"no paired history");
+        if (search.verdicts.some(v=>v.checked)) {
+          await page.locator("#contrast-0").selectOption("confirmation");
+          expect((await view.innerText()).includes("Reserved 1"),"independent checks");
+        }
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),"study overflow");
+    }
+  }
   if (search?.arms.length === 2 && search.rows.some(r=>r.candidate==="short-lru")) {
     expect(!/8602812[13]|order-32|sha256|\.andar/.test(JSON.stringify(search)), "private search data");
     for (const width of [1366,375]) {

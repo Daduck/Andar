@@ -7,7 +7,8 @@ import threading
 from . import public
 
 ASSETS = Path(__file__).with_name("web")
-ROUTES = {"/search.js": ("search.js", "text/javascript"),
+ROUTES = {"/reuse.js": ("reuse.js", "text/javascript"),
+          "/search.js": ("search.js", "text/javascript"),
           "/overview.js": ("overview.js", "text/javascript"),
           "/mark.svg": ("mark.svg", "image/svg+xml"),
           "/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),

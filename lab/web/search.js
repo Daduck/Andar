@@ -32,7 +32,7 @@ function showSearches(searches) {
     const status = text("","badge status");
     status.onTick = () => {
       const waiting = s.next && Date.now() < s.next*1000;
-      const stale = s.reserved && Date.now()/1000-s.utc > 65;
+      const stale = s.reserved && Date.now()/1000-s.utc > (s.deadline || 60)+5;
       const state = stale ? "Check worker" : s.reserved ? "Measuring" : waiting ? "Scheduled" : title(s.state);
       status.textContent = state + (s.reason ? " · "+s.reason : "");
       status.className = "badge status " + (stale || s.reason ? "bad" : "good");
@@ -40,14 +40,18 @@ function showSearches(searches) {
     status.onTick();
     const round = s.current?.round || s.history.at(-1)?.round || 0;
     const c = s.current;
-    const where = c ? [c.arm,c.stage,c.candidate,c.workload,c.depth && "d"+c.depth].filter(Boolean).join(" · ") : "";
+    const where = c ? [c.arm,c.stage,c.candidate,c.workload,c.depth && "d"+c.depth,c.epochs && c.epochs+" epochs · pair "+c.repeat].filter(Boolean).join(" · ") : "";
     const next = !s.next ? "No run scheduled" : s.next>s.utc ? "Next window "+time(s.next)+" UTC" :
       s.reserved ? "Next job after this attempt" : "Ready to run";
     const rejected = s.history.filter(r=>r.decision==="lower robust score").length;
     const progress = box("line", make("h2",s.alias+" · "+title(s.preset)),status);
     progress.id = id("progress");
-    panel.append(progress,box("line",make("strong",s.worker+" · Round "+round+" / "+s.rounds),
-      text(s.accepted+" accepted · "+s.losses.length+" excluded · "+rejected+" screens outscored")),
+    const study = s.protocol===3;
+    const phase = study || s.protocol===2 ? fmt(s.used.seconds/3600,2)+" worker hours" : "Round "+round+" / "+s.rounds;
+    const done = study ? s.history.filter(r=>r.stage==="extend").length+" full evaluations" :
+      s.protocol===2 ? s.precision.length+" series" : rejected+" screens outscored";
+    panel.append(progress,box("line",make("strong",s.worker+" · "+phase),
+      text(s.accepted+" accepted · "+s.losses.length+" excluded · "+done)),
       box("line",text(where ? where+" — "+c.why : "No pending work"),small(next)),
       small(s.remaining ? (c.stage==="screen"?"Up to ":"")+s.remaining+" left in this block · Later work depends on verified results" : "Queue closed"));
     const budget = box("budget");
@@ -64,7 +68,16 @@ function showSearches(searches) {
     if (s.losses.length) panel.append(fold(id("losses"),"Excluded attempts · "+s.losses.length,
       table(["Stage","Candidate","Reason","Charged"],s.losses.map(r=>[r.stage,r.candidate||"—",r.reason,duration(r.seconds)]))));
     section.append(panel);
-    if (!s.history.length) return;
+    if (s.precision?.length) showPrecision(s,section,id);
+    if (s.protocol===2) {
+      const anchor = make("span");
+      anchor.id = id("log");
+      panel.after(anchor);
+      return;
+    }
+    if (study) showReuse(s,section,id,select);
+    else if (!s.history.length) return;
+    else {
     const cards = box("arm-grid");
     for (const arm of s.arms) {
       const group = s.history.filter(r=>r.arm===arm.arm);
@@ -100,6 +113,7 @@ function showSearches(searches) {
     showCells();
     section.append(fold(id("lineage"),"Selection history and parameter effects",
       box("detail",lineage,box("heading controls",make("h3","Simulated source bytes"),label),sensitivity)));
+    }
     const heading = make("h3","Buffered file evidence · 32 MiB");
     heading.id = id("log");
     section.append(heading);
@@ -111,8 +125,8 @@ function showSearches(searches) {
     for (const v of s.verdicts) {
       verdicts.append(box("worker",box("line",make("strong",(v.candidate==="short-lru"?"Engine · ":"Policy · ")+v.candidate),
         text(title(v.decision),"badge "+(v.decision==="rejected"?"bad":""))),
-        small(v.passed+" / 28 cells passed · "+v.uncertain+" with unresolved measures"),
-        small(v.checked+" / 4 reserved cells started · No automatic promotion")));
+        small(v.passed+" / "+(v.total||28)+" cells passed · "+v.uncertain+" with unresolved measures"),
+        small(v.checked+" / "+(v.reserved||4)+" reserved cells started · No automatic promotion")));
     }
     section.append(verdicts);
     const recent = s.rows.filter(r=>r.stage==="comparison").sort((a,b)=>b.utc-a.utc)[0];
@@ -120,8 +134,8 @@ function showSearches(searches) {
       text(title(recent.workload)+" · d"+recent.depth+" · "+recent.count+" pairs"),
       ...["file_bytes","A_requests_per_second","A_p99_ns"].map((k,j)=>box("",small(["Bytes","A rate","A p99"][j]),delta(recent.metrics[k].median)))));
     const [pick,stage] = select("contrast","Evidence",[
-      ["policy","Policy"],["engine","Engine · fixed LRU"],["confirmation","Independent checks"],
-      ["direct","Uncached"],["noise","A/A noise"],["overhead","Observer cost"],["calibration","Calibration"]]);
+      ["policy","Policy"],...(study ? [] : [["engine","Engine · fixed LRU"]]),["confirmation","Independent checks"],
+      ["direct","Uncached"],["noise","A/A noise"],...(study ? [] : [["overhead","Observer cost"]]),["calibration","Calibration"]]);
     const [measure,metric] = select("measure","Measure",Object.keys(s.rows[0].metrics).map(k=>[k,measures[k]]));
     const values = box("search-table");
     const timeline = box("timeline");
@@ -177,6 +191,7 @@ function showSearches(searches) {
           return [x+w/2,y(medians[i])].join(",");
         });
         shape("polyline",{points:points.join(" "),stroke:"#102f30","stroke-width":2.5,fill:"none"});
+        if (row.traffic) chart.append(fileDetail(row));
         chart.append(svg,box("line",text("Latest pair "+signed(values.at(-1)),tone(values.at(-1))),
           text("Median "+signed(medians.at(-1))),
           text(values.length<5?"Waiting for five pairs":"Best median from pair 5 "+signed(Math.max(...medians.slice(4))))),
@@ -205,6 +220,7 @@ function showSearches(searches) {
       values.replaceChildren(lines.length ? table(["Workload","Pairs","Median","Change · IQR","Resolution","Cell"],lines) :
         make("p","No completed pairs in this view.","hint"));
     }
+    if (study && s.rows.some(r=>r.stage==="comparison")) section.append(frontierPanel(s,id,select));
     stage.onchange = metric.onchange = compare;
     compare();
     section.append(box("heading controls",pick,measure),
