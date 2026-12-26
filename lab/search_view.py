@@ -11,12 +11,14 @@ def describe(job):
         return None
     stage = job["stage"]
     why = {"precision": "test baseline variation", "settling": "check an extra settling pass",
-           "control": "establish a simulation baseline", "snapshot": "freeze finalists",
+           "full": "simulate the control matrix", "control": "establish a simulation baseline", "snapshot": "freeze finalists",
            "preflight": "verify complete page contents", "calibration": "choose the byte reference",
            "noise": "measure baseline noise", "comparison": "test the frozen contrast",
            "overhead": "isolate instrumentation cost"}
     result = dict(stage=stage, candidate=job.get("candidate"), arm=job.get("arm"),
                   round=job.get("round"), why=job.get("why", why.get(stage)))
+    if "epochs" in job:
+        result.update(epochs=job["epochs"], repeat=job.get("repeat", 0) + 1)
     if "depth" in job:
         result.update(workload=label(job), depth=job["depth"])
     return result
@@ -64,6 +66,28 @@ def remaining(j):
     if not job or j.state in log.STOP:
         return 0
     stage = job["stage"]
+    if j.protocol >= 2:
+        if stage == "full":
+            from .reuse_plan import CONTROLS
+            return len(CONTROLS) - CONTROLS.index(job["candidate"])
+        if stage in ("quick", "extend"):
+            from .reuse_plan import rotate, SEEDS
+            index = SEEDS.index((job["search_seed"], job["seed"]))
+            order = rotate(job["round"] - 1 + index)
+            return len(order) - order.index(job["arm"])
+        if stage == "precision":
+            done = sum(r["stage"] == stage and r["depth"] == job["depth"] for r, *_ in j.results)
+            return (27 if done >= 15 else 15) - done
+        if stage == "comparison":
+            contrast = next(r for r, *_ in reversed(j.results) if r["stage"] == "preflight")
+            names = contrast["names"][2:]
+            return len(names)*(job["planned"] - job["repeat"]) - names.index(job["candidate"])
+        if stage == "noise":
+            base = j.cfg["pairs"]
+            return base + (4 if job["repeat"] >= base else 0) - job["repeat"]
+        if stage in ("overhead", "settling"):
+            return 2*(5-job["repeat"]) - int(stage == "overhead")
+        return 3 - job["repeat"] if stage == "calibration" else 1
     if stage == "control":
         return len(paired.STUDY) - len(j.results)
     if stage == "screen":
@@ -114,10 +138,15 @@ def project(db, index):
         public.number(seconds)
         public.number(utc)
     diagnostics = []
-    if j.protocol == 2:
+    extra = {}
+    if j.protocol >= 2:
         from .precision import summary
         diagnostics = summary(j)
         history, arms, rows = [], [], []
+        if j.protocol == 3:
+            from .reuse_report import selection as study, verdicts as gates
+            history, arms, extra = study(j)
+            rows = comparisons(j.results)
     else:
         history, arms = selection(j)
         rows = comparisons(j.results)
@@ -134,10 +163,12 @@ def project(db, index):
         used["disk_mib"] += public.number(j.active["space"])
     os = j.identity["build"]["os"]
     e.require(os in ("windows", "linux"))
-    return dict(alias=f"Local search {index}", worker=f"{os.title()} {index}",
+    decisions = gates(rows, state == "finished") if j.protocol == 3 else verdicts(rows, state == "finished")
+    return dict(deadline=public.number(j.active["duration"]) if j.active else None,
+                protocol=j.protocol, research=extra, alias=f"Local search {index}", worker=f"{os.title()} {index}",
                 preset=cfg["preset"], state=state, reason=j.reason, utc=updated,
                 next=next_at, reserved=bool(j.active), current=None if terminal else describe(j.pending),
-                precision=diagnostics, accepted=len(j.results), remaining=remaining(j) if j.protocol == 1 else int(not terminal), losses=losses, arms=arms, history=history,
+                precision=diagnostics, accepted=len(j.results), remaining=remaining(j), losses=losses, arms=arms, history=history,
                 used=used, limits={k: cfg[k] for k in used}, rounds=cfg["rounds"],
                 armLimit=cfg["arm_seconds"], hours=cfg["hours"], interval=cfg["interval"],
-                rows=rows, verdicts=list(verdicts(rows, state == "finished")))
+                rows=rows, verdicts=list(decisions))

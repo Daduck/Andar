@@ -12,6 +12,9 @@ METRICS = (*COSTS, "B_requests", "B_p99_ns", "scan_seconds", "requests_per_secon
 def label(job):
     if job["seed"] == 42:
         return job["workload"]
+    if job.get("research"):
+        from .reuse_plan import HOLDOUT
+        return f'reserved {HOLDOUT.index((job["seed"], job["workload"])) + 1}'
     return f'reserved {plan.HOLDOUT.index((job["seed"], job["workload"])) + 1}'
 
 
@@ -42,6 +45,8 @@ def decision(job, metrics):
         return "diagnostic"
     if min(metrics[m]["count"] for m in (BYTES, RATE, TAIL)) < 5:
         return "incomplete"
+    if job.get("planned", 0) > metrics[BYTES]["count"]:
+        return "incomplete"
     mixed = job["workload"] == "mixed"
     engine = job["candidate"] == plan.ENGINE
     if metrics[BYTES]["median"] < -5:
@@ -63,7 +68,7 @@ def frontier(rows):
     # Compare absolute medians only within the same schedule, depth and reference.
     groups = defaultdict(list)
     for row in rows:
-        if row["stage"] != "comparison" or row["count"] < 5:
+        if row["stage"] != "comparison" or row["count"] < (row.get("planned") or 5):
             continue
         vector = [row["metrics"][m]["value"] for m in COSTS]
         if None not in vector:
@@ -71,7 +76,9 @@ def frontier(rows):
             groups[row["workload"], row["depth"], row["reference"]].append((vector, row))
     for group in groups.values():
         for v, row in group:
-            row["frontier"] = len(group) > 1 and not any(
+            if len(group) <= 1:
+                continue
+            row["frontier"] = not any(
                 other != v and all(x <= y for x, y in zip(other, v)) for other, _ in group)
 
 
@@ -96,6 +103,14 @@ def comparisons(results):
         row = dict(stage=stage, candidate=candidate, reference=ref, workload=w,
                    depth=depth, count=len(group), seconds=sum(seconds), utc=times[-1],
                    metrics=metrics, decision=decision(jobs[-1], metrics))
+        if jobs[0].get("research"):
+            row.update(epochs=jobs[0]["epochs"], planned=jobs[0].get("planned"))
+            row["traffic"] = {
+                role: {k: {m: median(p[role][k][m] for p in pairs) / row["epochs"]
+                           for m in ("cache_hits", "file_reads", "shared")}
+                       for k in ("A", "B")} for role in ("reference", "candidate")}
+            row["cache"] = jobs[0]["allocation"][candidate]
+            row["slowest"] = max(m["scan_seconds"] or 0 for p in pairs for m in p.values())
         if stage == "comparison":
             # Pair history is local and synthetic. Never include a raw job or its input identifiers.
             row["history"] = [dict(utc=t, seconds=s,
