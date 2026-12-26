@@ -15,6 +15,9 @@ from .check import check, stop, wait_until
 
 
 def exercise(root, buffered=False):
+    # A disconnected worker cannot renew. Allow time for all eight jobs,
+    # a failed delivery and restarting both CLIs on a busy test machine.
+    ttl = 45
     coordinator = root / "pool"
     left, right = root / "left", root / "right"
     with socket.socket() as sock:
@@ -55,7 +58,7 @@ def exercise(root, buffered=False):
         return path
 
     with ExitStack() as stack:
-        cli(coordinator, "init", "--port", port, "--ttl", "8", "--disk-mib", "8192",
+        cli(coordinator, "init", "--port", port, "--ttl", str(ttl), "--disk-mib", "8192",
             "--seconds", "7200")
         server = serve()
         db = stack.enter_context(closing(h.connect(coordinator)))
@@ -106,7 +109,8 @@ def exercise(root, buffered=False):
         wait_until(lambda: (left / "job-drop-1/lease.json").exists())
         stop(work)
         stop(server)
-        time.sleep(8.2)
+        expiry = db.execute("SELECT expires FROM leases WHERE name='drop'").fetchone()[0]
+        wait_until(lambda: time.time() > expiry, timeout=ttl + 30)
         server = serve()
         cli(right, "work", "--once")
         cli(left, "work", "--once")
@@ -128,7 +132,7 @@ def exercise(root, buffered=False):
         check(original["state"] == "finished" and len(original["rows"]) == 8, "offline completion")
         cutoff = db.execute("SELECT max(fence) FROM leases WHERE name='drop'").fetchone()[0]
         expiry = db.execute("SELECT expires FROM leases WHERE name='delayed'").fetchone()[0]
-        wait_until(lambda: time.time() > max(cutoff, expiry))
+        wait_until(lambda: time.time() > max(cutoff, expiry), timeout=ttl + 30)
         server = serve()
         cli(left, "work", "--once")
         before = h.events(db, "delayed")
