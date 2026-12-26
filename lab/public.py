@@ -1,0 +1,174 @@
+"""Allowlisted projection of trusted local journals. Never publish raw event payloads."""
+
+from collections import defaultdict
+from contextlib import closing
+from datetime import datetime
+import math
+import os
+import sqlite3
+import tempfile
+
+from . import evidence as e, history, paired
+
+REASONS = {"deadline", "memory", "disk", "worker-lost", "keyboard", "trials", "time",
+           "cpu", "cancel", "verification", "execution", "schema", "snapshot", "identity",
+           "incomplete", "build", "workload", "metric", "allocation", "memory-probe",
+           "calibration", "preparation", "replay", "reference", "checksum", "late"}
+
+
+def number(n):
+    e.require(type(n) in (float, int) and math.isfinite(n) and n >= 0)
+    return n
+
+
+def diagnosis(stats):
+    fields = {"wakes", "sleep_ns", "held_ns", "wait_ns", "page_copies"}
+    orders = {"original", "dispatch", "lookup", "actual"}
+    e.require(set(stats) in (fields, fields | orders))
+    out = {k: number(stats[k]) for k in fields}
+    for key in orders & stats.keys():
+        e.require(set(stats[key]) == {"reads", "file_bytes", "a_misses", "followers",
+                                      "scan_admissions", "scan_resets"})
+        out[key] = {k: number(v) for k, v in stats[key].items()}
+    return out
+
+
+def scores(req, data):
+    e.require(data["binding"] == e.digest(req), "identity")
+    if req["layer"] == "simulation":
+        expected = {(c, p, "source_bytes") for c in e.CASES for p in e.CANDIDATES}
+    else:
+        expected = {("mixed", req["candidate"], metric) for metric in paired.MEASURES}
+        for role in ("reference", "candidate"):
+            policy = req[role]
+            paired.verify_row(data["members"][role], req, policy, data["source"]["allocation"][policy],
+                              role == "candidate" and req["stage"] == "overhead", e.digest([req, role]))
+    for row in data["scores"]:
+        e.require(set(row) == {"candidate", "workload", "metric", "reference", "value"})
+        key = row["workload"], row["candidate"], row["metric"]
+        e.require(key in expected)
+        expected.remove(key)
+        metric = row["metric"]
+        for field in ("reference", "value"):
+            value = row[field]
+            if value is not None:
+                number(value)
+            if req["layer"] == "buffered":
+                part, k = paired.MEASURES[metric]
+                raw = data["members"]["candidate" if field == "value" else "reference"]
+                e.require((raw[part] if part else raw)[k] == value, "metric")
+            else:
+                e.require(type(value) is int and value % 8192 == 0)
+        delta = e.improvement(row["reference"], row["value"], metric.endswith("per_second"))
+        yield dict(**row, delta=delta)
+    e.require(not expected, "incomplete")
+
+
+def project(h, machine):
+    cfg = h.config
+    history.validate(cfg)
+    e.require(h.control in (*history.STOPS, "pause", "resume", "created"))
+    attempts, requests = {}, {}
+    samples, noise = defaultdict(list), defaultdict(list)
+    elapsed = 0
+    series = e.digest(h.plan)
+    for event in h.events:
+        state, job, index = event["state"], event["job"], event["attempt"]
+        e.require(event["version"] == 1 and event["campaign"] == cfg["campaign"])
+        stamp = datetime.fromisoformat(event["utc"]).isoformat(timespec="milliseconds")
+        if job is None:
+            e.require(state in (*history.STOPS, "pause", "resume", "created"))
+            continue
+        data = event["payload"]
+        key = number(job), number(index)
+        if state == "running":
+            req = requests[key] = data["request"]
+            e.require(req["series"] == series and req["campaign"] == cfg["campaign"]
+                      and (req["job"], req["attempt"]) == key
+                      and all(req[k] == v for k, v in h.jobs[job].items()))
+            stage = req.get("stage", "simulation")
+            policy = req.get("candidate")
+            e.require(stage in ("simulation", "comparison", "noise", "calibration", "overhead")
+                      and req["reference"] in paired.POLICIES and policy in (*paired.POLICIES, None)
+                      and req.get("depth", 1) in (1, 4, 16))
+            attempts[key] = dict(job=job, attempt=index, stage=stage, state="running",
+                                 reference=req["reference"], candidate=policy,
+                                 seed=number(req["seed"]), depth=req.get("depth", 1),
+                                 first=req.get("candidate_first") is True,
+                                 start=stamp, time=stamp, scores=[], reason=None, seconds=None,
+                                 hours=elapsed / 3600, seq=event["seq"])
+            continue
+        e.require(state in history.TERMINAL and data["reason"] in (*REASONS, None))
+        item = attempts[key]
+        req = requests[key]
+        number(data["cpu"])
+        elapsed += number(data["seconds"])
+        item.update(time=stamp, hours=elapsed / 3600, state=state, reason=data["reason"],
+                    seconds=data["seconds"], seq=event["seq"])
+        if state != "accepted":
+            e.require(not data["scores"])
+            continue
+        for row in scores(req, data):
+            metric = row["metric"]
+            group = (item["depth"], item["stage"], item["reference"], row["candidate"],
+                     row["workload"], metric)
+            samples[group].append(row["delta"])
+            band = noise[item["depth"], metric]
+            if item["stage"] == "noise":
+                band.append(row["delta"])
+            stats = paired.statistics(samples[group], band, item["stage"] == "simulation")
+            item["scores"].append(dict(**row, **stats))
+        if item["stage"] == "overhead":
+            item["diagnosis"] = diagnosis(data["members"]["candidate"]["diagnosis"])
+    running = any(a["state"] == "running" for a in attempts.values())
+    state = h.control
+    if running and state not in ("pause", "cancel"):
+        state = "running"
+    reason = h.events[-1]["payload"].get("reason")
+    e.require(reason in (*REASONS, None))
+    return dict(alias=cfg["campaign"], machine=machine, layer=cfg["layer"], profile=cfg["profile"],
+                state=state, queued=0 if state == "cancel" else len(list(h.pending())),
+                total=len(h.jobs), limits=cfg["limits"], remaining=h.remaining(),
+                seconds=elapsed, attempts=sorted(attempts.values(), key=lambda a: a["seq"]),
+                updated=datetime.fromisoformat(h.events[-1]["utc"]).isoformat(timespec="milliseconds"),
+                reason=reason, scan_limit=cfg.get("scan_limit_seconds"))
+
+
+def snapshot(roots):
+    campaigns, machines, seen = [], {}, set()
+    for root in roots:
+        uri = (root / "history.sqlite").resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN")
+            for row in db.execute("SELECT campaign FROM events WHERE state='created' ORDER BY seq"):
+                h = history.History(db, row[0])
+                identity = h.plan["identity"]
+                system = identity["build"]["os"]
+                e.require(system in ("windows", "linux"))
+                machine = machines.setdefault(identity["host"], f"{system.title()} {len(machines)+1}")
+                key = (machine, row[0])
+                e.require(key not in seen, "duplicate history")
+                seen.add(key)
+                campaigns.append(project(h, machine))
+    return dict(version=1, campaigns=campaigns)
+
+
+def publish(root, includes=()):
+    data = e.encode(snapshot([root, *includes])).encode()
+    with tempfile.NamedTemporaryFile(dir=root, delete=False) as tmp:
+        path = tmp.name
+        try:
+            tmp.write(data)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        except BaseException:
+            tmp.close()
+            os.unlink(path)
+            raise
+    try:
+        os.replace(path, root / "progress.json")
+    finally:
+        if os.path.exists(path):
+            os.unlink(path)
+    return data
