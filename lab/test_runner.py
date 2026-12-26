@@ -90,6 +90,15 @@ class Queue(unittest.TestCase):
         self.assertEqual(result.control, "exhausted")
         self.assertEqual(result.latest[0]["payload"]["reason"], "memory")
 
+    def test_worker_loss_stops_an_active_child(self):
+        import os
+        out = self.root / "lost"
+        with subprocess.Popen([e.BENCH, "__prepare", out, "tiny", "42"], stdin=subprocess.PIPE,
+                              stdout=subprocess.DEVNULL, env=dict(os.environ, ANDAR_WATCH_WORKER="1")) as child:
+            child.stdin.close()
+            self.assertEqual(child.wait(timeout=5), 75)
+        self.assertFalse((out / "run.json").exists())
+
     @patch.object(runner.sys, "platform", "linux")
     def test_exit_without_address_space(self):
         child = Mock(pid=999)

@@ -118,6 +118,17 @@ fn compare(dir: &Path, policies: &str) -> io::Result<()> {
 }
 
 fn main() -> io::Result<()> {
+    // The local worker holds the sole write end of this pipe. If it dies
+    // during a trial, stop even when a page read is still in progress.
+    if env::var_os("ANDAR_WATCH_WORKER").is_some() {
+        std::thread::Builder::new()
+            .name("worker-watch".into())
+            .spawn(|| {
+                use io::Read;
+                let _ = io::stdin().read(&mut [0u8]);
+                std::process::exit(75);
+            })?;
+    }
     let args: Vec<_> = env::args().skip(1).collect();
     if args.is_empty() || matches!(args[0].as_str(), "--help" | "-h") {
         println!(

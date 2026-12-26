@@ -118,10 +118,11 @@ def attempt(db, root, plan, reservation):
         nonlocal peak
         check()
         e.require(e.file_hash([e.BENCH]) == plan["identity"]["build"]["binary_sha256"], "build")
-        env = dict(os.environ, ANDAR_JOB=binding or e.digest(request))
+        env = dict(os.environ, ANDAR_JOB=binding or e.digest(request), ANDAR_WATCH_WORKER="1")
         # Redirect instead of polling a pipe that could fill before the child exits.
         with (directory / "stderr.log").open("ab") as log, (directory / "output").open("w+b") as output:
-            with subprocess.Popen([e.BENCH, *args], stdout=output, stderr=log, env=env) as proc:
+            with subprocess.Popen([e.BENCH, *args], stdin=subprocess.PIPE, stdout=output,
+                                  stderr=log, env=env) as proc:
                 try:
                     while True:
                         peak = max(peak, peak_bytes(proc))
