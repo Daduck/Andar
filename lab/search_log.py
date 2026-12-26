@@ -62,6 +62,7 @@ class Journal:
         self.used = Counter()
         self.cost = Counter()
         self.results = []
+        self.screens = {}
         self.accepted_ids = []
         self.losses = []
         self.active = None
@@ -105,6 +106,12 @@ class Journal:
             self.losses.append((job, data["reason"], seconds))
             return
         result = data["result"]
+        if job["stage"] in ("control", "screen"):
+            candidate = job["candidate"]
+            plan.validate_screen(candidate, result)
+            e.require(self.screens.setdefault(candidate, result) == result, "replay")
+        else:
+            plan.verify_serial(job, result, self.screens)
         self.results.append((job, result, seconds, utc))
         try:
             self.pending = self.flow.send(result)

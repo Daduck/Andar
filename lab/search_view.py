@@ -30,7 +30,6 @@ def selection(j):
             chosen = job["selected"]
         if job["stage"] not in ("control", "screen"):
             continue
-        plan.validate_screen(name, result)
         if job["stage"] == "control":
             controls[name] = result
             continue

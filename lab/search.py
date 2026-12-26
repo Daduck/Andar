@@ -119,7 +119,12 @@ def attempt(db, root, j, lock):
     state, reason, result = "accepted", None, None
     try:
         directory.mkdir(parents=True)
-        result = perform(directory, r["job"], execute, sample)
+        job = r["job"]
+        result = perform(directory, job, execute, sample)
+        if job["stage"] == "screen":
+            e.require(j.screens.get(job["candidate"], result) == result, "replay")
+            plan.evaluate(result, j.screens)
+        plan.verify_serial(job, result, j.screens)
         check()
     except KeyboardInterrupt:
         state, reason = "interrupted", "keyboard"

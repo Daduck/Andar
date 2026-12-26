@@ -57,6 +57,19 @@ def validate_screen(name, rows):
                        r["cache_bytes"] == r["a_hits"] == r["b_hits"] == 0), "allocation")
 
 
+def verify_serial(job, result, screens):
+    """At depth one immediate fills must predict the exact source read counts."""
+    if job.get("depth") != 1 or job["seed"] != 42 or job["stage"] == "preflight":
+        return
+    for role, row in result.items():
+        name = "lru" if job[role] == ENGINE else job[role]
+        expected = screens[name][job["workload"] + "/32768"]
+        e.require(expected["a_misses"] == row["A"]["file_reads"] and
+                  expected["b_misses"] == row["B"]["file_reads"] and
+                  expected["cache_bytes"] == row["cache_bytes"] and
+                  expected["slots"] == row["slots"], "replay")
+
+
 def evaluate(rows, controls):
     cells = []
     for workload, kib in CELLS:

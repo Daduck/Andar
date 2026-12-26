@@ -28,6 +28,17 @@ class Selection(TestCase):
         self.assertEqual(set(past), set(plan.SPACE))
         self.assertTrue(all(w != "order-32" for w, _ in plan.CELLS))
 
+    def test_serial_and_parallel_are_distinct(self):
+        job = dict(depth=1, seed=42, stage="comparison", workload="repeat",
+                   candidate=plan.ENGINE)
+        row = dict(A=dict(file_reads=1), B=dict(file_reads=2), cache_bytes=12345, slots=1)
+        screens = {"lru": {"repeat/32768": dict(a_misses=1, b_misses=2, cache_bytes=12345, slots=1)}}
+        plan.verify_serial(job, dict(candidate=row), screens)
+        row["B"]["file_reads"] += 1
+        with self.assertRaises(e.Invalid):
+            plan.verify_serial(job, dict(candidate=row), screens)
+        plan.verify_serial(dict(job, depth=16), dict(candidate=row), screens)
+
     def test_worst_can_outweigh_mixed(self):
         def rows(n):
             return {f"{w}/{k}": dict(source_bytes=n, policy="lru", slots=1, cache_bytes=8192)
