@@ -94,6 +94,35 @@ def recover(db, name):
                    p["reserved"] * p["lanes"], "worker-lost")
 
 
+def watched(directory, identity, request, check, sample, args, verify=False, binding=None):
+    check()
+    e.require(e.file_hash([e.BENCH]) == identity["build"]["binary_sha256"], "build")
+    env = dict(os.environ, ANDAR_JOB=binding or e.digest(request), ANDAR_WATCH_WORKER="1")
+    # Redirect instead of polling a pipe that could fill before the child exits.
+    with (directory / "stderr.log").open("ab") as log, (directory / "output").open("w+b") as output:
+        with subprocess.Popen([e.BENCH, *args], stdin=subprocess.PIPE, stdout=output,
+                              stderr=log, env=env) as proc:
+            try:
+                while True:
+                    sample(peak_bytes(proc))
+                    check()
+                    try:
+                        code = proc.wait(timeout=0.05)
+                        break
+                    except subprocess.TimeoutExpired:
+                        continue
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+            check()
+            if code:
+                if verify:
+                    raise e.Invalid("verification")
+                raise OSError("benchmark failed")
+            output.seek(0)
+            return output.read()
+
+
 def attempt(db, root, plan, reservation, deadline=None):
     request, duration, lanes, disk = reservation
     name = request["campaign"]
@@ -114,34 +143,12 @@ def attempt(db, root, plan, reservation, deadline=None):
         if state == "cancel":
             raise Stop("cancel")
 
-    def execute(args, verify=False, binding=None):
+    def sample(value):
         nonlocal peak
-        check()
-        e.require(e.file_hash([e.BENCH]) == plan["identity"]["build"]["binary_sha256"], "build")
-        env = dict(os.environ, ANDAR_JOB=binding or e.digest(request), ANDAR_WATCH_WORKER="1")
-        # Redirect instead of polling a pipe that could fill before the child exits.
-        with (directory / "stderr.log").open("ab") as log, (directory / "output").open("w+b") as output:
-            with subprocess.Popen([e.BENCH, *args], stdin=subprocess.PIPE, stdout=output,
-                                  stderr=log, env=env) as proc:
-                try:
-                    while True:
-                        peak = max(peak, peak_bytes(proc))
-                        check()
-                        try:
-                            code = proc.wait(timeout=0.05)
-                            break
-                        except subprocess.TimeoutExpired:
-                            continue
-                finally:
-                    if proc.poll() is None:
-                        proc.kill()
-                check()
-                if code:
-                    if verify:
-                        raise e.Invalid("verification")
-                    raise OSError("benchmark failed")
-                output.seek(0)
-                return output.read()
+        peak = max(peak, value)
+
+    def execute(args, verify=False, binding=None):
+        return watched(directory, plan["identity"], request, check, sample, args, verify, binding)
 
     state, reason, scores = "accepted", None, []
     evidence = {}
@@ -180,7 +187,8 @@ def attempt(db, root, plan, reservation, deadline=None):
 
 
 def run(db, root, name, deadline=None):
-    with single_worker(root):
+    from .slot import exclusive
+    with single_worker(root), exclusive():
         with transaction(db):
             recover(db, name)
         history = History(db, name)
