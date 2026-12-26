@@ -94,7 +94,7 @@ def recover(db, name):
                    p["reserved"] * p["lanes"], "worker-lost")
 
 
-def attempt(db, root, plan, reservation):
+def attempt(db, root, plan, reservation, deadline=None):
     request, duration, lanes, disk = reservation
     name = request["campaign"]
     directory = root / name / f'{request["job"]}-{request["attempt"]}'
@@ -103,7 +103,7 @@ def attempt(db, root, plan, reservation):
     peak = 0
 
     def check():
-        if time.monotonic() - start >= duration:
+        if time.monotonic() - start >= duration or (deadline and time.monotonic() >= deadline):
             raise Stop("deadline")
         if peak > limits["memory_mib"] * MIB:
             raise Stop("memory")
@@ -179,7 +179,7 @@ def attempt(db, root, plan, reservation):
     print(name, request["job"], request["attempt"], state, reason or "", flush=True)
 
 
-def run(db, root, name):
+def run(db, root, name, deadline=None):
     with single_worker(root):
         with transaction(db):
             recover(db, name)
@@ -190,7 +190,10 @@ def run(db, root, name):
         e.require(e.identity() == plan["identity"], "different build or machine")
         while True:
             with transaction(db):
+                if deadline and time.monotonic() >= deadline:
+                    append(db, name, "exhausted", reason="time")
+                    return
                 reservation = reserve(db, root, name)
             if not reservation:
                 return
-            attempt(db, root, plan, reservation)
+            attempt(db, root, plan, reservation, deadline)
