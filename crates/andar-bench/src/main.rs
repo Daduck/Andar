@@ -169,6 +169,14 @@ fn main() -> io::Result<()> {
         }
         return out.flush();
     }
+    if let [command, profile, name] = args.as_slice()
+        && command == "__screen"
+    {
+        return study_replay::screen(Profile::parse(profile)?, name);
+    }
+    if args.first().is_some_and(|s| s == "__preflight") {
+        return file::preflight(&args[1..]);
+    }
     if args.first().is_some_and(|s| s == "__simulate") {
         return study_replay::run(&args[1..]);
     }

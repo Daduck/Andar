@@ -69,6 +69,36 @@ fn simulate(
     )
 }
 
+/// Version 1 of the local search. Reserved schedules never enter selection.
+pub fn screen(p: Profile, name: &str) -> io::Result<()> {
+    let policy = if name == "direct" {
+        None
+    } else {
+        Some(Policy::named(name).ok_or(Error::other("unknown setting"))?)
+    };
+    let warm = p.warm() as usize;
+    let mut results = json!({});
+    for &workload in &study::NAMES[..12] {
+        let mut events = study::trace(p, 42, workload)?;
+        for order in [workload, "reverse-16"] {
+            if order == "reverse-16" {
+                if workload != "mixed" {
+                    break;
+                }
+                let (a, b) = events.split_at_mut(warm);
+                for chunk in a.chunks_mut(16).chain(b.chunks_mut(16)) {
+                    chunk.reverse();
+                }
+            }
+            for kib in [p.slots * 4, p.slots * 8] {
+                results[format!("{order}/{kib}")] = simulate(&events, warm, kib * 1024, policy)?;
+            }
+        }
+    }
+    println!("{results}");
+    Ok(())
+}
+
 fn orders(text: &str, events: &[Event], warm: usize) -> io::Result<[Vec<Event>; 2]> {
     let bad = || Error::other("invalid observation input");
     let mut rows = text.lines();

@@ -1,7 +1,7 @@
 //! Study v2 changes schedules independently of the frozen v1 trace and oracle.
 use super::*;
 
-pub const NAMES: [&str; 12] = [
+pub const NAMES: [&str; 13] = [
     "mixed",
     "order-4",
     "order-16",
@@ -14,6 +14,7 @@ pub const NAMES: [&str; 12] = [
     "recurring",
     "uniform",
     "alone",
+    "order-32",
 ];
 
 fn blocks(p: Profile, seed: u64, name: &str) -> Vec<u32> {
@@ -22,6 +23,7 @@ fn blocks(p: Profile, seed: u64, name: &str) -> Vec<u32> {
     let group = match name {
         "order-4" => 4,
         "order-16" => 16,
+        "order-32" => 32,
         "order-64" => 64,
         "shuffle" => n,
         _ => 0,

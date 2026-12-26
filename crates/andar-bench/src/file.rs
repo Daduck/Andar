@@ -357,6 +357,34 @@ pub fn prepare(args: &[String]) -> io::Result<()> {
     Ok(())
 }
 
+/// Reuse one verified snapshot per generation. Timing still reads back
+/// both exact inputs and runs in a separate process for each pair member.
+pub fn preflight(args: &[String]) -> io::Result<()> {
+    let [path, profile, seed, workload, depth, names @ ..] = args else {
+        return Err(Error::other("expected preflight parameters"));
+    };
+    let dir = Path::new(path);
+    let p = Profile::parse(profile)?;
+    let seed = seed.parse().map_err(Error::other)?;
+    let depth = depth.parse().map_err(Error::other)?;
+    if !DEPTHS.contains(&depth) || names.is_empty() {
+        return Err(Error::other("invalid preflight"));
+    }
+    let layout = Layout {
+        generation: seed,
+        half: p.half,
+    };
+    let trace = study_input(dir, p, seed, workload, true)?;
+    let mut allocation = json!({});
+    for name in names {
+        let engine = Engine::open(dir, layout, name, p.slots * PAGE)?;
+        allocation[name] = json!(engine.allocation());
+        execute(&engine, &trace, depth, Some(seed), None)?;
+    }
+    println!("{allocation}");
+    Ok(())
+}
+
 fn create_source(dir: &Path, p: Profile, layout: Layout) -> io::Result<Vec<Event>> {
     let seed = layout.generation;
     let path = dir.join("pages.andar");
