@@ -25,7 +25,7 @@ async page => {
       if (state==="accepted") row.scores = [
         score("file_bytes",100,i===0?80:110,i===0?20:-10),
         score("A_requests_per_second",100,110,10),score("A_p99_ns",10,12,-20),
-        score("device_bytes",null,null,null)];
+        score("peak_rss_bytes",41943040,33554432,20),score("device_bytes",null,null,null)];
       return row;
     });
     return run;
@@ -54,6 +54,9 @@ async page => {
       expect((await workers.innerText()).includes("Late"),"late delivery missing");
       await page.locator("#matrix summary").click();
       expect((await page.locator("#matrix").innerText()).includes("−10%"),"matrix missing");
+      expect(await page.locator("#tradeoff option").count()===2,"separate memory series");
+      await page.locator("#tradeoff").selectOption({index:1});
+      expect((await page.locator(".trade-key").innerText()).includes("32 MiB"),"memory scale");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),"matrix overflow");
       const panels = page.locator(".panel");
       expect(await panels.count()===2 && await page.locator(".point").count()===4, "series or exclusions");

@@ -134,3 +134,12 @@ footer{padding:35px 0}
 @media(min-width:661px) and (max-width:950px){
  #matrix .detail{overflow-x:auto}
 }
+
+.trade-wrap{max-width:780px;margin:12px auto}
+.trade{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:center;gap:12px}
+#matrix .trade svg{width:100%;margin:0;stroke:none}
+.trade .axis{stroke:var(--line)}
+.trade .zero{stroke:var(--muted)}
+.trade text{fill:var(--muted);font:12px var(--mono)}
+.trade-key{margin:6px 0}
+@media(max-width:660px){.trade{grid-template-columns:1fr}}
