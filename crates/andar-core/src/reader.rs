@@ -107,11 +107,11 @@ impl Pool {
         key: Key,
         load: impl FnOnce() -> io::Result<Page>,
     ) -> io::Result<(Page, Access)> {
-        self.fetch_inner(key, load, None)
+        self.fetch_inner::<false>(key, load, None)
     }
 
     #[inline(always)]
-    fn fetch_inner(
+    fn fetch_inner<const SHORT: bool>(
         &self,
         key: Key,
         load: impl FnOnce() -> io::Result<Page>,
@@ -191,30 +191,48 @@ impl Pool {
             t.row.wait_ns += t.elapsed();
             t.row.publish = t.clock.tick();
         }
-        let published = match &result {
-            Ok(Ok(page)) => {
+        // No follower can join between this check and retiring the key.
+        // Leave the empty result in place instead of replacing the entire flight.
+        if SHORT && state.flights[index].waiters == 0 {
+            debug_assert!(state.flights[index].result.is_none());
+            if let Ok(Ok(page)) = &result {
                 let filled = state.cache.fill(key, *page, admit);
                 if let Some(t) = &mut probe {
                     t.row.filled = filled;
                     t.row.copies += u32::from(filled);
                 }
-                Ok(*page)
             }
-            Ok(Err(err)) => Err(err.kind()),
-            Err(_) => Err(ErrorKind::Interrupted),
-        };
-        let flight = &mut state.flights[index];
-        if flight.waiters == 0 {
-            *flight = Flight::default();
-        } else {
-            flight.result = Some(published);
+            state.flights[index].key = None;
             if let Some(t) = &mut probe {
-                t.row.copies += u32::from(published.is_ok());
+                t.row.failed = !matches!(result, Ok(Ok(_)));
+                t.release();
             }
-        }
-        if let Some(t) = &mut probe {
-            t.row.failed = published.is_err();
-            t.release();
+        } else {
+            let published = match &result {
+                Ok(Ok(page)) => {
+                    let filled = state.cache.fill(key, *page, admit);
+                    if let Some(t) = &mut probe {
+                        t.row.filled = filled;
+                        t.row.copies += u32::from(filled);
+                    }
+                    Ok(*page)
+                }
+                Ok(Err(err)) => Err(err.kind()),
+                Err(_) => Err(ErrorKind::Interrupted),
+            };
+            let flight = &mut state.flights[index];
+            if flight.waiters == 0 {
+                *flight = Flight::default();
+            } else {
+                flight.result = Some(published);
+                if let Some(t) = &mut probe {
+                    t.row.copies += u32::from(published.is_ok());
+                }
+            }
+            if let Some(t) = &mut probe {
+                t.row.failed = published.is_err();
+                t.release();
+            }
         }
         drop(state);
         self.changed.notify_all();
@@ -252,14 +270,27 @@ impl Reader {
     pub fn read(&self, key: Key) -> io::Result<(Page, Access)> {
         self.pool.fetch(key, || self.source.read(key))
     }
+    /// Experimental publication path. Uses the same arena and flight reservations.
+    pub fn read_short(&self, key: Key) -> io::Result<(Page, Access)> {
+        self.pool
+            .fetch_inner::<true>(key, || self.source.read(key), None)
+    }
     pub fn read_observed(
         &self,
         key: Key,
         clock: &Timeline,
         row: &mut Observation,
     ) -> io::Result<(Page, Access)> {
+        self.observe::<false>(key, clock, row)
+    }
+    pub fn observe<const SHORT: bool>(
+        &self,
+        key: Key,
+        clock: &Timeline,
+        row: &mut Observation,
+    ) -> io::Result<(Page, Access)> {
         *row = Observation::default();
-        self.pool.fetch_inner(
+        self.pool.fetch_inner::<SHORT>(
             key,
             || self.source.read(key),
             Some(Probe {
@@ -291,6 +322,48 @@ mod tests {
 
     #[test]
     fn coalesces_and_releases_waiters() {
+        exercise::<false>();
+        exercise::<true>();
+    }
+
+    fn exercise<const SHORT: bool>() {
+        let pool = Pool::new(Policy::Lru, 256 * 1024).unwrap();
+        let k = Key::default();
+        for _ in 0..32 {
+            assert!(
+                pool.fetch_inner::<SHORT>(k, || Err(ErrorKind::Interrupted.into()), None)
+                    .is_err()
+            );
+        }
+        let mut state = pool.state.lock().unwrap();
+        for (i, f) in state.flights.iter_mut().enumerate() {
+            assert!(f.key.is_none() && f.result.is_none());
+            f.key = Some(Key {
+                block: i as u32 + 1,
+                ..k
+            });
+        }
+        drop(state);
+        assert_eq!(
+            pool.fetch_inner::<SHORT>(k, || panic!("overcommitted"), None)
+                .unwrap_err()
+                .kind(),
+            ErrorKind::WouldBlock
+        );
+        pool.state.lock().unwrap().flights[0].key = None;
+        for i in 0..256 {
+            let key = Key { block: i + 17, ..k };
+            let page = [i as u8; 8192];
+            assert_eq!(
+                pool.fetch_inner::<SHORT>(key, || Ok(page), None).unwrap(),
+                (page, Access::Source)
+            );
+            assert_eq!(
+                pool.fetch_inner::<SHORT>(key, || panic!("lost fill"), None)
+                    .unwrap(),
+                (page, Access::Hit)
+            );
+        }
         assert!(Pool::new(Policy::Clock, 8192).is_err());
         for mode in 0..3 {
             let pool = Pool::new(Policy::Lru, 256 * 1024).unwrap();
@@ -301,7 +374,7 @@ mod tests {
             let (release, gate) = mpsc::channel();
             thread::scope(|s| {
                 let leader = s.spawn(|| {
-                    pool.fetch_inner(
+                    pool.fetch_inner::<SHORT>(
                         key,
                         move || {
                             started.send(()).unwrap();
@@ -325,7 +398,7 @@ mod tests {
                 let timeline = &clock;
                 s.spawn(move || {
                     let mut row = Observation::default();
-                    let res = shared_pool.fetch_inner(
+                    let res = shared_pool.fetch_inner::<SHORT>(
                         key,
                         || panic!("duplicate source read"),
                         Some(Probe {

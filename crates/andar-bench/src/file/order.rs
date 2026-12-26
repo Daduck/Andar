@@ -23,6 +23,7 @@ pub(super) fn observe(
     let dispatch = clock.tick();
     let mut op = Observation::default();
     let result = match engine {
+        Engine::Short(reader) => reader.observe::<true>(event.key, clock, &mut op),
         Engine::Cached(reader) => reader.read_observed(event.key, clock, &mut op),
         Engine::Direct(file) => {
             let value = file.read(event.key);
@@ -168,7 +169,7 @@ pub(super) fn analyze(
     let [wait, held, sleep, wakes, copies] = totals;
     let mut stats =
         json!({"wait_ns":wait,"held_ns":held,"sleep_ns":sleep,"wakes":wakes,"page_copies":copies});
-    if let Some(policy) = Policy::STUDY.into_iter().find(|p| p.name() == name) {
+    if let Some(policy) = Policy::named(if name == "short-lru" { "lru" } else { name }) {
         stats["original"] = replay(&rows, policy, slots, warm, |r| r.event.seq.into(), false)?;
         stats["dispatch"] = replay(&rows, policy, slots, warm, |r| r.dispatch, false)?;
         stats["lookup"] = replay(&rows, policy, slots, warm, |r| r.op.lookup, false)?;

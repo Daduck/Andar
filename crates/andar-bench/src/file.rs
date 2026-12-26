@@ -53,6 +53,7 @@ fn validate(seed: u64, key: Key, page: &Page) -> io::Result<()> {
 enum Engine {
     Direct(Snapshot),
     Cached(Box<Reader>),
+    Short(Box<Reader>),
 }
 impl Engine {
     fn open(dir: &Path, layout: Layout, name: &str, budget: usize) -> io::Result<Self> {
@@ -60,22 +61,27 @@ impl Engine {
         if name == "direct" {
             return Ok(Self::Direct(file));
         }
-        let policy = Policy::STUDY
-            .into_iter()
-            .find(|p| p.name() == name)
-            .ok_or(Error::other("unknown policy"))?;
+        if name == "short-lru" {
+            return Ok(Self::Short(Box::new(Reader::new(
+                file,
+                Policy::Lru,
+                budget,
+            )?)));
+        }
+        let policy = Policy::named(name).ok_or(Error::other("unknown policy"))?;
         Ok(Self::Cached(Box::new(Reader::new(file, policy, budget)?)))
     }
     fn read(&self, key: Key) -> io::Result<(Page, Access)> {
         match self {
             Self::Direct(s) => Ok((s.read(key)?, Access::Source)),
             Self::Cached(r) => r.read(key),
+            Self::Short(r) => r.read_short(key),
         }
     }
     fn allocation(&self) -> (usize, usize) {
         match self {
             Self::Direct(_) => (0, 0),
-            Self::Cached(r) => r.allocation(),
+            Self::Cached(r) | Self::Short(r) => r.allocation(),
         }
     }
 }
