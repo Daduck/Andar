@@ -44,6 +44,9 @@ def exercise(root, buffered=False):
     def definition(name, seeds):
         cfg = json.loads((e.ROOT / "experiments/local.json").read_bytes())
         cfg.update(campaign=name, profile="tiny", seeds=seeds)
+        if name == "drop":
+            # Keep the lost worker fenced briefly so it can later take over a different task.
+            cfg["limits"]["seconds"] = 10
         if name == "file-control":
             from .study import definition
             cfg = definition("repeat") | dict(profile="tiny", campaign=name, depths=[1])
@@ -64,7 +67,8 @@ def exercise(root, buffered=False):
         first = definition("original", [42])
         lost = definition("drop", list(range(8)))
         offline = definition("offline", list(range(8, 16)))
-        allowed = [first, repeat, lost, offline]
+        delayed = definition("delayed", list(range(16, 24)))
+        allowed = [first, repeat, lost, offline, delayed]
         if buffered:
             allowed.append(definition("file-control", [42]))
         for worker in (left, right):
@@ -113,6 +117,28 @@ def exercise(root, buffered=False):
             cli(coordinator, "queue", allowed[-1], "--target", "right")
             cli(right, "work", "--once")
             check(count("leases WHERE name='file-control' AND state='accepted'") == 1, "file pairs")
+        # Unlike a killed worker, an offline worker can finish and retain a full receipt.
+        cli(coordinator, "queue", delayed)
+        work = start(right, "work", "--once")
+        wait_until(lambda: (right / "job-delayed-1/lease.json").exists())
+        stop(server)
+        finish(work, False)
+        outbox = right / "job-delayed-1/outbox.json"
+        original = agent.read(outbox)
+        check(original["state"] == "finished" and len(original["rows"]) == 8, "offline completion")
+        cutoff = db.execute("SELECT max(fence) FROM leases WHERE name='drop'").fetchone()[0]
+        expiry = db.execute("SELECT expires FROM leases WHERE name='delayed'").fetchone()[0]
+        wait_until(lambda: time.time() > max(cutoff, expiry))
+        server = serve()
+        cli(left, "work", "--once")
+        before = h.events(db, "delayed")
+        check(count("leases WHERE name='delayed' AND gen=2 AND state='accepted'") == 1, "retry")
+        cli(right, "work", "--once")
+        check(agent.read(outbox.with_name("ack.json")) == dict(status="late", counted=False)
+              and h.events(db, "delayed") == before and count(
+                  "events WHERE campaign='delayed' AND state='accepted'") == 8, "late score")
+        check(db.execute("SELECT digest FROM ledger WHERE name='delayed' AND state='late'").fetchone()[0]
+              == e.digest(original), "lost original receipt binding")
         cli(coordinator, "revoke", "left")
         finish(start(left, "work", "--once"), False)
         stop(server)
@@ -120,7 +146,7 @@ def exercise(root, buffered=False):
         check(snapshot == public.publish(coordinator), "rebuild")
         for secret in (client["token"], client["info"]["identity"]["host"], "127.0.0.1", str(root)):
             check(secret.encode() not in snapshot, "private data")
-        print("PASS: loopback replication, disconnect, outbox, loss, expiry, retry, late, duplicate, conflict, revocation")
+        print("PASS: loopback replication, disconnect, outbox, loss, expiry, retry, completed late delivery, duplicate, conflict, revocation")
 
 
 if __name__ == "__main__":
