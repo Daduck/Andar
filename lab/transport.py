@@ -37,8 +37,12 @@ def provision(root, host):
     address(host)
     key = root / "server.key"
     e.require(not key.exists(), "existing credentials")
+    # The system openssl on some Macs lacks req -addext.
+    config = root / "request.cnf"
+    config.write_text("[req]\ndistinguished_name=dn\n[dn]\n[server]\n"
+                      f"subjectAltName=IP:{host}\n", encoding="ascii")
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:3072", "-nodes", "-days", "90",
-                    "-subj", "/CN=AndarDB", "-addext", "subjectAltName=IP:" + host,
+                    "-subj", "/CN=AndarDB", "-config", config, "-extensions", "server",
                     "-keyout", key, "-out", root / "server.pem"],
                    stderr=subprocess.PIPE, timeout=60, check=True)
     os.chmod(key, 0o600)

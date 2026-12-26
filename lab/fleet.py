@@ -49,10 +49,17 @@ def label(name):
 
 def invite(db, alias, group):
     code = secrets.token_urlsafe(32)
-    db.execute("INSERT INTO workers(alias,physical,invite) VALUES(?,?,?)",
-               (label(alias), label(group), e.digest(code)))
-    event(db, "invited", alias=alias)
+    approve(db, alias, group, e.digest(code))
     return code
+
+
+def approve(db, alias, group, request):
+    e.require(re.fullmatch("[0-9a-f]{64}", request), "invalid enrollment fingerprint")
+    e.require(not db.execute("SELECT 1 FROM workers WHERE invite=?", (request,)).fetchone(),
+              "request already pending")
+    db.execute("INSERT INTO workers(alias,physical,invite) VALUES(?,?,?)",
+               (label(alias), label(group), request))
+    event(db, "invited", alias=alias)
 
 
 def queue(db, spec, target=None, retries=1):

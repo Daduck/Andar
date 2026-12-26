@@ -1,6 +1,9 @@
 """Operator and worker commands for a private AndarDB pool."""
 
 import argparse
+import hashlib
+import secrets
+import ssl
 from contextlib import closing
 import os
 from pathlib import Path
@@ -23,6 +26,11 @@ def parser():
         commands.add_parser(action)
     for action in ("pause", "resume", "cancel", "revoke"):
         commands.add_parser(action).add_argument("name")
+    commands.add_parser("request")
+    approve = commands.add_parser("approve")
+    approve.add_argument("alias")
+    approve.add_argument("--group", required=True)
+    approve.add_argument("--request", required=True)
     invite = commands.add_parser("invite")
     invite.add_argument("alias")
     invite.add_argument("--group", required=True)
@@ -34,27 +42,59 @@ def parser():
     queue.add_argument("--retries", type=int, default=1)
     enroll = commands.add_parser("enroll")
     enroll.add_argument("invitation", type=Path)
-    enroll.add_argument("--allow", type=Path, nargs="+", required=True)
-    enroll.add_argument("--lanes", type=int, default=2)
-    enroll.add_argument("--memory-mib", type=int, default=512)
-    enroll.add_argument("--hours", type=int, nargs=2, default=[0, 24], metavar=("START", "END"))
-    for cmd in (init, enroll):
+    join = commands.add_parser("join")
+    join.add_argument("alias")
+    join.add_argument("--host", required=True)
+    join.add_argument("--pin", required=True)
+    join.add_argument("--port", type=int, default=8766)
+    for worker in (enroll, join):
+        worker.add_argument("--allow", type=Path, nargs="+", required=True)
+        worker.add_argument("--lanes", type=int, default=2)
+        worker.add_argument("--memory-mib", type=int, default=512)
+        worker.add_argument("--hours", type=int, nargs=2, default=[0, 24], metavar=("START", "END"))
+    for cmd in (init, enroll, join):
         for k, default in zip(fleet.UNITS, [3600, 36000, 500, 4096]):
             cmd.add_argument("--" + k.replace("_", "-"), type=int, default=default)
     commands.add_parser("work").add_argument("--once", action="store_true")
     return cli
 
 
+def fingerprint(cert):
+    return hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert)).hexdigest()
+
+
+def invitation(args):
+    # Retrieve public bytes only. Pin before constructing any message.
+    host = transport.address(args.host)
+    cert = ssl.get_server_certificate((host, args.port), timeout=5)
+    e.require(fingerprint(cert) == args.pin, "certificate fingerprint mismatch")
+    path = args.root / "request.json"
+    code = agent.read(path)["code"]
+    transport.save(path, dict(host=host, port=args.port, cert=cert, code=code,
+                              alias=fleet.label(args.alias), revision=receipt.revision(e.identity())))
+    return path
+
+
 def operator(args):
     action, root = args.action, args.root
-    if action in ("init", "enroll"):
+    if action == "request":
+        root.mkdir(parents=True, mode=0o700)
+        code = secrets.token_urlsafe(32)
+        transport.save(root / "request.json", dict(code=code))
+        print(e.digest(code))
+        return
+    if action in ("init", "enroll", "join"):
         budget = {k: getattr(args, k) for k in fleet.UNITS}
         e.require(all(0 < n <= 10**8 for n in budget.values()), "limits")
-    if action == "enroll":
+    if action in ("enroll", "join"):
         start, end = args.hours
         e.require(0 <= start < 24 and 0 <= end <= 24 and start != end, "hours")
         caps = dict(**budget, memory_mib=args.memory_mib, lanes=args.lanes, hours=args.hours)
-        return agent.enroll(root, args.invitation, args.allow, caps)
+        path = args.invitation if action == "enroll" else invitation(args)
+        agent.enroll(root, path, args.allow, caps)
+        if action == "join":
+            path.unlink()
+        return
     if action == "work":
         return agent.run(root, args.once)
     if action in ("rest", "wake"):
@@ -91,6 +131,9 @@ def operator(args):
                                           alias=args.alias, revision=options["revision"],
                                           cert=(root / "server.pem").read_text(encoding="ascii")))
                 print(path)
+            elif action == "approve":
+                fleet.approve(db, args.alias, args.group, args.request)
+                print(fingerprint((root / "server.pem").read_text(encoding="ascii")))
             elif action == "queue":
                 fleet.queue(db, spec, args.target, args.retries)
             elif action == "status":

@@ -44,6 +44,20 @@ class Fleet(unittest.TestCase):
         with h.transaction(self.db):
             return f.exchange(self.db, msg | extra, at)["status"]
 
+    def test_worker_initiated_request(self):
+        code = "x" * 43
+        f.approve(self.db, "new", "another", e.digest(code))
+        with self.assertRaises(e.Invalid):
+            f.approve(self.db, "copy", "another", e.digest(code))
+        self.auth["new"] = dict(alias="new", token="t"*43)
+        info = dict(identity=self.identity, caps={})
+        for wrong in (code + "x", e.digest(code)):
+            with self.assertRaises(e.Invalid):
+                self.send("new", "enroll", code=wrong, info=info)
+        self.assertEqual(self.send("new", "enroll", code=code, info=info), "enrolled")
+        with self.assertRaises(e.Invalid):
+            self.send("new", "enroll", code=code, info=info)
+
     def pack(self):
         plan = dict(config=self.cfg, identity=self.identity, jobs=self.spec["jobs"])
         req = dict(version=1, campaign="first", series=e.digest(plan), profile="small", layer="simulation",

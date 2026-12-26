@@ -74,10 +74,16 @@ def exercise(root, buffered=False):
         allowed = [first, repeat, lost, offline, delayed]
         if buffered:
             allowed.append(definition("file-control", [42]))
-        for worker in (left, right):
-            cli(coordinator, "invite", worker.name, "--group", "test-" + worker.name)
-            cli(worker, "enroll", coordinator / (worker.name + ".invite"), "--allow", *allowed,
-                "--lanes", "17", "--memory-mib", "768")
+        policy = ["--allow", *allowed, "--lanes", "17", "--memory-mib", "768"]
+        cli(coordinator, "invite", "left", "--group", "test-left")
+        cli(left, "enroll", coordinator / "left.invite", *policy)
+        request = cli(right, "request").decode().strip()
+        pin = cli(coordinator, "approve", "right", "--group", "test-right",
+                  "--request", request).decode().strip()
+        join = ["join", "right", "--host", "127.0.0.1", "--port", port, "--pin"]
+        finish(start(right, *join, "0"*64, *policy), success=False)
+        check(not (right / "enrolling.json").exists(), "pin precedes enrollment")
+        cli(right, *join, pin, *policy)
         cli(coordinator, "queue", first, "--target", "left")
         cli(coordinator, "queue", repeat, "--target", "right")
         cli(left, "rest")
