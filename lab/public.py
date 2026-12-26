@@ -87,6 +87,8 @@ def project(h, machine):
             e.require(req["series"] == series and req["campaign"] == cfg["campaign"]
                       and (req["job"], req["attempt"]) == key
                       and all(req[k] == v for k, v in h.jobs[job].items()))
+            e.require(req.get("workload") == cfg.get("workload") and req["layer"] == cfg["layer"]
+                      and req["version"] == cfg["version"] and req["profile"] == cfg["profile"])
             stage = req.get("stage", "simulation")
             policy = req.get("candidate")
             e.require(stage in ("simulation", "comparison", "noise", "calibration", "overhead")
@@ -133,6 +135,7 @@ def project(h, machine):
     reason = h.events[-1]["payload"].get("reason")
     e.require(reason in (*REASONS, None))
     return dict(alias=cfg["campaign"], machine=machine, layer=cfg["layer"], profile=cfg["profile"],
+                generator=cfg["version"], workload=cfg.get("workload", "mixed"),
                 state=state, queued=0 if state == "cancel" else len(list(h.pending())),
                 total=len(h.jobs), limits=cfg["limits"], remaining=h.remaining(),
                 seconds=elapsed, attempts=sorted(attempts.values(), key=lambda a: a["seq"]),
@@ -171,18 +174,24 @@ def confirm(db, name, against):
 
 
 def snapshot(roots):
-    campaigns, machines, seen = [], {}, set()
+    from . import overview
+    campaigns, machines, seen, pools = [], {}, set(), []
     for root in roots:
         uri = (root / "history.sqlite").resolve().as_uri() + "?mode=ro"
         with closing(sqlite3.connect(uri, uri=True)) as db:
             db.row_factory = sqlite3.Row
             db.execute("BEGIN")
+            assignments = {}
+            view = overview.project(db, len(pools) + 1, assignments)
+            if view:
+                pools.append(view)
             for row in db.execute("SELECT campaign FROM events WHERE state='created' ORDER BY seq"):
                 h = history.History(db, row[0])
                 identity = h.plan["identity"]
                 system = identity["build"]["os"]
                 e.require(system in ("windows", "linux"))
                 machine = machines.setdefault(identity["host"], f"{system.title()} {len(machines)+1}")
+                machine = assignments.get(row[0], machine)
                 key = (machine, row[0])
                 e.require(key not in seen, "duplicate history")
                 seen.add(key)
@@ -193,7 +202,7 @@ def snapshot(roots):
                         confirmed_scores(h, repeat, view, project(repeat, machine))
                         view["checked_against"] = repeat.config["campaign"]
                 campaigns.append(view)
-    return dict(version=1, campaigns=campaigns)
+    return dict(version=1, campaigns=campaigns, pools=pools)
 
 
 def publish(root, includes=()):

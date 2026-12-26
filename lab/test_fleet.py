@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from . import evidence as e, fleet as f, history as h, receipt
+from . import evidence as e, fleet as f, history as h, overview, receipt
 
 
 class Fleet(unittest.TestCase):
@@ -63,6 +63,13 @@ class Fleet(unittest.TestCase):
                 proof["size"] += 1
         self.assertEqual(h.History(self.db, "first").trials, 1)
         self.assertEqual(f.remaining(self.db)["trials"], 11)
+        assignments = {}
+        view = overview.project(self.db, 1, assignments)
+        self.assertEqual(assignments["first"], view["workers"][2]["machine"])
+        self.assertEqual([x["group"] for x in view["workers"]], [1, 1, 2])
+        self.assertNotIn("host", e.encode(view))
+        self.assertNotIn(self.auth["one"]["token"], e.encode(view))
+        self.assertEqual(view["log"][-1]["state"], "conflict")
 
     def test_no_partial_import(self):
         self.send("one")
