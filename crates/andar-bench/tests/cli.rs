@@ -1,6 +1,69 @@
 use std::{fs, process::Command};
 
 #[test]
+fn file_matrix_and_corruption() {
+    let root = std::env::temp_dir().join(format!(
+        "andar-matrix-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_andar-bench"))
+            .args(args)
+            .arg(&root)
+            .output()
+            .unwrap()
+    };
+    let result = run(&["file", "--profile", "tiny", "--out"]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let results = fs::read_to_string(root.join("results.jsonl")).unwrap();
+    let rows: Vec<serde_json::Value> = results
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 15);
+    for row in &rows {
+        let all = &row["all"];
+        assert_eq!(all["requests"], 1256);
+        assert_eq!(row["B"]["file_reads"], 256);
+        assert_eq!(
+            all["file_reads"].as_u64().unwrap()
+                + all["cache_hits"].as_u64().unwrap()
+                + all["shared"].as_u64().unwrap(),
+            1256
+        );
+        assert!(row["cache_bytes"].as_u64().unwrap() <= 262144);
+        assert!(row["device_bytes"].is_null());
+        assert!(
+            all["p50_ns"].as_u64() <= all["p95_ns"].as_u64()
+                && all["p95_ns"].as_u64() <= all["p99_ns"].as_u64()
+        );
+    }
+    let codec = run(&["codec", "--run"]);
+    assert!(codec.status.success());
+    assert_eq!(String::from_utf8(codec.stdout).unwrap().lines().count(), 2);
+    let path = root.join("pages.andar");
+    let mut file = fs::read(&path).unwrap();
+    // The full scan must visit this page even if no A lookup touches block zero.
+    file[32 + 256 * 8200 + 101] ^= 1;
+    fs::write(&path, file).unwrap();
+    let damaged = run(&["codec", "--run"]);
+    assert!(!damaged.status.success());
+    assert!(
+        String::from_utf8_lossy(&damaged.stderr)
+            .contains("checksum mismatch at Key { dataset: 2, relation: 1, block: 0 }")
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn roundtrip_and_fail_closed() {
     let root = std::env::temp_dir().join(format!(
         "andar-cli-{}-{}",

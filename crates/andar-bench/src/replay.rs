@@ -139,10 +139,11 @@ mod tests {
     fn exact_totals_and_repeatability() {
         let p = Profile::SMALL;
         let mut events = generate(p, 42, Case::Mixed);
-        for policy in Policy::ALL {
+        for (policy, misses) in Policy::ALL.into_iter().zip([52809, 56498, 42169]) {
             let t = replay(p, Case::Mixed, policy, &events).unwrap();
             assert_eq!(t, replay(p, Case::Mixed, policy, &events).unwrap());
             assert_eq!(t.total.requests(), 132768);
+            assert_eq!(t.total.misses, misses);
             assert_eq!(t.counts[2][1].misses, 32768);
             assert_eq!(t.counts[4][0].requests(), 1000);
             assert_eq!(t.total.bytes(), t.total.misses * 8192);

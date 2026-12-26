@@ -37,3 +37,6 @@ rustc-ice-*.txt
 !.env.example
 AndarDB.md
 __pycache__/
+*.andar
+*.trace
+*.oracle
