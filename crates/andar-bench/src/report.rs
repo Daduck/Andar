@@ -19,15 +19,28 @@ impl Report {
             r#"<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AndarDB · scan interference</title>
+<link rel="icon" href="data:,">
 <style>
 body{{margin:3rem auto;max-width:970px;padding:0 4%;font:16px/1.5 system-ui;color:#162e38;background:#f9faf7}}
 h1,h2{{letter-spacing:-.03em}}h2{{margin:2em 0 .4em}}small,b{{color:#116352}}
 table{{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}}
 th,td{{padding:.5rem;text-align:right;border-bottom:1px solid #cdd9d7}}:first-child:is(td,th){{text-align:left}}
 section{{overflow:auto}}svg{{width:100%;display:block}}.map{{display:flex;height:16px;gap:1px;margin:4px 0;background:#e6eeed}}i{{flex:1;background:#006350}}
+aside{{border-left:4px solid #126c61;padding:.9em 1em;background:#e6eeed}}
+.map i:nth-child(33){{margin-left:5px}}
+@media(max-width:760px){{
+ body{{margin:1.5rem auto}} h2{{margin:1.25em 0 .4em}}
+ tr:first-child{{display:none}} tr{{display:block;margin-bottom:1em}}
+ td{{display:flex;justify-content:space-between;padding:.25rem 0}}
+ td:first-child{{color:#116352;font-weight:bold}}
+ td[data-label]::before{{content:attr(data-label)}}
+ svg text{{font-size:23px}}
+}}
 </style><main><b>AndarDB / SIMULATION</b><h1>Can active pages survive a scan?</h1>
 <p>{} · seed {seed} · {} slots · 8 KiB pages · {} warmup points excluded</p>
-<p>Each miss costs one simulated page read. The signed difference uses the lower byte count of LRU and CLOCK for that workload. Negative is better. These counts cannot predict latency, physical reads or SQL throughput.</p>"#,
+<p>A makes frequent point lookups. B reads each page once. Each miss costs one simulated page read.</p>
+<!--mixed-->
+<p>Negative deltas mean fewer source bytes than the stronger reference for each workload. The middle half of A is the scan interval in mixed and shift. Recovery counts the next 1,000 A requests or the remaining requests if fewer. These counts cannot predict latency, physical reads or SQL throughput.</p>"#,
             p.name,
             p.slots,
             p.warm()
@@ -42,7 +55,15 @@ section{{overflow:auto}}svg{{width:100%;display:block}}.map{{display:flex;height
             .min_by_key(|t| t.total.bytes())
             .unwrap();
         let case = reference.case.name();
-        write!(self.html,"<h2>{case}</h2><section><table><tr><th>Policy<th>Hits<th>Misses<th>Source bytes<th>Δ vs {}<th>A misses during<th>B served<th>A recovery misses",reference.policy.name()).unwrap();
+        let heading = match reference.case {
+            Case::Alone => "A alone",
+            Case::Mixed => "A with a full scan of B",
+            Case::Shift => "A changes its active range after the scan",
+            Case::Uniform => "Uniform random lookups in A",
+            Case::Scan => "B alone",
+        };
+        let baseline = reference.policy.name();
+        write!(self.html,"<h2>{heading}</h2><section><table><tr><th>Policy<th>Hits<th>Misses<th>Source bytes<th>Δ vs {baseline}<th>A middle misses<th>B served<th>A recovery misses").unwrap();
         for t in group {
             let name = t.policy.name();
             let c = t.total;
@@ -61,9 +82,19 @@ section{{overflow:auto}}svg{{width:100%;display:block}}.map{{display:flex;height
             )
             .unwrap();
             let during = t.counts[2];
+            if t.case == Case::Mixed && t.policy == Policy::ScanResistant {
+                let summary = format!(
+                    "<aside><b>Mixed workload · {:+.2}% source bytes vs {baseline}</b><br>Scan-resistant admission recorded {} A misses during the scan. The reference recorded {}. Both served all {} B requests.</aside>",
+                    100.0 * delta as f64 / reference.total.bytes() as f64,
+                    during[0].misses,
+                    reference.counts[2][0].misses,
+                    during[1].requests()
+                );
+                self.html = self.html.replace("<!--mixed-->", &summary);
+            }
             write!(
                 self.html,
-                "<tr><td>{name}<td>{}<td>{}<td>{}<td>{delta:+}<td>{}<td>{}<td>{}",
+                "<tr><td>{name}<td data-label='Hits'>{}<td data-label='Misses'>{}<td data-label='Source bytes'>{}<td data-label='Δ vs {baseline}'>{delta:+}<td data-label='A middle misses'>{}<td data-label='B served'>{}<td data-label='A recovery misses'>{}",
                 c.hits,
                 c.misses,
                 c.bytes(),
@@ -91,7 +122,9 @@ section{{overflow:auto}}svg{{width:100%;display:block}}.map{{display:flex;height
         if !matches!(reference.case, Case::Mixed | Case::Shift) {
             return;
         }
-        self.html.push_str("<h3>A hit rate per 1,000 requests</h3><p>Shaded interval = B scan. Recovery covers up to 1,000 A requests immediately afterwards.</p>");
+        self.html.push_str(
+            "<h3>A hit rate per 1,000 requests</h3><p>The shaded interval marks the B scan.</p>",
+        );
         if p.points < 4000 {
             self.html
                 .push_str("<p>Tiny has one window. Use small for a time series.</p>");
