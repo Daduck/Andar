@@ -1,4 +1,7 @@
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from copy import deepcopy
+from threading import Barrier
 import json
 from pathlib import Path
 import tempfile
@@ -11,7 +14,8 @@ class Fleet(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.db = f.connect(Path(tmp.name))
+        self.root = Path(tmp.name)
+        self.db = f.connect(self.root)
         self.addCleanup(self.db.close)
         self.cfg = json.loads((e.ROOT / "experiments/local.json").read_bytes())
         self.cfg["seeds"] = [42]
@@ -47,6 +51,29 @@ class Fleet(unittest.TestCase):
         data = dict(reason=None, seconds=1, cpu=2, peak=100, scores=deepcopy(self.scores), binding=e.digest(req))
         return dict(series=e.digest(plan), state="finished", size=99,
                     rows=[dict(job=0, attempt=1, state="accepted", data=data)])
+
+    def test_raced_final_reservation(self):
+        opts = f.settings(self.db)
+        opts["budget"]["trials"] = self.cfg["limits"]["trials"]
+        self.db.execute("UPDATE pool SET settings=?", (e.encode(opts),))
+        other = self.cfg | dict(campaign="second")
+        f.queue(self.db, self.spec | dict(config=other))
+        for alias in ("one", "two"):
+            info = json.loads(self.db.execute("SELECT info FROM workers WHERE alias=?", (alias,)).fetchone()[0])
+            info["caps"]["allowed"].append(e.digest(other))
+            self.db.execute("UPDATE workers SET info=? WHERE alias=?", (e.encode(info), alias))
+        ready = Barrier(2)
+
+        def claim(alias):
+            with closing(h.connect(self.root)) as db:
+                ready.wait(timeout=5)
+                with h.transaction(db):
+                    return f.exchange(db, self.auth[alias] | dict(op="claim", free=1024, window=900))["status"]
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(claim, ("one", "two"))), ["active", "budget"])
+        with closing(f.connect(self.root)) as db:
+            self.assertEqual(f.remaining(db)["trials"], 0)
 
     def test_loss_fencing_and_delivery(self):
         self.assertEqual(self.send("one"), "active")
