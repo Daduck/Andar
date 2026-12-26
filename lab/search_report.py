@@ -96,6 +96,12 @@ def comparisons(results):
         row = dict(stage=stage, candidate=candidate, reference=ref, workload=w,
                    depth=depth, count=len(group), seconds=sum(seconds), utc=times[-1],
                    metrics=metrics, decision=decision(jobs[-1], metrics))
+        if stage == "comparison":
+            # Pair history is local and synthetic. Never include a raw job or its input identifiers.
+            row["history"] = [dict(utc=t, seconds=s,
+                                   changes=[plan.deltas([p], m)[0] for m in METRICS])
+                              for t, s, p in zip(times, seconds, pairs)]
+            row["measures"] = METRICS
         if stage == "overhead":
             diag = [p["candidate"]["diagnosis"] for p in pairs]
             row["probe"] = {m: median(d[m] for d in diag)

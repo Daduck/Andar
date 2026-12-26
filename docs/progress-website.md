@@ -76,7 +76,9 @@ time. The controls below the search view apply to ordinary campaigns.
   for lineage and compare parameter effects at 16 and 32 MiB.
 - Switch between policy, engine, direct, calibration, A/A, observer cost
   and independent checks. Read the medians, paired change, inclusive IQR
-  and noise band together. A cell can fail despite a positive median.
+  and noise band together. The chart follows a single contrast across
+  occupied pair time. The best median starts at five verified pairs.
+  A cell can fail despite a positive median.
   The descriptive frontier compares five observed costs within one
   schedule, depth and reference. It excludes missing costs and cannot
   establish a winner. Reserved cells use anonymous labels. Seeds,

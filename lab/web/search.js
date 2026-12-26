@@ -48,7 +48,8 @@ function showSearches(searches) {
     progress.id = id("progress");
     panel.append(progress,box("line",make("strong",s.worker+" · Round "+round+" / "+s.rounds),
       text(s.accepted+" accepted · "+s.losses.length+" excluded · "+rejected+" screens outscored")),
-      box("line",text(where ? where+" — "+c.why : "No pending work"),small(next)));
+      box("line",text(where ? where+" — "+c.why : "No pending work"),small(next)),
+      small(s.remaining ? (c.stage==="screen"?"Up to ":"")+s.remaining+" left in this block · Later work depends on verified results" : "Queue closed"));
     const budget = box("budget");
     for (const [k,label,unit] of [["trials","Attempts",""],["seconds","Worker","s"],
           ["cpu_seconds","CPU budget","lane s"],["memory_mib","Peak RAM","MiB"],["disk_mib","Storage","MiB"]]) {
@@ -123,6 +124,68 @@ function showSearches(searches) {
       ["direct","Uncached"],["noise","A/A noise"],["overhead","Observer cost"],["calibration","Calibration"]]);
     const [measure,metric] = select("measure","Measure",Object.keys(s.rows[0].metrics).map(k=>[k,measures[k]]));
     const values = box("search-table");
+    const timeline = box("timeline");
+    function evolution(selected) {
+      const pairs = selected.filter(r=>r.history);
+      timeline.replaceChildren();
+      timeline.hidden = !pairs.length;
+      if (!pairs.length) return;
+      const key = r => [r.candidate,r.workload,r.depth].join("-");
+      const [wrap,series] = select("series","Matched series",
+        pairs.map(r=>[key(r),r.candidate+" · "+title(r.workload)+" · d"+r.depth]));
+      const chart = box("chart-body");
+      const plot = () => {
+        const row = pairs.find(r=>key(r)===series.value);
+        const index = row.measures.indexOf(metric.value);
+        const values = row.history.map(p=>p.changes[index]);
+        const seconds = row.history.reduce((sum,p)=>sum+p.seconds,0);
+        const label = time(row.history[0].utc)+" — "+time(row.utc)+" UTC · "+duration(seconds)+" worker time";
+        chart.replaceChildren(small(label));
+        if (values.some(n=>n==null)) {
+          chart.append(small("No complete relative series for this measure."));
+          return;
+        }
+        const medians = values.map((_,i)=>{
+          const ordered = values.slice(0,i+1).sort((a,b)=>a-b);
+          return (ordered[Math.floor(i/2)]+ordered[Math.ceil(i/2)])/2;
+        });
+        const scale = Math.max(.01,...values.map(Math.abs));
+        const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+        svg.setAttribute("viewBox","0 0 640 128");
+        svg.setAttribute("role","img");
+        svg.setAttribute("aria-label","Signed changes by cumulative worker time. Dark line shows running median.");
+        const shape = (tag,attrs,tip) => {
+          const el = document.createElementNS(svg.namespaceURI,tag);
+          for (const [k,v] of Object.entries(attrs)) el.setAttribute(k,v);
+          if (tip) {
+            const title = document.createElementNS(svg.namespaceURI,"title");
+            title.textContent = tip;
+            el.append(title);
+          }
+          svg.append(el);
+        };
+        shape("line",{x1:0,x2:640,y1:64,y2:64,stroke:"#a5b4ac"});
+        let elapsed = 0;
+        const y = n => 64-58*n/scale;
+        const points = values.map((v,i)=>{
+          const p = row.history[i];
+          const w = 640*p.seconds/seconds;
+          const x = 640*elapsed/seconds;
+          elapsed += p.seconds;
+          shape("rect",{x:x+w*.1,y:Math.min(64,y(v)),width:w*.8,height:Math.max(.5,Math.abs(y(v)-64)),
+            fill:v<0?"#c86040":"#3b9981"},"Pair "+(i+1)+" · "+signed(v)+" · "+time(p.utc)+" UTC");
+          return [x+w/2,y(medians[i])].join(",");
+        });
+        shape("polyline",{points:points.join(" "),stroke:"#102f30","stroke-width":2.5,fill:"none"});
+        chart.append(svg,box("line",text("Latest pair "+signed(values.at(-1)),tone(values.at(-1))),
+          text("Median "+signed(medians.at(-1))),
+          text(values.length<5?"Waiting for five pairs":"Best median from pair 5 "+signed(Math.max(...medians.slice(4))))),
+          small("Bars show signed change per pair over cumulative worker time. The line follows the median. Use all pairs and the noise band for decisions."));
+      };
+      series.onchange = plot;
+      timeline.append(box("heading controls",make("h3","Pair history · "+measures[metric.value]),wrap),chart);
+      plot();
+    }
     function compare() {
       const selected = s.rows.filter(r=>{
         if (r.stage!=="comparison") return r.stage===stage.value;
@@ -130,6 +193,7 @@ function showSearches(searches) {
         const kind = r.candidate==="short-lru"?"engine":r.candidate==="direct"?"direct":"policy";
         return kind===stage.value;
       });
+      evolution(selected);
       const lines = selected.map(r=>{
         const m = r.metrics[metric.value];
         const interval = m.low==null?"—":signed(m.low)+" … "+signed(m.high);
@@ -145,7 +209,7 @@ function showSearches(searches) {
     compare();
     section.append(box("heading controls",pick,measure),
       make("p","Changes are paired. Positive is better. Depth 4 is diagnostic. The frontier compares observed bytes, A rate, A p99, CPU and peak RSS within the same cell and reference. It cannot settle an uncertain result.","hint"),
-      values);
+      timeline,values);
   });
   for (const key of opened) if ($(key)) $(key).open = true;
   if (focus) {

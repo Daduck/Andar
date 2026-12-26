@@ -25,6 +25,9 @@ async page => {
       await page.locator("#contrast-0").selectOption("engine");
       await page.locator("#measure-0").selectOption("A_p99_ns");
       expect((await view.locator(".search-table").first().innerText()).includes("short-lru"),"engine series");
+      expect(await view.locator(".timeline svg").first().isVisible(),"no paired history");
+      expect((await view.innerText()).includes("Latest pair"),"missing latest delta");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),"pair overflow");
       await page.locator("#contrast-0").selectOption("confirmation");
       if (search.verdicts.some(v=>v.checked)) {
         expect((await view.innerText()).includes("Reserved 1"),"independent checks");

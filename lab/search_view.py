@@ -58,6 +58,40 @@ def selection(j):
     return history, arms
 
 
+def remaining(j):
+    """Count the committed block. Later branches still depend on evidence."""
+    job = j.pending
+    if not job or j.state in log.STOP:
+        return 0
+    stage = job["stage"]
+    if stage == "control":
+        return len(paired.STUDY) - len(j.results)
+    if stage == "screen":
+        return 2 * j.cfg["rounds"] - sum(r[0]["stage"] == stage for r in j.results)
+    if stage in ("snapshot", "preflight"):
+        return 1
+    cell = []
+    for prev, pair, _, _ in reversed(j.results):
+        if prev["stage"] == "preflight":
+            names = prev["names"]
+            break
+        cell.append((prev, pair))
+    if stage == "calibration":
+        return 3 - job["repeat"]
+    if stage == "overhead":
+        total = 10
+    else:
+        calibration = [dict(zip(("lru", "clock"), plan.metric(p, "file_bytes")))
+                       for r, p in cell if r["stage"] == "calibration"]
+        references = 1 + int(paired.reference(calibration) != "lru")
+        noise = sum(r["stage"] == "noise" for r, _ in cell)
+        if stage == "noise":
+            total = references * (j.cfg["pairs"] + (4 if job["repeat"] >= j.cfg["pairs"] else 0))
+        else:
+            total = (len(names) - 2) * (noise // references)
+    return total - sum(r["stage"] == stage for r, _ in cell)
+
+
 def project(db, index):
     if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='search'").fetchone():
         return None
@@ -97,7 +131,7 @@ def project(db, index):
     return dict(alias=f"Local search {index}", worker=f"{os.title()} {index}",
                 preset=cfg["preset"], state=state, reason=j.reason, utc=updated,
                 next=next_at, reserved=bool(j.active), current=None if terminal else describe(j.pending),
-                accepted=len(j.results), losses=losses, arms=arms, history=history,
+                accepted=len(j.results), remaining=remaining(j), losses=losses, arms=arms, history=history,
                 used=used, limits={k: cfg[k] for k in used}, rounds=cfg["rounds"],
                 armLimit=cfg["arm_seconds"], hours=cfg["hours"], interval=cfg["interval"],
                 rows=rows, verdicts=list(verdicts(rows, state == "finished")))
