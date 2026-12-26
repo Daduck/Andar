@@ -1,3 +1,4 @@
+pub mod codec;
 use andar_bench::{
     environment,
     workload::{self, Case, Event, Profile},

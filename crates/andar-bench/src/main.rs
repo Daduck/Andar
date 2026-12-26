@@ -128,11 +128,11 @@ fn main() -> io::Result<()> {
     let command = args.first().map(String::as_str).unwrap_or_default();
     let valid: &[&str] = match command {
         "demo" | "file" => &["--out", "--profile", "--seed"],
-        "verify" => &["--run"],
+        "verify" | "codec" => &["--run"],
         "compare" => &["--run", "--policies"],
         _ => {
             return Err(Error::other(
-                "usage: demo --profile small --seed 42 --out DIR | verify --run DIR | compare --run DIR --policies lru,clock,scan-resistant",
+                "usage: demo|file --profile small --seed 42 --out DIR | verify|codec --run DIR | compare --run DIR --policies lru,clock,scan-resistant",
             ));
         }
     };
@@ -154,6 +154,7 @@ fn main() -> io::Result<()> {
                 .parse()
                 .map_err(|_| Error::other("invalid seed"))?,
         ),
+        "codec" => file::codec::compare(dir),
         "verify" => {
             let (p, seed) = saved(dir)?;
             simulate(dir, p, seed, false)?;

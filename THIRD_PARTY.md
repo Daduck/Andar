@@ -6,6 +6,7 @@ standard-library only. The CLI uses serde_json for machine-readable results.
 | Crate | Version | License |
 |---|---|---|
 | serde_json | 1.0.157 | MIT or Apache-2.0 |
+| [lz4_flex](https://github.com/pseitz/lz4_flex) (block codec only) | 1.0.0 | MIT |
 | serde, serde_core, serde_derive | 1.0.230 | MIT or Apache-2.0 |
 | itoa | 1.0.19 | MIT or Apache-2.0 |
 | memchr | 2.8.4 | Unlicense or MIT |
