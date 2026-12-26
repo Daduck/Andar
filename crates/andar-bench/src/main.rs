@@ -174,6 +174,9 @@ fn main() -> io::Result<()> {
     {
         return study_replay::screen(Profile::parse(profile)?, name);
     }
+    if args.first().is_some_and(|s| s == "__reuse") {
+        return study_replay::reuse(&args[1..]);
+    }
     if args.first().is_some_and(|s| s == "__preflight") {
         return file::preflight(&args[1..]);
     }
