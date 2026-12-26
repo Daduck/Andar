@@ -14,6 +14,13 @@ STOPS = ("cancel", "exhausted", "finished")
 
 
 def validate(config):
+    if config["version"] == 3:
+        from . import replica
+        e.require(re.fullmatch("[a-z][a-z0-9-]{0,31}", config["campaign"]))
+        expected = replica.definition(config["campaign"], config["workload"],
+                                      config["seeds"] != [replica.DEVELOPMENT])
+        e.require(e.encode(config) == e.encode(expected), "workload")
+        return
     study = config["version"] == 2
     buffered = config["layer"] == "buffered"
     e.require(set(config) == {"version", "campaign", "profile", "layer", "seeds",

@@ -22,7 +22,7 @@ MEASURES = {
 
 
 def measures(req):
-    if req.get("version") != 2:
+    if req.get("version") not in (2, 3):
         return MEASURES
     return MEASURES | {
         "A_p50_ns": ("A", "p50_ns"), "A_p95_ns": ("A", "p95_ns"),
@@ -42,6 +42,10 @@ def contrast(metric, workload, reference, value):
 
 
 def jobs(config, inputs):
+    if config["version"] == 3:
+        from .replica import jobs as panel_jobs
+        yield from panel_jobs(config, inputs)
+        return
     overhead = POLICIES
     if config["version"] == 2:
         overhead = STUDY if config["workload"] == "mixed" else ()
@@ -74,15 +78,24 @@ def bind(history, req):
         e.require(prepared["state"] == "accepted", "preparation")
         req["source"] = prepared["payload"]["source"]
     ref = "lru"
-    if stage != "calibration":
+    panel = req.get("panel")
+    if panel:
+        from .replica import duration
+        req["epochs"] = duration(history, req)
+    if panel == "q2":
+        ref = "q2"
+    elif stage not in ("calibration", "precision"):
         pairs = []
         for i, job in enumerate(history.jobs):
-            if job["depth"] == req["depth"] and job["stage"] == "calibration":
+            if (job["depth"] == req["depth"] and job["stage"] == "calibration"
+                    and job.get("panel") == ("common" if panel == "opposite" else panel)):
                 result = history.latest[i]
                 e.require(result["state"] == "accepted", "calibration")
                 row = result["payload"]["scores"][0]
                 pairs.append(dict(lru=row["reference"], clock=row["value"]))
         ref = reference(pairs)
+        if panel == "opposite":
+            ref = "clock" if ref == "lru" else "lru"
     if stage == "overhead":
         ref = variant
     candidate = {"same": ref, "other-control": "clock" if ref == "lru" else "lru"}.get(variant, variant)
@@ -135,6 +148,10 @@ def verify_row(row, request, name, allocation, observed, binding):
         v = row[field]
         e.require(v is None or (type(v) in (float, int) and math.isfinite(v)
                                 and v >= int(field == "peak_rss_bytes")), "metric")
+    if request.get("version") == 3 and "panel" in request:
+        e.require(row["cpu_seconds"] is not None and row["peak_rss_bytes"] is not None,
+                  "memory-probe")
+        e.require(not b or row["scan_seconds"] <= 10, "metric")
     if observed and name != "direct":
         diag = row["diagnosis"]["actual"]
         e.require(diag["reads"] == row["all"]["file_reads"]
@@ -145,6 +162,8 @@ def measure(directory, request, build, execute):
     if not request["job"]:
         args = [request["profile"], str(request["seed"])]
         study = [request["workload"]] if "workload" in request else []
+        if request.get("version") == 3:
+            study.append("--replica")
         folder = directory / "source"
         proof = json.loads(execute(["__prepare", folder, *args, *study], verify=True))
         e.check_run(folder, request, build)
@@ -217,7 +236,7 @@ def statistics(deltas, noise, exact=False):
     return result
 
 
-def decision(scores, slowest_scan, scan_limit):
+def decision(scores, slowest_scan, scan_limit, replica=False):
     """The mixed target is local to one comparison. It cannot change a default."""
     by_name = {s["metric"]: s for s in scores}
     checks = [by_name[k] for k in ("file_bytes", "A_p99_ns", "A_requests_per_second")]
@@ -228,6 +247,8 @@ def decision(scores, slowest_scan, scan_limit):
     mixed = checks[0].get("workload", "mixed") == "mixed"
     if mixed and checks[0]["median"] < 20:
         return "byte target missed"
+    if replica and not mixed and checks[0]["median"] < -5:
+        return "byte guardrail missed"
     if any(s["median"] < -5 for s in checks[1:]):
         return "A guardrail missed"
     if any(s["outcome"] == "inconclusive" for s in checks):

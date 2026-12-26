@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from . import evidence as e, history as h, paired, public
+from . import evidence as e, history as h, paired, public, replica
 
 
 def revision(identity):
@@ -31,10 +31,14 @@ def prepare(config):
             subprocess.run([e.BENCH, "__prepare", directory, profile, seed, "--snapshot"],
                            timeout=120, check=True)
             expected = dict(snapshot=e.file_hash([directory / "pages.andar"]))
-        replay = subprocess.check_output([e.BENCH, "__simulate", profile, seed,
-                                          config.get("workload", "mixed"),
-                                          "256" if profile == "tiny" else "32768"], timeout=30)
-        expected["serial"] = {r["policy"]: r for r in json.loads(replay)["original"]}
+        if config["version"] == 3:
+            expected["serial"] = {k: replica.prediction(k, seed, config["workload"])
+                                  for k in replica.POLICIES}
+        else:
+            replay = subprocess.check_output([e.BENCH, "__simulate", profile, seed,
+                                              config.get("workload", "mixed"),
+                                              "256" if profile == "tiny" else "32768"], timeout=30)
+            expected["serial"] = {r["policy"]: r for r in json.loads(replay)["original"]}
     else:
         for job in jobs:
             req = dict(**job, profile=config["profile"], layer="simulation", reference="lru")
@@ -55,10 +59,23 @@ def pack(history, size):
     return dict(series=e.digest(history.plan), rows=rows, size=size, state=history.control)
 
 
-def allocation(source, cfg):
+def allocation(source, cfg, predictions=None):
     e.require(set(source) == {"attempt", "allocation", "sha256"}
               and re.fullmatch("[a-f0-9]{64}", source["sha256"]))
     by_name = source["allocation"]
+    if cfg["version"] == 3:
+        # Fixed struct overhead may vary. Each policy must pay its exact
+        # incremental cost and preserve the predicted effective capacity.
+        e.require(set(by_name) == set(replica.POLICIES) and by_name["direct"] == [0, 0])
+        offset = by_name["lru"][0] - predictions["lru"]["cache_bytes"]
+        for name in replica.POLICIES:
+            size, slots = by_name[name]
+            expected = predictions[name]
+            e.require(type(size) is type(slots) is int and slots == expected["slots"]
+                      and 0 <= size <= 32 * h.MIB
+                      and size == expected["cache_bytes"] + (offset if slots else 0)
+                      and (not slots or 32 * h.MIB - size < 8241), "allocation")
+        return
     names = paired.STUDY if cfg["version"] == 2 else paired.POLICIES
     e.require(set(by_name) == set(names) and by_name["direct"] == [0, 0])
     size, slots = by_name["lru"]
@@ -98,15 +115,16 @@ def evaluate(db, spec, identity, proof):
                 e.require(data["scores"] == spec["expected"][job], "replay")
             else:
                 e.require(data["source"]["sha256"] == spec["expected"]["snapshot"], "snapshot")
-                allocation(data["source"], cfg)
+                allocation(data["source"], cfg, spec["expected"]["serial"])
                 e.require(data["source"] == req["source"] if job else data["source"]["attempt"] == attempt)
                 e.require(set(data["members"]) == {"reference", "candidate"})
                 for member in data["members"].values():
                     e.require((member["peak_rss_bytes"] or 0) <= data["peak"])
                     expected = spec["expected"]["serial"][member["policy"]]
                     if req["depth"] == 1 and member["slots"] == expected["slots"]:
-                        e.require(member["A"]["file_reads"] == expected["a_misses"]
-                                  and member["B"]["file_reads"] == expected["b_misses"], "replay")
+                        epochs = req.get("epochs", 1)
+                        e.require(member["A"]["file_reads"] == expected["a_misses"] * epochs
+                                  and member["B"]["file_reads"] == expected["b_misses"] * epochs, "replay")
             list(public.scores(req, data))
         else:
             e.require(not data["scores"] and data["reason"] in public.REASONS)

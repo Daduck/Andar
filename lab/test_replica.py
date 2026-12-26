@@ -1,0 +1,53 @@
+from collections import Counter
+from types import SimpleNamespace
+import unittest
+
+from . import evidence as e, history, paired, receipt, replica
+
+
+class Panel(unittest.TestCase):
+    def test_frozen_definitions(self):
+        for confirm, names in [(False, replica.PRIMARY), (True, replica.CONFIRM)]:
+            for name in names:
+                cfg = replica.definition("example", name, confirm)
+                history.validate(cfg)
+                jobs = list(paired.jobs(cfg, "test"))
+                self.assertLess(len(jobs), cfg["limits"]["trials"])
+                self.assertLessEqual(len(jobs), 200)
+                precision = [j for j in jobs if j["stage"] == "precision"]
+                if name == "mixed" and not confirm:
+                    self.assertEqual(Counter(j["epochs"] for j in precision), {1:15, 4:15, 16:15})
+                else:
+                    self.assertFalse(precision)
+                with self.assertRaises(e.Invalid):
+                    history.validate(dict(cfg, seeds=[42]))
+
+    def test_panel_binding(self):
+        for name in ("mixed", "repeat", "range-2112"):
+            jobs = list(paired.jobs(replica.definition("test", name), "inputs"))
+            h = SimpleNamespace(jobs=jobs, latest={})
+            for i, job in enumerate(jobs):
+                req = paired.bind(h, dict(job, job=i))
+                # Same duration as common, independent calibration and A/A.
+                panel = job["panel"]
+                self.assertEqual(req["epochs"], job.get("epochs", 4))
+                if job["stage"] == "comparison":
+                    self.assertEqual(req["reference"], {"q2":"q2", "opposite":"lru",
+                                                        "local":"lru"}.get(panel, "clock"))
+                n = 100 if req["epochs"] == 4 else 120
+                pair = {role: dict(A=dict(p99_ns=v, requests_per_second=v))
+                        for role, v in (("reference", 100), ("candidate", n))}
+                score = dict(reference=10, value=11 if panel == "local" else 9)
+                h.latest[i] = dict(state="accepted", payload=dict(source={}, members=pair, scores=[score]))
+
+    def test_fixed_cost_offset(self):
+        predictions = {p: dict(cache_bytes=size, slots=slots) for p, size, slots in [
+            ("direct", 0, 0), (replica.POLICY, 33548911, 4047),
+            ("lru", 33549303, 4055), ("clock", 33549303, 4055), ("q2", 33549303, 4055)]}
+        source = dict(sha256="b"*64, attempt=1, allocation={
+            p: [row["cache_bytes"] + (16 if row["slots"] else 0), row["slots"]]
+            for p, row in predictions.items()})
+        receipt.allocation(source, {"version":3}, predictions)
+        source["allocation"][replica.POLICY][0] -= 16
+        with self.assertRaises(e.Invalid):
+            receipt.allocation(source, {"version":3}, predictions)
