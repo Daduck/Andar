@@ -81,6 +81,14 @@ class Fleet(unittest.TestCase):
         self.assertEqual(self.send("two", "submit", name="first", gen=2, proof={}), "invalid")
         self.assertEqual(f.remaining(self.db)["seconds"], 0)
 
+    def test_corrupt_bindings_and_resources(self):
+        for key, value in (("binding", "unknown"), ("seconds", 999), ("cpu", 0), ("peak", 2**40)):
+            proof = self.pack()
+            proof["rows"][0]["data"][key] = value
+            with self.assertRaises(e.Invalid), h.transaction(self.db):
+                receipt.evaluate(self.db, self.spec, self.identity, proof)
+        self.assertEqual(h.events(self.db, "first"), [])
+
     def test_platform_and_aggregate_limits(self):
         spec = self.spec | dict(platform=dict(os="windows"))
         self.db.execute("UPDATE tasks SET spec=?", (e.encode(spec),))

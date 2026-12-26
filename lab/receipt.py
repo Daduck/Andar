@@ -1,5 +1,6 @@
 """Reconstruct the only legal E1 requests from a pinned lease before committing scores."""
 
+import json
 import os
 import re
 import subprocess
@@ -23,7 +24,18 @@ def prepare(config):
     jobs = h.schedule(config)
     e.require(len(jobs) <= 200 and config["limits"]["trials"] <= 250)
     expected = []
-    if config["layer"] == "simulation":
+    if config["layer"] == "buffered":
+        profile, seed = config["profile"], str(config["seeds"][0])
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / "snapshot"
+            subprocess.run([e.BENCH, "__prepare", directory, profile, seed, "--snapshot"],
+                           timeout=120, check=True)
+            expected = dict(snapshot=e.file_hash([directory / "pages.andar"]))
+        replay = subprocess.check_output([e.BENCH, "__simulate", profile, seed,
+                                          config.get("workload", "mixed"),
+                                          "256" if profile == "tiny" else "32768"], timeout=30)
+        expected["serial"] = {r["policy"]: r for r in json.loads(replay)["original"]}
+    else:
         for job in jobs:
             req = dict(**job, profile=config["profile"], layer="simulation", reference="lru")
 
@@ -67,8 +79,11 @@ def evaluate(db, spec, identity, proof):
     local = h.History(db, name)
     e.require(e.digest(local.plan) == proof["series"], "identity")
     for record in proof["rows"]:
+        e.require(set(record) == {"job", "attempt", "state", "data"})
         job, state, data = record["job"], record["state"], record["data"]
         e.require(type(job) is int and job == next(local.pending(), None) and state in h.TERMINAL)
+        fields = {"binding", "seconds", "cpu", "reason", "scores", "peak"}
+        e.require(set(data) in (fields, fields | {"source", "members"}))
         req = local.request(job)
         attempt = req["attempt"]
         e.require(record["attempt"] == attempt and data["binding"] == e.digest(req), "identity")
@@ -82,11 +97,16 @@ def evaluate(db, spec, identity, proof):
             if cfg["layer"] == "simulation":
                 e.require(data["scores"] == spec["expected"][job], "replay")
             else:
+                e.require(data["source"]["sha256"] == spec["expected"]["snapshot"], "snapshot")
                 allocation(data["source"], cfg)
                 e.require(data["source"] == req["source"] if job else data["source"]["attempt"] == attempt)
                 e.require(set(data["members"]) == {"reference", "candidate"})
                 for member in data["members"].values():
                     e.require((member["peak_rss_bytes"] or 0) <= data["peak"])
+                    expected = spec["expected"]["serial"][member["policy"]]
+                    if req["depth"] == 1 and member["slots"] == expected["slots"]:
+                        e.require(member["A"]["file_reads"] == expected["a_misses"]
+                                  and member["B"]["file_reads"] == expected["b_misses"], "replay")
             list(public.scores(req, data))
         else:
             e.require(not data["scores"] and data["reason"] in public.REASONS)

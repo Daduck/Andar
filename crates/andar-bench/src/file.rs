@@ -324,6 +324,10 @@ pub fn prepare(args: &[String]) -> io::Result<()> {
     };
     let env = environment::prepare(dir, layout.file_bytes() + (16 << 20))?;
     let mut trace = create_source(dir, p, layout)?;
+    // The coordinator independently rebuilds the exact snapshot before dispatch.
+    if extra == ["--snapshot"] {
+        return Ok(());
+    }
     let mut names = vec!["lru", "clock", "scan-resistant", "direct"];
     match extra {
         [] => (),
