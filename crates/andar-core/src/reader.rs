@@ -90,14 +90,7 @@ const MAX_IN_FLIGHT: usize = 16;
 
 impl Pool {
     fn new(policy: Policy, budget: usize) -> io::Result<Self> {
-        let fixed = size_of::<Reader>() + size_of::<Flight>() * MAX_IN_FLIGHT;
-        let space = budget
-            .checked_sub(fixed)
-            .ok_or(Error::other("budget cannot hold flight buffers"))?;
-        let slots = space / Cache::<Page>::PER_SLOT;
-        if slots == 0 {
-            return Err(Error::other("budget cannot hold a page"));
-        }
+        let (_, slots) = Reader::capacity(budget)?;
         Ok(Self {
             state: Mutex::new(State {
                 cache: Cache::new(policy, slots),
@@ -237,6 +230,19 @@ pub struct Reader {
     pool: Pool,
 }
 impl Reader {
+    /// Effective allocation and usable slots including the fixed flight pool.
+    pub fn capacity(budget: usize) -> io::Result<(usize, usize)> {
+        let fixed = size_of::<Reader>() + size_of::<Flight>() * MAX_IN_FLIGHT;
+        let space = budget
+            .checked_sub(fixed)
+            .ok_or(Error::other("budget cannot hold flight buffers"))?;
+        let slots = space / Cache::<Page>::PER_SLOT;
+        if slots == 0 {
+            return Err(Error::other("budget cannot hold a page"));
+        }
+        Ok((fixed + slots * Cache::<Page>::PER_SLOT, slots))
+    }
+
     pub fn new(source: Snapshot, policy: Policy, budget: usize) -> io::Result<Self> {
         Ok(Self {
             source,

@@ -1,5 +1,6 @@
 mod file;
 mod report;
+mod study_replay;
 use andar_bench::{
     environment,
     replay::replay,
@@ -167,6 +168,9 @@ fn main() -> io::Result<()> {
             out.write_all(&oracle)?;
         }
         return out.flush();
+    }
+    if args.first().is_some_and(|s| s == "__simulate") {
+        return study_replay::run(&args[1..]);
     }
     if args == ["identity"] {
         println!("{}", environment::identity()?);
