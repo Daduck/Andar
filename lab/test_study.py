@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from . import evidence as e, history, paired, public, runner
+from . import evidence as e, history, paired, public, report, runner
 
 
 class Study(unittest.TestCase):
@@ -36,6 +36,10 @@ class Study(unittest.TestCase):
                     runner.run(db, root, "order")
                     h = history.History(db, "order")
                     self.assertEqual(h.latest[0]["state"], "accepted")
+                    attempts, pairs, estimates = report.summarize(h)
+                    self.assertEqual(len(attempts), 1)
+                    self.assertEqual(len(pairs), len(estimates))
+                    self.assertTrue(all(r["measured"] >= 0 for r in pairs if r["metric"] == "rereads"))
                     self.assertEqual(len(h.jobs), 63 if name == "mixed" else 33)
                     self.assertEqual(public.project(h, "test")["attempts"][0]["scores"][0]["workload"], name)
                 finally:
