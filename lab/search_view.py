@@ -1,0 +1,101 @@
+"""Allowlisted E4 view. Holdout identifiers, raw proofs and paths stay private."""
+
+from . import evidence as e, paired, public, search, search_log as log, search_plan as plan
+from .search_report import comparisons, label, verdicts
+
+REASONS = public.REASONS | {"time-or-cpu", "coverage", "inputs", "scan-limit"}
+
+
+def describe(job):
+    if not job:
+        return None
+    stage = job["stage"]
+    why = {"control": "establish a simulation baseline", "snapshot": "freeze finalists",
+           "preflight": "verify complete page contents", "calibration": "choose the byte reference",
+           "noise": "measure baseline noise", "comparison": "test the frozen contrast",
+           "overhead": "isolate instrumentation cost"}
+    result = dict(stage=stage, candidate=job.get("candidate"), arm=job.get("arm"),
+                  round=job.get("round"), why=job.get("why", why.get(stage)))
+    if "depth" in job:
+        result.update(workload=label(job), depth=job["depth"])
+    return result
+
+
+def selection(j):
+    controls, chosen, history = {}, {}, []
+    best = {}
+    for job, result, seconds, utc in j.results:
+        name = job.get("candidate")
+        if job["stage"] == "snapshot":
+            chosen = job["selected"]
+        if job["stage"] not in ("control", "screen"):
+            continue
+        plan.validate_screen(name, result)
+        if job["stage"] == "control":
+            controls[name] = result
+            continue
+        arm = job["arm"]
+        metrics = plan.evaluate(result, controls)
+        if arm not in best or metrics["score"] > best[arm][0]:
+            best[arm] = metrics["score"], name
+        parent = job["parent"] or ("resident-2q" if name.startswith("q") else "window-32")
+        history.append(dict(**describe(job), seconds=seconds, utc=utc, parent=parent,
+                            parameters=plan.parameters(name), best=best[arm][0], **metrics))
+    arms = []
+    for arm, (score, name) in best.items():
+        group = [r for r in history if r["arm"] == arm]
+        selected = chosen.get(arm)
+        if selected:
+            e.require(name == selected)
+        for row in group:
+            row["decision"] = ("file validation" if selected else "best screen") if (
+                row["candidate"] == name) else "lower robust score"
+        hours = j.cost[arm] / 3600
+        gain = score - group[0]["score"]
+        arms.append(dict(arm=arm, candidate=name, score=score, latest=group[-1]["score"],
+                         firstBest=next(r["round"] for r in group if r["candidate"] == name),
+                         seconds=j.cost[arm], gainPerHour=gain / hours if hours else None))
+    return history, arms
+
+
+def project(db, index):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='search'").fetchone():
+        return None
+    j = log.Journal(db)
+    updated = db.execute("SELECT utc FROM search ORDER BY seq DESC LIMIT 1").fetchone()[0]
+    cfg, state = j.cfg, j.state
+    e.require(cfg["preset"] in log.PRESETS and set(cfg) == set(log.config(cfg["preset"]))
+              and cfg == log.config(**cfg) and state in (*log.STOP, "pause", "resume", "ready"))
+    e.require(j.reason is None or j.reason in REASONS)
+    for k, v in cfg.items():
+        if k not in ("preset", "hours"):
+            public.number(v)
+    e.require(all(type(v) is int for v in cfg["hours"]))
+    public.number(updated)
+    losses = []
+    for job, reason, seconds in j.losses:
+        e.require(reason in REASONS)
+        losses.append(dict(**describe(job), reason=reason, seconds=public.number(seconds)))
+    for _, _, seconds, utc in j.results:
+        public.number(seconds)
+        public.number(utc)
+    history, arms = selection(j)
+    rows = comparisons(j.results)
+    terminal = state in log.STOP
+    next_at = None if terminal or state == "pause" else search.window(j, updated)
+    used = {k: public.number(j.used[k]) for k in ("trials", "seconds", "cpu_seconds",
+                                                  "memory_mib", "disk_mib")}
+    if j.active:
+        duration = public.number(j.active["duration"])
+        used["seconds"] += duration
+        used["cpu_seconds"] += duration * public.number(j.active["lanes"])
+        used["disk_mib"] += public.number(j.active["space"])
+    os = j.identity["build"]["os"]
+    e.require(os in ("windows", "linux"))
+    return dict(alias=f"Local search {index}", worker=f"{os.title()} {index}",
+                preset=cfg["preset"], state=state, reason=j.reason, utc=updated,
+                next=next_at, reserved=bool(j.active), current=None if terminal else describe(j.pending),
+                accepted=len(j.results), losses=losses, arms=arms, history=history,
+                used=used, limits={k: cfg[k] for k in used}, rounds=cfg["rounds"],
+                armLimit=cfg["arm_seconds"], hours=cfg["hours"], interval=cfg["interval"],
+                rows=rows, verdicts=list(verdicts(rows, state == "finished")))

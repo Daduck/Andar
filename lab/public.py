@@ -174,13 +174,17 @@ def confirm(db, name, against):
 
 
 def snapshot(roots):
-    from . import overview
+    from . import overview, search_view
+    searches = []
     campaigns, machines, seen, pools = [], {}, set(), []
     for root in roots:
         uri = (root / "history.sqlite").resolve().as_uri() + "?mode=ro"
         with closing(sqlite3.connect(uri, uri=True)) as db:
             db.row_factory = sqlite3.Row
             db.execute("BEGIN")
+            search = search_view.project(db, len(searches) + 1)
+            if search:
+                searches.append(search)
             assignments = {}
             view = overview.project(db, len(pools) + 1, assignments)
             if view:
@@ -202,7 +206,7 @@ def snapshot(roots):
                         confirmed_scores(h, repeat, view, project(repeat, machine))
                         view["checked_against"] = repeat.config["campaign"]
                 campaigns.append(view)
-    return dict(version=1, campaigns=campaigns, pools=pools)
+    return dict(version=1, campaigns=campaigns, pools=pools, searches=searches)
 
 
 def publish(root, includes=()):

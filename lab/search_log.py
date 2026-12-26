@@ -65,6 +65,8 @@ class Journal:
         self.reason = None
         for seq, utc, state, raw in db.execute("SELECT * FROM search ORDER BY seq"):
             data = json.loads(raw)
+            e.require(state in (*STOP, "ready", "pause", "resume", "reserved", "accepted",
+                                "interrupted"), "state")
             if seq == 1:
                 e.require(state == "ready" and data["protocol"] == 1)
                 self.cfg, self.identity = data["config"], data["identity"]
@@ -80,6 +82,7 @@ class Journal:
                 self.state, self.reason = state, data.get("reason")
 
     def finish(self, state, data, utc):
+        e.require(self.active is not None, "dispatch")
         job = self.active["job"]
         self.active = None
         seconds = data["seconds"]

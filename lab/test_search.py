@@ -81,3 +81,29 @@ class Recovery(TestCase):
         self.assertEqual(search.window(j, 86400+6*3600-50), 86400+22*3600)
         j.last_round = 86400
         self.assertEqual(search.window(j, 86401), 86490)
+
+
+    def test_public_projection_and_bad_dispatch(self):
+        from . import public
+        log.create(self.db, log.config("check"), dict(build=dict(os="linux"), host="/private"))
+        raw = public.publish(self.root)
+        self.assertNotIn(b"/private", raw)
+        self.assertEqual(raw, public.publish(self.root))
+        log.add(self.db, "reserved", job=dict(stage="control", candidate="/private"))
+        with self.assertRaises(e.Invalid):
+            public.publish(self.root)
+        self.assertEqual(raw, (self.root / "progress.json").read_bytes())
+
+    def test_holdout_mask_and_noise(self):
+        from . import search_report as report
+        seed, name = plan.HOLDOUT[1]
+        self.assertEqual(report.label(dict(seed=seed, workload=name)), "reserved 2")
+        job = dict(stage="comparison", depth=16, workload="mixed", candidate=plan.ENGINE)
+        metrics = {k: dict(outcome="improved", median=12, count=9) for k in report.COSTS}
+        self.assertEqual(report.decision(job, metrics), "cell passed")
+        metrics[report.TAIL]["outcome"] = "inconclusive"
+        self.assertEqual(report.decision(job, metrics), "inconclusive")
+        metrics[report.TAIL].update(outcome="unchanged", median=3)
+        self.assertEqual(report.decision(job, metrics), "engine target missed")
+        metrics[report.TAIL].update(outcome="regressed", median=-7)
+        self.assertEqual(report.decision(job, metrics), "A guardrail missed")

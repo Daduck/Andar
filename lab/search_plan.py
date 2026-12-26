@@ -43,6 +43,9 @@ def validate_screen(name, rows):
     e.require(set(rows) == {f"{w}/{k}" for w, k in CELLS}, "coverage")
     for w, kib in CELLS:
         r = rows[f"{w}/{kib}"]
+        e.require(set(r) == {"policy", "cache_bytes", "slots", "metadata_and_flights_bytes",
+                             "a_hits", "b_hits", "a_misses", "b_misses", "rereads",
+                             "scan_admissions", "scan_resets", "source_bytes"})
         b = 0 if w in ("alone", "uniform") else 32768
         e.require(r["policy"] == name and r["a_hits"] + r["a_misses"] == 100000
                   and r["b_hits"] + r["b_misses"] == b
