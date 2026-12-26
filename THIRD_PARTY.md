@@ -1,0 +1,19 @@
+# Third-party inventory
+
+Cargo.lock pins versions, checksums and crates.io sources. The engine is
+standard-library only. The CLI uses serde_json for machine-readable results.
+
+| Crate | Version | License |
+|---|---|---|
+| serde_json | 1.0.157 | MIT or Apache-2.0 |
+| serde, serde_core, serde_derive | 1.0.230 | MIT or Apache-2.0 |
+| itoa | 1.0.19 | MIT or Apache-2.0 |
+| memchr | 2.8.4 | Unlicense or MIT |
+| zmij | 1.0.23 | MIT |
+| proc-macro2 | 1.0.108 | MIT or Apache-2.0 |
+| quote | 1.0.47 | MIT or Apache-2.0 |
+| syn | 3.0.10 | MIT or Apache-2.0 |
+| unicode-ident | 1.0.27 | (MIT or Apache-2.0) and Unicode-3.0 |
+
+See [SQL control](bench/postgres/README.md) for the external PostgreSQL image.
+No dependency source or executable is vendored. Include upstream notices when distributing binaries.
