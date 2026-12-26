@@ -148,3 +148,16 @@ class Recovery(TestCase):
         self.assertFalse(plan.unstable(pairs(.2, 100)))
         self.assertTrue(plan.unstable(pairs(.05, 100)))
         self.assertTrue(plan.unstable(pairs(.2, 110)))
+
+
+    def test_wait_only_on_lease_contention(self):
+        from unittest.mock import patch
+        from contextlib import nullcontext
+        from . import slot
+        with patch.object(slot, "_acquire", side_effect=[BlockingIOError(), nullcontext()]):
+            with slot.exclusive(float("inf")):
+                pass
+        with patch.object(slot, "_acquire", side_effect=BlockingIOError()):
+            for cutoff in (None, 0):
+                with self.assertRaises(BlockingIOError), slot.exclusive(cutoff):
+                    self.fail("overlapping workers")

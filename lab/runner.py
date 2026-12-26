@@ -188,7 +188,7 @@ def attempt(db, root, plan, reservation, deadline=None):
 
 def run(db, root, name, deadline=None):
     from .slot import exclusive
-    with single_worker(root), exclusive():
+    with single_worker(root), exclusive(deadline):
         with transaction(db):
             recover(db, name)
         history = History(db, name)
