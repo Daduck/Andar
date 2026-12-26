@@ -300,6 +300,7 @@ function render() {
 }
 
 function health() {
+  document.querySelectorAll("#searches .status").forEach(s => s.onTick?.());
   document.querySelectorAll("#workers .badge").forEach(s => s.onTick?.());
   const stale = failures >= 2 || (refreshed && Date.now()-refreshed > 10500);
   $("health").textContent = stale ? "Stale data" : refreshed ? "Connected" : "Connecting";
@@ -315,9 +316,12 @@ async function refresh() {
       if (snapshot.version !== 1) throw Error();
       showPools(snapshot.pools || []);
       data = snapshot.campaigns;
+      const searches = snapshot.searches || [];
+      showSearches(searches);
+      for (const id of ["activity","progress","log"]) $(id).hidden = Boolean(searches.length && !data.length);
       filters();
       render();
-      const latest = data.map(c => c.updated).concat((snapshot.pools || []).flatMap(p => p.log.map(r => r.time))).sort().at(-1);
+      const latest = data.map(c => c.updated).concat(searches.map(c => new Date(c.utc*1000).toISOString()), (snapshot.pools || []).flatMap(p => p.log.map(r => r.time))).sort().at(-1);
       $("recorded").textContent = latest ? "Last event " + stamp(latest) + " UTC" : "No events";
       last = raw;
     }

@@ -7,7 +7,31 @@ async page => {
   const live = await page.request.get(page.url().split("#")[0]+"progress.json");
   expect(live.ok(), "missing snapshot");
   const actual = await live.json();
-  expect(actual.campaigns.some(c => c.attempts.some(a => a.state === "accepted")), "no real data");
+  const search = actual.searches?.[0];
+  expect(search?.accepted || actual.campaigns.some(c => c.attempts.some(a => a.state === "accepted")), "no real data");
+  if (search?.arms.length === 2 && search.rows.some(r=>r.candidate==="short-lru")) {
+    expect(!/8602812[13]|order-32|sha256|\.andar/.test(JSON.stringify(search)), "private search data");
+    for (const width of [1366,375]) {
+      await page.setViewportSize({width,height:900});
+      await page.goto(page.url());
+      const view = page.locator("#searches");
+      await view.locator(".arm-grid").waitFor();
+      for (const word of ["Adaptive","Fixed","worker-hour","Latest","Peak RAM"]) {
+        expect((await view.innerText()).includes(word),word);
+      }
+      await page.locator("#lineage-0 summary").click();
+      await page.locator("#sensitivity-0").selectOption("repeat");
+      expect((await view.innerText()).includes("Probation"),"missing parameter history");
+      await page.locator("#contrast-0").selectOption("engine");
+      await page.locator("#measure-0").selectOption("A_p99_ns");
+      expect((await view.locator(".search-table").first().innerText()).includes("short-lru"),"engine series");
+      await page.locator("#contrast-0").selectOption("confirmation");
+      if (search.verdicts.some(v=>v.checked)) {
+        expect((await view.innerText()).includes("Reserved 1"),"independent checks");
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),"search overflow");
+    }
+  }
   expect(!/private-test|[A-Z]:\\|\/home\/|\.sqlite|hostname|binary_sha256|Cargo.lock/i.test(JSON.stringify(actual)),
          "unexpected private field");
   const base = page.url().split("#")[0];
