@@ -1,4 +1,5 @@
 pub mod codec;
+mod order;
 use andar_bench::{
     environment,
     workload::{self, Case, Event, Profile},
@@ -6,7 +7,7 @@ use andar_bench::{
 use andar_core::{
     Key, PAGE,
     cache::Policy,
-    reader::{Access, Reader},
+    reader::{Access, Reader, Timeline},
     store::{Layout, Page, Snapshot},
 };
 use serde_json::{Value, json};
@@ -85,45 +86,70 @@ struct Sample {
     access: Access,
 }
 
+#[derive(Default)]
+struct Batch {
+    samples: Vec<Sample>,
+    rows: Vec<order::Record>,
+    first: Option<Instant>,
+    last: Option<Instant>,
+}
 fn execute(
     engine: &Engine,
     events: &[Event],
     depth: usize,
     check: Option<u64>,
-) -> io::Result<Vec<Sample>> {
+    clock: Option<&Timeline>,
+) -> io::Result<Batch> {
     let next = AtomicUsize::new(0);
     thread::scope(|scope| {
         let mut jobs = Vec::new();
         for _ in 0..depth {
-            jobs.push(scope.spawn(|| -> io::Result<Vec<Sample>> {
-                let mut samples = Vec::with_capacity(events.len() / depth);
+            jobs.push(scope.spawn(|| -> io::Result<Batch> {
+                let mut batch = Batch::default();
+                batch.samples.reserve(events.len() / depth);
+                if clock.is_some() {
+                    batch.rows.reserve(events.len() / depth);
+                }
                 while let Some(event) = events.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let start = Instant::now();
-                    let (page, access) = engine.read(event.key).map_err(|e| {
+                    let (page, access) = match clock {
+                        None => engine.read(event.key),
+                        Some(t) => order::observe(engine, *event, t, &mut batch.rows),
+                    }
+                    .map_err(|e| {
                         Error::new(e.kind(), format!("read {} {:?}: {e}", event.seq, event.key))
                     })?;
                     std::hint::black_box(&page);
-                    let ns = start.elapsed().as_nanos() as u64;
+                    let end = Instant::now();
+                    let ns = end.duration_since(start).as_nanos() as u64;
+                    if event.key.dataset == 2 {
+                        batch.first.get_or_insert(start);
+                        batch.last = Some(end);
+                    }
                     if let Some(seed) = check {
                         validate(seed, event.key, &page)?;
                     }
-                    samples.push(Sample {
+                    batch.samples.push(Sample {
                         db: event.key.dataset,
                         ns,
                         access,
                     });
                 }
-                Ok(samples)
+                Ok(batch)
             }));
         }
-        let mut samples = Vec::new();
+        let mut batch = Batch::default();
         for job in jobs {
-            samples.extend(job.join().map_err(|_| Error::other("reader panicked"))??);
+            let b = job.join().map_err(|_| Error::other("reader panicked"))??;
+            batch.samples.extend(b.samples);
+            batch.rows.extend(b.rows);
+            batch.first = batch.first.into_iter().chain(b.first).min();
+            batch.last = batch.last.max(b.last);
         }
-        if samples.len() != events.len() {
+        if batch.samples.len() != events.len() {
             return Err(Error::other("incomplete trial"));
         }
-        Ok(samples)
+        Ok(batch)
     })
 }
 
@@ -172,7 +198,7 @@ fn events(dir: &Path, p: Profile, seed: u64) -> io::Result<Vec<Event>> {
 
 // One fresh process per variant makes the process high-water mark meaningful.
 pub fn trial(args: &[String]) -> io::Result<()> {
-    let [path, profile, seed, name, depth] = args else {
+    let [path, profile, seed, name, depth, extra @ ..] = args else {
         return Err(Error::other("invalid trial"));
     };
     let dir = Path::new(path);
@@ -182,6 +208,12 @@ pub fn trial(args: &[String]) -> io::Result<()> {
     if ![1, 4, 16].contains(&depth) {
         return Err(Error::other("invalid depth"));
     }
+    let log = match extra {
+        [] => None,
+        [path] => Some(Path::new(path)),
+        _ => return Err(Error::other("invalid observation path")),
+    };
+    let clock = log.map(|_| Timeline::default());
     let layout = Layout {
         generation: seed,
         half: p.half,
@@ -195,19 +227,32 @@ pub fn trial(args: &[String]) -> io::Result<()> {
     }
     let (warm, measured) = trace.split_at(p.warm() as usize);
     let start = Instant::now();
-    let warmup = execute(&engine, warm, depth, None)?;
+    let warmup = execute(&engine, warm, depth, None, clock.as_ref())?;
     let warm_seconds = start.elapsed().as_secs_f64();
     let (before, _) = metrics();
     let start = Instant::now();
-    let samples = execute(&engine, measured, depth, None)?;
+    let samples = execute(&engine, measured, depth, None, clock.as_ref())?;
     let seconds = start.elapsed().as_secs_f64();
     let (after, peak) = metrics();
     let cpu = before.zip(after).map(|(a, b)| b - a);
-    let row = json!({"policy":name,"depth":depth,"seconds":seconds,"cpu_seconds":cpu,"peak_rss_bytes":peak,
+    let scan = samples
+        .last
+        .zip(samples.first)
+        .ok_or(Error::other("missing scan"))?;
+    let mut row = json!({"policy":name,"scan_seconds":scan.0.duration_since(scan.1).as_secs_f64(),"depth":depth,"seconds":seconds,"cpu_seconds":cpu,"peak_rss_bytes":peak,
         "cache_bytes":allocated,"slots":slots,"metadata_and_flights_bytes":allocated-slots*PAGE,
-        "warmup":summarize(&warmup,0,warm_seconds),"warm_seconds":warm_seconds,
-        "all":summarize(&samples,0,seconds),"A":summarize(&samples,1,seconds),"B":summarize(&samples,2,seconds),
+        "warmup":summarize(&warmup.samples,0,warm_seconds),"warm_seconds":warm_seconds,
+        "all":summarize(&samples.samples,0,seconds),"A":summarize(&samples.samples,1,seconds),"B":summarize(&samples.samples,2,seconds),
         "device_bytes":null,"os_cache_hits":null,"errors":0,"timeouts":0});
+    check_metrics(&row, p)?;
+    if let Some(path) = log {
+        let mut rows = warmup.rows;
+        rows.extend(samples.rows);
+        row["diagnosis"] = order::analyze(path, rows, name, slots, p.warm(), &row)?;
+    }
+    if let Ok(binding) = std::env::var("ANDAR_JOB") {
+        row["job"] = json!(binding);
+    }
     println!("{row}");
     Ok(())
 }
@@ -235,7 +280,34 @@ pub fn bench(dir: &Path, p: Profile, seed: u64) -> io::Result<()> {
     Ok(())
 }
 
-fn compare(dir: &Path, p: Profile, layout: Layout) -> io::Result<()> {
+pub fn prepare(args: &[String]) -> io::Result<()> {
+    let [path, profile, seed] = args else {
+        return Err(Error::other("invalid preparation"));
+    };
+    let dir = Path::new(path);
+    let p = Profile::parse(profile)?;
+    let seed = seed.parse().map_err(Error::other)?;
+    let layout = Layout {
+        generation: seed,
+        half: p.half,
+    };
+    let env = environment::prepare(dir, layout.file_bytes() + (16 << 20))?;
+    let trace = create_source(dir, p, layout)?;
+    let mut allocation = json!({});
+    for name in ["lru", "clock", "scan-resistant", "direct"] {
+        for depth in DEPTHS {
+            let engine = Engine::open(dir, layout, name, p.slots * PAGE)?;
+            allocation[name] = json!(engine.allocation());
+            execute(&engine, &trace, depth, Some(seed), None)?;
+        }
+    }
+    let proof = json!({"profile":profile,"seed":seed,"environment":env,"allocation":allocation});
+    fs::write(dir.join("run.json"), proof.to_string())?;
+    println!("{proof}");
+    Ok(())
+}
+
+fn create_source(dir: &Path, p: Profile, layout: Layout) -> io::Result<Vec<Event>> {
     let seed = layout.generation;
     let path = dir.join("pages.andar");
     layout.create(&path, |key| Ok(payload(seed, key)))?;
@@ -246,7 +318,12 @@ fn compare(dir: &Path, p: Profile, layout: Layout) -> io::Result<()> {
     let (trace, oracle) = workload::encode(p, seed, Case::Mixed);
     fs::write(dir.join("mixed.trace"), trace)?;
     fs::write(dir.join("mixed.oracle"), oracle)?;
-    let trace = events(dir, p, seed)?;
+    events(dir, p, seed)
+}
+
+fn compare(dir: &Path, p: Profile, layout: Layout) -> io::Result<()> {
+    let seed = layout.generation;
+    let trace = create_source(dir, p, layout)?;
     let mut results = fs::File::create_new(dir.join("results.jsonl"))?;
     let mut csv = fs::File::create_new(dir.join("summary.csv"))?;
     writeln!(csv, "{HEADER}")?;
@@ -254,7 +331,7 @@ fn compare(dir: &Path, p: Profile, layout: Layout) -> io::Result<()> {
         for (index, name) in ORDER.into_iter().enumerate() {
             if index != 1 {
                 let engine = Engine::open(dir, layout, name, p.slots * PAGE)?;
-                execute(&engine, &trace, depth, Some(seed))?;
+                execute(&engine, &trace, depth, Some(seed), None)?;
             }
             let output = Command::new(std::env::current_exe()?)
                 .arg("__trial")
@@ -378,9 +455,12 @@ pub(super) fn check_metrics(row: &Value, p: Profile) -> io::Result<()> {
     let warm = row["warm_seconds"]
         .as_f64()
         .ok_or(Error::other("invalid warmup"))?;
-    if !["device_bytes", "os_cache_hits"]
-        .iter()
-        .all(|k| row.get(k).is_some_and(Value::is_null))
+    if !row["scan_seconds"]
+        .as_f64()
+        .is_some_and(|n| n > 0.0 && n <= seconds)
+        || !["device_bytes", "os_cache_hits"]
+            .iter()
+            .all(|k| row.get(k).is_some_and(Value::is_null))
         || !row
             .get("cpu_seconds")
             .is_some_and(|v| v.is_null() || v.as_f64().is_some_and(|n| n >= 0.0))
@@ -429,7 +509,7 @@ pub fn verify(dir: &Path) -> io::Result<()> {
         for (index, name) in ORDER.into_iter().enumerate() {
             let line = lines.next().ok_or(Error::other("missing trial"))?;
             let row: Value = serde_json::from_str(line)?;
-            if row.as_object().is_none_or(|r| r.len() != 18) || serde_json::to_string(&row)? != line
+            if row.as_object().is_none_or(|r| r.len() != 19) || serde_json::to_string(&row)? != line
             {
                 return Err(Error::other("invalid trial schema"));
             }

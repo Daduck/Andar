@@ -154,6 +154,9 @@ fn main() -> io::Result<()> {
         println!("{}", environment::identity()?);
         return Ok(());
     }
+    if args.first().is_some_and(|s| s == "__prepare") {
+        return file::prepare(&args[1..]);
+    }
     if args.first().is_some_and(|s| s == "__trial") {
         return file::trial(&args[1..]);
     }

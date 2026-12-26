@@ -84,6 +84,31 @@ fn file_matrix_and_corruption() {
         );
     }
     fs::write(path, results).unwrap();
+    for depth in ["1", "16"] {
+        let path = root.join(format!("order-{depth}.csv"));
+        let observed = Command::new(env!("CARGO_BIN_EXE_andar-bench"))
+            .arg("__trial")
+            .arg(&root)
+            .args(["tiny", "42", "scan-resistant", depth])
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(
+            observed.status.success(),
+            "{}",
+            String::from_utf8_lossy(&observed.stderr)
+        );
+        let trial: serde_json::Value = serde_json::from_slice(&observed.stdout).unwrap();
+        let stats = &trial["diagnosis"];
+        assert_eq!(stats["original"]["scan_admissions"], 7);
+        assert_eq!(stats["actual"]["reads"], trial["all"]["file_reads"]);
+        assert_eq!(stats["actual"]["followers"], trial["all"]["shared"]);
+        assert_eq!(fs::read_to_string(path).unwrap().lines().count(), 1457);
+        if depth == "1" {
+            assert_eq!(stats["original"], stats["actual"]);
+            assert_eq!(stats["lookup"], stats["dispatch"]);
+        }
+    }
     let codec = run(&["codec", "--run"]);
     assert!(codec.status.success());
     assert_eq!(String::from_utf8(codec.stdout).unwrap().lines().count(), 2);
