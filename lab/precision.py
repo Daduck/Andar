@@ -49,8 +49,10 @@ def choose(groups):
                default=min(scores, key=lambda n: (scores[n], n)))
 
 
-def ladder(source, depth, diagnostics):
+def ladder(source, depth, diagnostics, research=False):
     base = dict(seed=42, source=source, workload="mixed", profile="small", depth=depth, version=2)
+    if research:
+        base["research"] = True
     proof = yield dict(base, stage="preflight", names=["lru"])
     arms = {n: [] for n in LENGTHS}
     base.update(**proof, candidate="lru", reference="lru")
@@ -76,6 +78,17 @@ def schedule():
         yield from ladder(source, depth, True)
 
 
+def drift(members, metric):
+    """Signed change in absolute levels between early and late pairs."""
+    from .evidence import improvement
+    if len(members) < 4:
+        return None
+    n = len(members) // 4 * 2
+    key = metric.removeprefix("A_")
+    return improvement(median(r["A"][key] for r in members[:n]),
+                       median(r["A"][key] for r in members[-n:]), key.endswith("per_second"))
+
+
 def summary(journal):
     from .search_report import verify_pair
     result = []
@@ -99,5 +112,7 @@ def summary(journal):
                        effects={m: median(plan.deltas(pairs, m)) for m in GOALS},
                        byOrder={m: [median(seq) if seq else None for seq in
                                   (plan.deltas(pairs, m)[i::2] for i in range(2))] for m in GOALS})
+            row["drift"] = {m: drift(members, m) for m in GOALS}
+            row["peak"] = max((r["peak_rss_bytes"] or 0) for r in members)
             result.append(row)
     return result

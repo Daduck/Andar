@@ -31,12 +31,15 @@ def verify(db, root):
     for attempt, (job, result, _, _) in zip(journal.accepted_ids, journal.results, strict=True):
         folder = root / "search" / str(attempt)
         stage = job["stage"]
-        if stage in ("control", "screen"):
+        if stage in ("control", "screen", "quick", "full", "extend"):
             e.require(json.loads((folder / "output").read_bytes()) == result, "screen")
         elif stage == "snapshot":
             e.require(result["attempt"] == attempt and result["seed"] == job["seed"] and
                       e.file_hash([folder / "source/pages.andar"]) == result["sha256"], "snapshot")
         elif stage == "preflight":
+            if job.get("research"):
+                proof = json.loads((folder / "proof.json").read_bytes())
+                e.require(proof == {k: result[k] for k in ("serial", "allocation")}, "replay")
             e.require(e.file_hash([folder / "output"]) == result["inputs"], "inputs")
         else:
             for role in ("reference", "candidate"):

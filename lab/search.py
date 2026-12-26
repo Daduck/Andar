@@ -1,4 +1,4 @@
-"""Foreground, resumable E4 worker. A local journal never accepts remote jobs."""
+"""Foreground, resumable worker. A local journal never accepts remote jobs."""
 
 import argparse
 from contextlib import closing
@@ -12,10 +12,16 @@ import time
 
 from . import precision, agent, evidence as e, history, paired, runner, search_log as log, search_plan as plan, slot
 from .history import MIB
+from . import reuse_plan as reuse, reuse_check
 
 
 def perform(directory, job, execute, sample):
     stage = job["stage"]
+    if stage in reuse.CELLS:
+        args = ["__reuse", job["candidate"], str(job["seed"]), stage]
+        first = execute(args)
+        e.require(first == execute(args), "replay")
+        return json.loads(first)
     if stage in ("control", "screen"):
         args = ["__screen", "small", job["candidate"]]
         first = execute(args)
@@ -35,14 +41,23 @@ def perform(directory, job, execute, sample):
     if stage == "preflight":
         args = ["__preflight", folder, "small", seed, job["workload"], str(job["depth"])]
         allocation = json.loads(execute([*args, *job["names"]]))
-        base = allocation["lru"]
-        e.require(set(allocation) == set(job["names"]) and 0 < 8192 * base[1] <= base[0] <= 32*MIB
-                  and all(a == ([0, 0] if n == "direct" else base)
-                          for n, a in allocation.items()), "allocation")
+        proof = {}
+        if job.get("research"):
+            key = job["workload"] + "/32768"
+            proof["serial"] = {
+                n: json.loads(execute(["__reuse", n, seed, "file", job["workload"]]))[key]
+                for n in job["names"]}
+            (directory / "proof.json").write_text(e.encode(dict(proof, allocation=allocation)),
+                                                   encoding="ascii")
+        else:
+            base = allocation["lru"]
+            e.require(set(allocation) == set(job["names"]) and 0 < 8192 * base[1] <= base[0] <= 32*MIB
+                      and all(a == ([0, 0] if n == "direct" else base)
+                              for n, a in allocation.items()), "allocation")
         raw = execute(["__inputs", "small", seed, "study:" + job["workload"]])
         inputs = hashlib.sha256(raw).hexdigest()
         e.require(e.file_hash([folder / "mixed.trace", folder / "mixed.oracle"]) == inputs, "inputs")
-        return dict(inputs=inputs, allocation=allocation)
+        return dict(inputs=inputs, allocation=allocation, **proof)
     _, proof = paired.run_pair(directory, job, execute, job, folder)
     for row in proof["members"].values():
         sample(row["peak_rss_bytes"] or 0)
@@ -57,7 +72,7 @@ def window(journal, now):
     t = datetime.fromtimestamp(after, timezone.utc)
     remaining = agent.window((start, stop), t)
     # Do not begin work with less than one full reservation left in a window.
-    if remaining < (181 if journal.cfg["preset"] == "precision" else 61):
+    if remaining < (181 if journal.protocol >= 2 else 61):
         after += (start * 3600 - (after % 86400)) % 86400
     return after
 
@@ -74,12 +89,12 @@ def reserve(db, j, root):
                    cfg["seconds"] - j.used["seconds"],
                    (cfg["cpu_seconds"] - j.used["cpu_seconds"]) / lanes)
     if "arm" in job:
-        duration = min(duration, cfg["arm_seconds"] - j.cost[job["arm"]])
+        duration = min(duration, cfg["arm_seconds"] - j.cost[log.arm_key(job)])
     reason = None
     journal_mib = (root / "history.sqlite").stat().st_size / MIB
     if j.used["trials"] >= cfg["trials"]:
         reason = "trials"
-    elif duration <= 0:
+    elif duration <= j.planning:
         reason = "time-or-cpu"
     elif cfg["memory_mib"] < 64:
         reason = "memory"
@@ -91,13 +106,15 @@ def reserve(db, j, root):
         return
     j.used["trials"] += 1
     j.active = dict(job=job, duration=duration, lanes=lanes, space=space, attempt=j.used["trials"])
+    if j.protocol == 3:
+        j.active["planning"] = j.planning
     log.add(db, "reserved", **j.active)
 
 
 def attempt(db, root, j, lock):
     r = j.active
     directory = root / "search" / str(r["attempt"])
-    start = time.monotonic()
+    start = time.monotonic() - r.get("planning", 0)
     peak = 0
 
     def check():
@@ -119,7 +136,7 @@ def attempt(db, root, j, lock):
     def execute(args, binding=None):
         return runner.watched(directory, j.identity, r, check, sample, args, True, binding)
 
-    before = precision.busy_ticks() if j.protocol == 2 else None
+    before = precision.busy_ticks() if j.protocol >= 2 else None
     state, reason, result = "accepted", None, None
     try:
         directory.mkdir(parents=True)
@@ -128,7 +145,10 @@ def attempt(db, root, j, lock):
         if job["stage"] == "screen":
             e.require(j.screens.get(job["candidate"], result) == result, "replay")
             plan.evaluate(result, j.screens)
-        plan.verify_serial(job, result, j.screens)
+        if j.protocol == 3:
+            reuse_check.check(job, result)
+        else:
+            plan.verify_serial(job, result, j.screens)
         check()
     except KeyboardInterrupt:
         state, reason = "interrupted", "keyboard"
