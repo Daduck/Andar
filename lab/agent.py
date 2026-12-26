@@ -42,6 +42,7 @@ def ram_mib():
 def enroll(root, invitation, definitions, caps):
     root.mkdir(exist_ok=True, parents=True, mode=0o700)
     path = root / "worker.json"
+    pending = root / "enrolling.json"
     e.require(not path.exists(), "worker already configured")
     client = read(invitation)
     code = client.pop("code")
@@ -56,10 +57,21 @@ def enroll(root, invitation, definitions, caps):
     caps.update(allowed=allowed, layers=sorted(layers), ram=ram_mib(), cpus=os.cpu_count())
     e.require(caps["memory_mib"] <= caps["ram"] and all(fleet.fits(read(p), caps) for p in definitions),
               "local limits below requested definition")
-    client.update(info=dict(identity=identity, caps=caps), token=secrets.token_urlsafe(32))
-    # Persist the new token first so an acknowledgement loss cannot orphan it.
-    save(path, client)
-    print(call(client, "enroll", code=code, info=client["info"])["status"])
+    client.update(info=dict(identity=identity, caps=caps))
+    if pending.exists():
+        saved = read(pending)
+        client["token"] = saved["token"]
+        e.require(client == saved, "pending enrollment differs")
+    else:
+        client["token"] = secrets.token_urlsafe(32)
+        save(pending, client)
+    try:
+        # A previous response may have been lost after the token committed.
+        call(client, "idle")
+    except e.Invalid:
+        call(client, "enroll", code=code, info=client["info"])
+    os.replace(pending, path)
+    print("enrolled")
 
 
 def beat(client, directory, lease, stop):
