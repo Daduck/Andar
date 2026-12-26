@@ -60,7 +60,7 @@ impl Engine {
         if name == "direct" {
             return Ok(Self::Direct(file));
         }
-        let policy = Policy::ALL
+        let policy = Policy::STUDY
             .into_iter()
             .find(|p| p.name() == name)
             .ok_or(Error::other("unknown policy"))?;

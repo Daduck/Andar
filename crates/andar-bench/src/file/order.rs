@@ -58,7 +58,6 @@ fn replay(
     }
     steps.sort_unstable_by_key(|step| step.0);
     let (mut reads, mut a_misses, mut admissions, mut resets, mut followers) = (0u64, 0, 0, 0, 0);
-    let mut last = None;
     let mut leaders = HashMap::new();
     for (_, r, fill) in steps {
         let key = r.event.key;
@@ -68,7 +67,7 @@ fn replay(
             }
             continue;
         }
-        let (hit, admit) = cache.lookup(key);
+        let (hit, admit, reset) = cache.lookup_detail(key);
         let hit = hit.is_some();
         let follower = exact && r.access == Access::Shared;
         if exact {
@@ -100,10 +99,7 @@ fn replay(
             followers += u32::from(follower);
         }
         if key.dataset == 2 {
-            if policy == Policy::ScanResistant && last.is_some_and(|b: u32| b + 1 != key.block) {
-                resets += 1;
-            }
-            last = Some(key.block);
+            resets += u32::from(reset);
             admissions += u32::from(admit && !hit && !follower);
         }
     }
@@ -172,7 +168,7 @@ pub(super) fn analyze(
     let [wait, held, sleep, wakes, copies] = totals;
     let mut stats =
         json!({"wait_ns":wait,"held_ns":held,"sleep_ns":sleep,"wakes":wakes,"page_copies":copies});
-    if let Some(policy) = Policy::ALL.into_iter().find(|p| p.name() == name) {
+    if let Some(policy) = Policy::STUDY.into_iter().find(|p| p.name() == name) {
         stats["original"] = replay(&rows, policy, slots, warm, |r| r.event.seq.into(), false)?;
         stats["dispatch"] = replay(&rows, policy, slots, warm, |r| r.dispatch, false)?;
         stats["lookup"] = replay(&rows, policy, slots, warm, |r| r.op.lookup, false)?;
