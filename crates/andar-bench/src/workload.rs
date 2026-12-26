@@ -1,3 +1,4 @@
+pub mod study;
 use andar_core::{Key, PAGE};
 use std::io::{self, Error, ErrorKind};
 

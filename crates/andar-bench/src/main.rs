@@ -148,6 +148,13 @@ fn main() -> io::Result<()> {
         use io::Write;
         let p = Profile::parse(profile)?;
         let seed = seed.parse().map_err(Error::other)?;
+        if let Some(name) = mode.strip_prefix("study:") {
+            let (trace, oracle) = workload::study::encode(p, seed, name)?;
+            let mut out = io::stdout().lock();
+            out.write_all(&trace)?;
+            out.write_all(&oracle)?;
+            return out.flush();
+        }
         let cases: &[Case] = match mode.as_str() {
             "simulation" => &Case::ALL,
             "buffered" => &[Case::Mixed],
