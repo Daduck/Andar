@@ -1,0 +1,136 @@
+"""Loopback system check. Simulated physical groups, real TLS, workers and local journals."""
+
+import argparse
+from contextlib import closing, ExitStack
+import json
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+from . import agent, evidence as e, history as h, public, transport
+from .check import check, stop, wait_until
+
+
+def exercise(root, buffered=False):
+    coordinator = root / "pool"
+    left, right = root / "left", root / "right"
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = str(sock.getsockname()[1])
+
+    def command(path, *args):
+        return [sys.executable, "-m", "lab.pool", "--root", path, *args]
+
+    def cli(path, *args):
+        return subprocess.check_output(command(path, *args), timeout=180)
+
+    def start(path, *args):
+        proc = subprocess.Popen(command(path, *args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        stack.callback(stop, proc)
+        return proc
+
+    def serve():
+        proc = start(coordinator, "serve")
+        check(proc.stdout.readline().strip() == b"Private pool ready", "TLS listener")
+        return proc
+
+    def finish(proc, success=True):
+        out = proc.communicate(timeout=180)[0]
+        check((proc.returncode == 0) == success, out.decode(errors="replace")[-600:])
+
+    def definition(name, seeds):
+        cfg = json.loads((e.ROOT / "experiments/local.json").read_bytes())
+        cfg.update(campaign=name, profile="tiny", seeds=seeds)
+        if name == "file-control":
+            from .study import definition
+            cfg = definition("repeat") | dict(profile="tiny", campaign=name, depths=[1])
+        path = root / (name + ".json")
+        path.write_text(e.encode(cfg), encoding="utf-8")
+        return path
+
+    with ExitStack() as stack:
+        cli(coordinator, "init", "--port", port, "--ttl", "8", "--disk-mib", "8192",
+            "--seconds", "7200")
+        server = serve()
+        db = stack.enter_context(closing(h.connect(coordinator)))
+
+        def count(sql):
+            return db.execute("SELECT count(*) FROM " + sql).fetchone()[0]
+
+        repeat = definition("replica", [42])
+        first = definition("original", [42])
+        lost = definition("drop", list(range(8)))
+        offline = definition("offline", list(range(8, 16)))
+        allowed = [first, repeat, lost, offline]
+        if buffered:
+            allowed.append(definition("file-control", [42]))
+        for worker in (left, right):
+            cli(coordinator, "invite", worker.name, "--group", "test-" + worker.name)
+            cli(worker, "enroll", coordinator / (worker.name + ".invite"), "--allow", *allowed,
+                "--lanes", "17", "--memory-mib", "768")
+        cli(coordinator, "queue", first, "--target", "left")
+        cli(coordinator, "queue", repeat, "--target", "right")
+        cli(left, "rest")
+        check(b"paused" in cli(left, "work", "--once"), "local pause")
+        cli(left, "wake")
+        workers = [start(w, "work", "--once") for w in (left, right)]
+        for proc in workers:
+            finish(proc)
+        check(count("leases WHERE state='accepted'") == 2, "replica")
+        scores = [h.History(db, name).latest[0]["payload"]["scores"] for name in ("original", "replica")]
+        check(scores[0] == scores[1], "replay")
+        client = agent.read(left / "worker.json")
+        raw = agent.read(left / "job-original-1/outbox.json")
+        for status in ("duplicate", "conflict"):
+            reply = transport.call(client, "submit", name="original", gen=1, proof=raw)
+            check(reply["status"] == status, "duplicate protection")
+            raw["size"] += 1
+        cli(coordinator, "queue", offline)
+        work = start(left, "work", "--once")
+        wait_until(lambda: (left / "job-offline-1/lease.json").exists())
+        stop(server)
+        finish(work, False)
+        check((left / "job-offline-1/outbox.json").exists(), "missing outbox")
+        server = serve()
+        cli(left, "work", "--once")
+        check(count("leases WHERE name='offline' AND state='accepted'") == 1, "reconnect")
+        cli(coordinator, "queue", lost)
+        work = start(left, "work", "--once")
+        wait_until(lambda: (left / "job-drop-1/lease.json").exists())
+        stop(work)
+        stop(server)
+        time.sleep(8.2)
+        server = serve()
+        cli(right, "work", "--once")
+        cli(left, "work", "--once")
+        check(count("leases WHERE name='drop' AND state='expired'") == 1 and
+              count("leases WHERE name='drop' AND gen=2 AND state='accepted'") == 1 and
+              count("ledger WHERE name='drop' AND state='late'") == 1, "reassignment")
+        if buffered:
+            cli(coordinator, "queue", allowed[-1], "--target", "right")
+            cli(right, "work", "--once")
+            check(count("leases WHERE name='file-control' AND state='accepted'") == 1, "file pairs")
+        cli(coordinator, "revoke", "left")
+        finish(start(left, "work", "--once"), False)
+        stop(server)
+        snapshot = public.publish(coordinator)
+        check(snapshot == public.publish(coordinator), "rebuild")
+        for secret in (client["token"], client["info"]["identity"]["host"], "127.0.0.1", str(root)):
+            check(secret.encode() not in snapshot, "private data")
+        print("PASS: loopback replication, disconnect, outbox, loss, expiry, retry, late, duplicate, conflict, revocation")
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--buffered", action="store_true")
+    cli.add_argument("--keep", type=Path)
+    args = cli.parse_args()
+    if args.keep:
+        args.keep.mkdir(parents=True)
+        exercise(args.keep, args.buffered)
+    else:
+        with tempfile.TemporaryDirectory() as tmp:
+            exercise(Path(tmp), args.buffered)
