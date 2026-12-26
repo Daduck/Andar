@@ -115,7 +115,8 @@ def verify_row(row, request, name, allocation, observed, binding):
               "allocation")
     e.require(row["errors"] == row["timeouts"] == 0 and row["device_bytes"] is None
               and row["os_cache_hits"] is None and (0 < row["scan_seconds"] <= row["seconds"] if b else row["scan_seconds"] is None)
-              and 0 < row["warm_seconds"] and (workload in ("repeat", "alternate", "recurring") or row["B"]["file_reads"] == b), "metric")
+              and 0 < row["warm_seconds"] and (workload in ("repeat", "alternate", "recurring") or request.get("reuse_trace") is True
+                                             or row["B"]["file_reads"] == b), "metric")
     for section, n in (("A", a), ("B", b), ("all", a+b), ("warmup", a//5)):
         part = row[section]
         seconds = row["warm_seconds" if section == "warmup" else "seconds"]

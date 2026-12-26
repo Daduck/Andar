@@ -1,7 +1,7 @@
 //! Study v2 changes schedules independently of the frozen v1 trace and oracle.
 use super::*;
 
-pub const NAMES: [&str; 13] = [
+pub const NAMES: [&str; 29] = [
     "mixed",
     "order-4",
     "order-16",
@@ -15,9 +15,43 @@ pub const NAMES: [&str; 13] = [
     "uniform",
     "alone",
     "order-32",
+    "range-1536",
+    "range-2016",
+    "range-2047",
+    "range-2049",
+    "range-2176",
+    "range-3072",
+    "below",
+    "at",
+    "above",
+    "twice",
+    "gap-short",
+    "gap-long",
+    "overlap",
+    "interleaved",
+    "partial",
+    "return-jitter",
 ];
 
-fn blocks(p: Profile, seed: u64, name: &str) -> Vec<u32> {
+pub fn may_reuse(name: &str) -> bool {
+    matches!(name, "repeat" | "alternate" | "recurring") || NAMES[13..].contains(&name)
+}
+
+/// Reference size is fixed per cap, never derived from a candidate.
+pub fn range_pages(p: Profile, name: &str, reference: usize) -> Option<u32> {
+    let n = match name {
+        "below" => reference * 3 / 4,
+        "at" => reference,
+        "above" => reference * 5 / 4,
+        s if s.starts_with("range-") => s[6..].parse::<usize>().ok()?,
+        "repeat" | "alternate" | "interleaved" | "twice" | "gap-short" | "gap-long" | "overlap"
+        | "partial" | "return-jitter" => p.slots / 2,
+        _ => return None,
+    };
+    Some(n.clamp(1, p.half as usize) as u32)
+}
+
+fn blocks(p: Profile, seed: u64, name: &str, reference: usize) -> Vec<u32> {
     let n = p.half;
     let mut list: Vec<_> = (0..n).collect();
     let group = match name {
@@ -26,6 +60,8 @@ fn blocks(p: Profile, seed: u64, name: &str) -> Vec<u32> {
         "order-32" => 32,
         "order-64" => 64,
         "shuffle" => n,
+        "partial" => 16,
+        "return-jitter" => 8,
         _ => 0,
     };
     if group > 0 {
@@ -36,11 +72,27 @@ fn blocks(p: Profile, seed: u64, name: &str) -> Vec<u32> {
             }
         }
     }
-    let range = p.slots as u32 / 2;
+    let range = range_pages(p, name, reference).unwrap_or(p.slots as u32 / 2);
+    let gap = if name == "gap-long" {
+        4 * range
+    } else if name == "gap-short" {
+        range / 8
+    } else {
+        0
+    };
     for (i, key) in list.iter_mut().enumerate() {
         let i = i as u32;
         *key = match name {
-            "repeat" => i % range,
+            "repeat" | "below" | "at" | "above" => i % range,
+            s if s.starts_with("range-") => i % range,
+            "twice" | "gap-short" | "gap-long" if (range + gap..2 * range + gap).contains(&i) => {
+                i - range - gap
+            }
+            "overlap" => i % range + (i / range % 2) * (range / 2),
+            "interleaved" => (i / 2) % (range / 2) + (i % 2) * (n / 2),
+            "partial" if i / 16 % 2 == 0 => *key % range,
+            "partial" => i % range,
+            "return-jitter" => *key % range + (i / range % 3) * (range / 4),
             "alternate" => i % range + (i / range % 2) * (n / 2),
             "recurring" if i.is_multiple_of(8) => (i / 8) % (p.hot / 8),
             _ => *key,
@@ -50,6 +102,11 @@ fn blocks(p: Profile, seed: u64, name: &str) -> Vec<u32> {
 }
 
 pub fn trace(p: Profile, seed: u64, name: &str) -> io::Result<Vec<Event>> {
+    let (_, reference) = andar_core::reader::Reader::capacity(p.slots * PAGE)?;
+    trace_for(p, seed, name, reference)
+}
+
+pub fn trace_for(p: Profile, seed: u64, name: &str, reference: usize) -> io::Result<Vec<Event>> {
     if !NAMES.contains(&name) {
         return Err(Error::other("unknown study workload"));
     }
@@ -60,7 +117,7 @@ pub fn trace(p: Profile, seed: u64, name: &str) -> io::Result<Vec<Event>> {
         _ => Case::Mixed,
     };
     let mut events = generate(p, seed, case);
-    let order = blocks(p, seed, name);
+    let order = blocks(p, seed, name, reference);
     let mut a = 0;
     for event in &mut events {
         let k = &mut event.key;
@@ -98,6 +155,36 @@ pub fn encode(p: Profile, seed: u64, name: &str) -> io::Result<(Vec<u8>, Vec<u8>
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn distinct_reuse_schedules() {
+        let p = Profile::SMALL;
+        for (name, distinct) in [
+            ("range-2047", 2047),
+            ("range-2049", 2049),
+            ("at", 2019),
+            ("below", 1514),
+            ("above", 2523),
+        ] {
+            let b = blocks(p, 42, name, 2019);
+            assert_eq!(
+                b.into_iter()
+                    .collect::<std::collections::HashSet<_>>()
+                    .len(),
+                distinct
+            );
+        }
+        for (name, gap) in [("twice", 0), ("gap-short", 256), ("gap-long", 8192)] {
+            let seq = blocks(p, 42, name, 4055);
+            assert_eq!(&seq[..2048], &seq[2048 + gap..4096 + gap]);
+            assert_eq!(seq.iter().filter(|&&b| b == 0).count(), 2);
+        }
+        assert_eq!(blocks(p, 42, "overlap", 4055)[2048], 1024);
+        assert_ne!(
+            blocks(p, 42, "return-jitter", 4055),
+            blocks(p, 42, "overlap", 4055)
+        );
+    }
+
     #[test]
     fn controls_preserve_identity_and_request_schedule() {
         let p = Profile::TINY;

@@ -634,8 +634,7 @@ fn check_study(row: &Value, p: Profile, study: Option<&str>) -> io::Result<()> {
         || !row
             .get("peak_rss_bytes")
             .is_some_and(|v| v.is_null() || v.as_u64().is_some_and(|n| n > 0))
-        || (!matches!(study, Some("repeat" | "alternate" | "recurring"))
-            && row["B"]["file_reads"] != count_b)
+        || (!study.is_some_and(workload::study::may_reuse) && row["B"]["file_reads"] != count_b)
         || row["errors"] != 0
         || row["timeouts"] != 0
     {
