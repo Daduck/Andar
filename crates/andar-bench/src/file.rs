@@ -179,6 +179,10 @@ fn summarize(samples: &[Sample], db: u32, seconds: f64) -> Value {
             Access::Shared => shared += 1,
         }
     }
+    if times.is_empty() {
+        return json!({"requests":0,"cache_hits":0,"file_reads":0,"shared":0,"requests_per_second":0.0,
+                      "file_bytes":0,"p50_ns":0,"p95_ns":0,"p99_ns":0});
+    }
     times.sort_unstable();
     let at = |n: usize| times[(n * times.len()).div_ceil(100) - 1];
     json!({"requests":times.len(),"cache_hits":hits,"file_reads":reads,"shared":shared,
@@ -196,6 +200,26 @@ fn events(dir: &Path, p: Profile, seed: u64) -> io::Result<Vec<Event>> {
     )
 }
 
+fn study_input(
+    dir: &Path,
+    p: Profile,
+    seed: u64,
+    name: &str,
+    create: bool,
+) -> io::Result<Vec<Event>> {
+    let (trace, oracle) = workload::study::encode(p, seed, name)?;
+    for (file, expected) in [("mixed.trace", trace), ("mixed.oracle", oracle)] {
+        let path = dir.join(file);
+        if create {
+            fs::write(&path, &expected)?;
+        }
+        if fs::read(path)? != expected {
+            return Err(Error::other("study input mismatch"));
+        }
+    }
+    workload::study::trace(p, seed, name)
+}
+
 // One fresh process per variant makes the process high-water mark meaningful.
 pub fn trial(args: &[String]) -> io::Result<()> {
     let [path, profile, seed, name, depth, extra @ ..] = args else {
@@ -208,6 +232,10 @@ pub fn trial(args: &[String]) -> io::Result<()> {
     if ![1, 4, 16].contains(&depth) {
         return Err(Error::other("invalid depth"));
     }
+    let (study, extra) = match extra {
+        [flag, workload, rest @ ..] if flag == "--study" => (Some(workload.as_str()), rest),
+        _ => (None, extra),
+    };
     let log = match extra {
         [] => None,
         [path] => Some(Path::new(path)),
@@ -218,7 +246,10 @@ pub fn trial(args: &[String]) -> io::Result<()> {
         generation: seed,
         half: p.half,
     };
-    let trace = events(dir, p, seed)?;
+    let trace = match study {
+        Some(name) => study_input(dir, p, seed, name, false)?,
+        None => events(dir, p, seed)?,
+    };
     let budget = p.slots * PAGE;
     let engine = Engine::open(dir, layout, name, budget)?;
     let (allocated, slots) = engine.allocation();
@@ -238,13 +269,13 @@ pub fn trial(args: &[String]) -> io::Result<()> {
     let scan = samples
         .last
         .zip(samples.first)
-        .ok_or(Error::other("missing scan"))?;
-    let mut row = json!({"policy":name,"scan_seconds":scan.0.duration_since(scan.1).as_secs_f64(),"depth":depth,"seconds":seconds,"cpu_seconds":cpu,"peak_rss_bytes":peak,
+        .map(|(last, first)| last.duration_since(first).as_secs_f64());
+    let mut row = json!({"policy":name,"scan_seconds":scan,"depth":depth,"seconds":seconds,"cpu_seconds":cpu,"peak_rss_bytes":peak,
         "cache_bytes":allocated,"slots":slots,"metadata_and_flights_bytes":allocated-slots*PAGE,
         "warmup":summarize(&warmup.samples,0,warm_seconds),"warm_seconds":warm_seconds,
         "all":summarize(&samples.samples,0,seconds),"A":summarize(&samples.samples,1,seconds),"B":summarize(&samples.samples,2,seconds),
         "device_bytes":null,"os_cache_hits":null,"errors":0,"timeouts":0});
-    check_metrics(&row, p)?;
+    check_study(&row, p, study)?;
     if let Some(path) = log {
         let mut rows = warmup.rows;
         rows.extend(samples.rows);
@@ -281,7 +312,7 @@ pub fn bench(dir: &Path, p: Profile, seed: u64) -> io::Result<()> {
 }
 
 pub fn prepare(args: &[String]) -> io::Result<()> {
-    let [path, profile, seed] = args else {
+    let [path, profile, seed, extra @ ..] = args else {
         return Err(Error::other("invalid preparation"));
     };
     let dir = Path::new(path);
@@ -292,9 +323,18 @@ pub fn prepare(args: &[String]) -> io::Result<()> {
         half: p.half,
     };
     let env = environment::prepare(dir, layout.file_bytes() + (16 << 20))?;
-    let trace = create_source(dir, p, layout)?;
+    let mut trace = create_source(dir, p, layout)?;
+    let mut names = vec!["lru", "clock", "scan-resistant", "direct"];
+    match extra {
+        [] => (),
+        [workload] => {
+            trace = study_input(dir, p, seed, workload, true)?;
+            names.extend(["window-32", "resident-2q"]);
+        }
+        _ => return Err(Error::other("invalid preparation")),
+    }
     let mut allocation = json!({});
-    for name in ["lru", "clock", "scan-resistant", "direct"] {
+    for name in names {
         for depth in DEPTHS {
             let engine = Engine::open(dir, layout, name, p.slots * PAGE)?;
             allocation[name] = json!(engine.allocation());
@@ -431,7 +471,7 @@ fn check_counts(data: &Value, requests: u32, seconds: f64) -> io::Result<()> {
     if data.as_object().is_none_or(|v| v.len() != 9)
         || seconds <= 0.0
         || !expected.is_finite()
-        || rate <= 0.0
+        || rate < 0.0
         || (rate - expected).abs() > 1e-12 * expected
         || field("p99_ns")? as f64 > seconds * 1e9 + 1.0
         || field("requests")? != u64::from(requests)
@@ -449,15 +489,29 @@ fn check_counts(data: &Value, requests: u32, seconds: f64) -> io::Result<()> {
 }
 
 pub(super) fn check_metrics(row: &Value, p: Profile) -> io::Result<()> {
+    check_study(row, p, None)
+}
+
+fn check_study(row: &Value, p: Profile, study: Option<&str>) -> io::Result<()> {
+    let count_b = if matches!(study, Some("alone" | "uniform")) {
+        0
+    } else {
+        p.half
+    };
     let seconds = row["seconds"]
         .as_f64()
         .ok_or(Error::other("invalid time"))?;
     let warm = row["warm_seconds"]
         .as_f64()
         .ok_or(Error::other("invalid warmup"))?;
-    if !row["scan_seconds"]
-        .as_f64()
-        .is_some_and(|n| n > 0.0 && n <= seconds)
+    let scan_ok = if count_b == 0 {
+        row["scan_seconds"].is_null()
+    } else {
+        row["scan_seconds"]
+            .as_f64()
+            .is_some_and(|n| n > 0.0 && n <= seconds)
+    };
+    if !scan_ok
         || !["device_bytes", "os_cache_hits"]
             .iter()
             .all(|k| row.get(k).is_some_and(Value::is_null))
@@ -467,7 +521,8 @@ pub(super) fn check_metrics(row: &Value, p: Profile) -> io::Result<()> {
         || !row
             .get("peak_rss_bytes")
             .is_some_and(|v| v.is_null() || v.as_u64().is_some_and(|n| n > 0))
-        || row["B"]["file_reads"] != p.half
+        || (!matches!(study, Some("repeat" | "alternate" | "recurring"))
+            && row["B"]["file_reads"] != count_b)
         || row["errors"] != 0
         || row["timeouts"] != 0
     {
@@ -476,8 +531,8 @@ pub(super) fn check_metrics(row: &Value, p: Profile) -> io::Result<()> {
     for (part, count, time) in [
         ("warmup", p.warm(), warm),
         ("A", p.points, seconds),
-        ("B", p.half, seconds),
-        ("all", p.points + p.half, seconds),
+        ("B", count_b, seconds),
+        ("all", p.points + count_b, seconds),
     ] {
         check_counts(&row[part], count, time)?;
         if (row["policy"] == "direct" && row[part]["file_reads"] != count)

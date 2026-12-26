@@ -14,16 +14,22 @@ STOPS = ("cancel", "exhausted", "finished")
 
 
 def validate(config):
+    study = config["version"] == 2
     buffered = config["layer"] == "buffered"
     e.require(set(config) == {"version", "campaign", "profile", "layer", "seeds",
                               "reference", "candidates", "limits"} |
+              ({"workload"} if study else set()) |
               ({"pairs", "depths", "scan_limit_seconds"} if buffered else set()))
-    e.require(type(config["version"]) is int and config["version"] == 1)
+    e.require(type(config["version"]) is int and config["version"] in (1, 2))
+    candidates = ["other-control", "direct", "scan-resistant"]
+    if study:
+        e.require(buffered and config["workload"] in paired.WORKLOADS)
+        candidates += ["window-32", "resident-2q"]
     e.require(re.fullmatch("[a-z][a-z0-9-]{0,31}", config["campaign"]))
     e.require(config["profile"] in ("tiny", "small") and config["layer"] in ("simulation", "buffered"))
     if buffered:
         e.require(config["reference"] == "calibrate" and len(config["seeds"]) == 1
-                  and config["candidates"] == ["other-control", "direct", "scan-resistant"]
+                  and config["candidates"] == candidates
                   and type(config["pairs"]) is int and 5 <= config["pairs"] <= 50
                   and type(config["scan_limit_seconds"]) is int and config["scan_limit_seconds"] > 0
                   and config["depths"] and len(set(config["depths"])) == len(config["depths"])
@@ -91,7 +97,8 @@ def append(db, name, state, job=None, attempt=None, **data):
 def create(db, config):
     validate(config)
     identity = e.identity()
-    jobs = [dict(seed=s, inputs=e.input_hash(config["profile"], s, config["layer"]))
+    layer = "study:" + config["workload"] if "workload" in config else config["layer"]
+    jobs = [dict(seed=s, inputs=e.input_hash(config["profile"], s, layer))
             for s in config["seeds"]]
     if config["layer"] == "buffered":
         jobs = list(paired.jobs(config, jobs[0]["inputs"]))
@@ -139,7 +146,7 @@ class History:
 
     def request(self, i):
         job = self.jobs[i]
-        req = dict(version=1, campaign=self.config["campaign"], series=e.digest(self.plan),
+        req = dict(version=self.config["version"], campaign=self.config["campaign"], series=e.digest(self.plan),
                     profile=self.config["profile"], layer=self.config["layer"],
                     reference=self.config["reference"], candidates=self.config["candidates"],
                     job=i, attempt=self.latest.get(i, {}).get("attempt", 0) + 1, **job)

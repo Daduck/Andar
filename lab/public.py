@@ -38,7 +38,7 @@ def scores(req, data):
     if req["layer"] == "simulation":
         expected = {(c, p, "source_bytes") for c in e.CASES for p in e.CANDIDATES}
     else:
-        expected = {("mixed", req["candidate"], metric) for metric in paired.MEASURES}
+        expected = {(req.get("workload", "mixed"), req["candidate"], metric) for metric in paired.measures(req)}
         for role in ("reference", "candidate"):
             policy = req[role]
             paired.verify_row(data["members"][role], req, policy, data["source"]["allocation"][policy],
@@ -54,12 +54,12 @@ def scores(req, data):
             if value is not None:
                 number(value)
             if req["layer"] == "buffered":
-                part, k = paired.MEASURES[metric]
+                part, k = paired.measures(req)[metric]
                 raw = data["members"]["candidate" if field == "value" else "reference"]
                 e.require((raw[part] if part else raw)[k] == value, "metric")
             else:
                 e.require(type(value) is int and value % 8192 == 0)
-        delta = e.improvement(row["reference"], row["value"], metric.endswith("per_second"))
+        delta = e.improvement(row["reference"], row["value"], metric.endswith(("per_second", "_cache_hits")))
         yield dict(**row, delta=delta)
     e.require(not expected, "incomplete")
 
@@ -90,7 +90,7 @@ def project(h, machine):
             stage = req.get("stage", "simulation")
             policy = req.get("candidate")
             e.require(stage in ("simulation", "comparison", "noise", "calibration", "overhead")
-                      and req["reference"] in paired.POLICIES and policy in (*paired.POLICIES, None)
+                      and req["reference"] in paired.STUDY and policy in (*paired.STUDY, None)
                       and req.get("depth", 1) in (1, 4, 16))
             attempts[key] = dict(job=job, attempt=index, stage=stage, state="running",
                                  reference=req["reference"], candidate=policy,
@@ -122,7 +122,7 @@ def project(h, machine):
         if item["stage"] == "comparison":
             scan = next(s for s in item["scores"] if s["metric"] == "scan_seconds")
             group = (item["depth"], item["candidate"], item["reference"])
-            slowest[group] = max(slowest[group], scan["reference"], scan["value"])
+            slowest[group] = max(slowest[group], scan["reference"] or 0, scan["value"] or 0)
             item["decision"] = paired.decision(item["scores"], slowest[group], cfg["scan_limit_seconds"])
         if item["stage"] == "overhead":
             item["diagnosis"] = diagnosis(data["members"]["candidate"]["diagnosis"])

@@ -7,6 +7,9 @@ from statistics import median, quantiles
 from . import evidence as e
 
 POLICIES = ("lru", "clock", "direct", "scan-resistant")
+STUDY = (*POLICIES, "window-32", "resident-2q")
+WORKLOADS = ("mixed", "order-4", "order-16", "order-64", "shuffle", "repeat", "alternate",
+             "shift-during", "shift-after", "recurring", "uniform", "alone")
 MEASURES = {
     "file_bytes": ("all", "file_bytes"), "A_p99_ns": ("A", "p99_ns"),
     "A_requests_per_second": ("A", "requests_per_second"),
@@ -18,14 +21,31 @@ MEASURES = {
 }
 
 
+def measures(req):
+    if req.get("version") != 2:
+        return MEASURES
+    return MEASURES | {
+        "A_p50_ns": ("A", "p50_ns"), "A_p95_ns": ("A", "p95_ns"),
+        "A_file_reads": ("A", "file_reads"), "B_file_reads": ("B", "file_reads"),
+        "A_cache_hits": ("A", "cache_hits"), "B_cache_hits": ("B", "cache_hits"),
+        "shared": ("all", "shared"), "slots": (None, "slots"),
+        "metadata_and_flights_bytes": (None, "metadata_and_flights_bytes"),
+    }
+
+
 def jobs(config, inputs):
+    overhead = POLICIES
+    if config["version"] == 2:
+        overhead = STUDY if config["workload"] == "mixed" else ()
     for depth in config["depths"]:
         base = dict(depth=depth, inputs=inputs, seed=config["seeds"][0])
+        if config["version"] == 2:
+            base["workload"] = config["workload"]
         for stage, names, n in [
             ("calibration", ["clock"], 3),
             ("noise", ["same"], config["pairs"]),
             ("comparison", config["candidates"], config["pairs"]),
-            ("overhead", POLICIES, config["pairs"]),
+            ("overhead", overhead, config["pairs"]),
         ]:
             for repeat in range(n):
                 for name in names:
@@ -72,13 +92,16 @@ def verify_row(row, request, name, allocation, observed, binding):
               "identity")
     small = request["profile"] == "small"
     a, b, slots = (100000, 32768, 4096) if small else (1000, 256, 32)
+    workload = request.get("workload", "mixed")
+    if workload in ("alone", "uniform"):
+        b = 0
     e.require([row["cache_bytes"], row["slots"]] == allocation
               and 0 <= row["slots"] * 8192 <= row["cache_bytes"] <= slots * 8192
               and row["metadata_and_flights_bytes"] == row["cache_bytes"] - 8192 * row["slots"],
               "allocation")
     e.require(row["errors"] == row["timeouts"] == 0 and row["device_bytes"] is None
-              and row["os_cache_hits"] is None and 0 < row["scan_seconds"] <= row["seconds"]
-              and 0 < row["warm_seconds"] and row["B"]["file_reads"] == b, "metric")
+              and row["os_cache_hits"] is None and (0 < row["scan_seconds"] <= row["seconds"] if b else row["scan_seconds"] is None)
+              and 0 < row["warm_seconds"] and (workload in ("repeat", "alternate", "recurring") or row["B"]["file_reads"] == b), "metric")
     for section, n in (("A", a), ("B", b), ("all", a+b), ("warmup", a//5)):
         part = row[section]
         seconds = row["warm_seconds" if section == "warmup" else "seconds"]
@@ -105,9 +128,10 @@ def verify_row(row, request, name, allocation, observed, binding):
 
 def measure(directory, request, build, execute):
     args = [request["profile"], str(request["seed"])]
+    study = [request["workload"]] if "workload" in request else []
     if not request["job"]:
         folder = directory / "source"
-        proof = json.loads(execute(["__prepare", folder, *args], verify=True))
+        proof = json.loads(execute(["__prepare", folder, *args, *study], verify=True))
         e.check_run(folder, request, build)
         source = dict(attempt=request["attempt"], allocation=proof["allocation"],
                       sha256=e.file_hash([folder / "pages.andar"]))
@@ -121,6 +145,8 @@ def measure(directory, request, build, execute):
         name = request[role]
         observed = role == "candidate" and request["stage"] == "overhead"
         cmd = ["__trial", folder, *args, name, str(request["depth"])]
+        if study:
+            cmd.extend(["--study", *study])
         if observed:
             cmd.append(directory / "order.csv")
         binding = e.digest([request, role])
@@ -130,9 +156,9 @@ def measure(directory, request, build, execute):
         verify_row(row, request, name, source["allocation"][name], observed, binding)
         members[role] = row
     scores = []
-    for metric, (part, key) in MEASURES.items():
+    for metric, (part, key) in measures(request).items():
         values = {role: (row[part] if part else row)[key] for role, row in members.items()}
-        scores.append(dict(workload="mixed", candidate=request["candidate"], metric=metric,
+        scores.append(dict(workload=request.get("workload", "mixed"), candidate=request["candidate"], metric=metric,
                            reference=values["reference"], value=values["candidate"]))
     return scores, dict(source=source, members=members)
 
@@ -174,10 +200,11 @@ def decision(scores, slowest_scan, scan_limit):
         return "insufficient pairs"
     if slowest_scan > scan_limit:
         return "scan limit exceeded"
-    if checks[0]["median"] < 20:
+    mixed = checks[0].get("workload", "mixed") == "mixed"
+    if mixed and checks[0]["median"] < 20:
         return "byte target missed"
     if any(s["median"] < -5 for s in checks[1:]):
         return "A guardrail missed"
     if any(s["outcome"] == "inconclusive" for s in checks):
         return "inconclusive"
-    return "mixed target met"
+    return "mixed target met" if mixed else "control guardrails met"
