@@ -8,6 +8,16 @@ No agent installs itself, fetches code, changes firewall rules or starts
 public infrastructure. This is a trusted lab. Do not expose it to the
 internet or run generated or unreviewed code.
 
+## Supported workers
+
+The current pool accepts Windows and Linux builds. Native macOS is
+pending support for resource sampling and result validation. A Linux
+guest on a separate computer can exercise transport when its build and
+preflight pass. Record virtualization explicitly, keep the same resource
+group as its physical host and avoid inferring native OS performance.
+The pool runs approved campaign definitions. It does not split an active
+local search or migrate its journal between computers.
+
 ## Before enrollment
 
 Use the **same reviewed commit** on all hosts. Use a clean checkout, stable
@@ -188,4 +198,7 @@ accepted. A Windows worker and a Linux worker then ran the same tiny
 repeat definition at depth 1 under separate aliases in one physical group.
 Both sets of 33 pairs were accepted. This checked portable inputs, local
 executable binding and independent receipts. These runs are transport
-checks only. Two physically separate computers remain unverified.
+checks only. The two-computer network exercise remains open.
+The separate [ARM64 replay](../experiments/reuse-screening.md#independent-arm64-replay)
+verified synthetic results with operator assistance. It used no private
+worker, coordinator, timed comparison or lease.

@@ -11,6 +11,40 @@ inputs and paid for its own evaluations. Rank on the number of cells
 with over 5% extra bytes, then worst and mean savings. The mixed target
 is an additional gate. Do not round before applying it.
 
+## Independent ARM64 replay
+
+A second physical computer became available during the run. The operator
+reported two byte-identical native macOS ARM64 outputs for the following
+development check on revision `8caf16aa87aec4f3adeb891ec2fc7b0715568a8c`
+and Rust 1.101.0. Both files were 36,090 bytes. The operator also reported
+20 passing Rust tests, formatting, Clippy and the verified demo.
+
+```sh
+python3 -m lab.slot
+target/release/andar-bench __reuse second-4096-8 211 full
+```
+
+We compared the reported digests with the accepted Linux x86-64 quick
+and extend rows joined by cell. Each row has 20 fields. Canonicalize
+the JSON with sorted keys and compact separators. Excluding only
+`cache_bytes` and `metadata_and_flights_bytes`, the SHA-256 digests
+matched over all 87 cells. The complete files differed. Substituting
+the reported ARM64 allocation at each cap in a separate copy reproduced
+both the reported complete canonical digest and the raw file digest,
+including the final newline.
+
+| MiB | Slots on both | Linux charged B | macOS charged B | Linux overhead B | macOS overhead B |
+|---:|---:|---:|---:|---:|---:|
+| 16 | 2,011 | 16,770,235 | 16,770,251 | 296,123 | 296,139 |
+| 24 | 3,029 | 25,159,573 | 25,159,589 | 346,005 | 346,021 |
+| 32 | 4,047 | 33,548,911 | 33,548,927 | 395,887 | 395,903 |
+
+The extra 16 bytes did not cost a slot here. Object layout is
+platform-dependent. No individual field was isolated as the cause.
+Keep the actual allocation on each platform. This is operator-assisted
+functional replication of one setting and seed. It contributes no time
+samples, new training observations, network receipts or E3 acceptance.
+
 ## Coverage and cost
 
 Each run allowed 900 seconds and 32 first-pass evaluations per arm.

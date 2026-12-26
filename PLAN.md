@@ -20,9 +20,8 @@ policies with the engine fixed. Both lost heavily on repeated scans.
 Retain existing defaults. Follow the [backlog](BACKLOG.md) for next work.
 
 The [E3 pilot](docs/private-pool.md) adds opt-in workers, durable delivery
-and resource group limits. Physical replication is deferred until a
-second physical host is available. A simulated
-group or a second OS on the host cannot satisfy that gate.
+and resource group limits. Physical replication needs a verified worker on a second physical host.
+A simulated group or a second OS on the host cannot satisfy that gate.
 
 ## First delivery
 
@@ -66,10 +65,12 @@ Keep each timed candidate and its reference on the same machine.
 | 6b · Optional storage tiers | Is a local SSD tier worth its space and complexity? | Compare direct, RAM-only and tiered reads under explicit resource limits. Verify fault recovery locally before considering an opt-in remote trial. |
 | 7 · PostgreSQL integration | Can a bounded subset be observed and served correctly? | Complete the [five integration checks](docs/decisions/0003-tiered-roadmap.md#postgresql-integration) and record a separate go/no-go decision. |
 
-Schedule one study at a time on the available hardware. The next local
-questions are whether a longer sample can resolve A p99 and whether a
-bounded reuse signal distinguishes repeat from alternate. Retire observed
-confirmation inputs before selecting more settings.
+Schedule one study at a time per physical host. The
+[duration study](experiments/precision-results.md) found substantial
+variation by depth. The [screening comparison](experiments/reuse-screening.md)
+found useful repeat hits with bounded history. A second host can check
+whether the conclusions generalize. Retire observed confirmation inputs
+before selecting more settings.
 5b needs neither a new file format nor a remote account. Use 5a–5c to decide
 whether 6a, 6b or a PostgreSQL adapter is justified. Offline page and trace
 studies can start earlier. Live writes and recovery require a separate plan.

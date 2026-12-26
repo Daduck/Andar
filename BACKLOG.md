@@ -53,8 +53,12 @@ and diagnosis. The performance target remains unresolved across depths.
       loss and coordinator restart. Verify isolated machine histories.
       [Loopback and cross-OS checks](docs/private-pool.md#local-verification-record)
       cover the protocol on one physical machine.
-- [ ] Deferred until another physical host is available. Repeat one job
-      on that host and compare local deltas.
+- [x] Reconcile a separate native ARM64 [functional replay](experiments/reuse-screening.md#independent-arm64-replay).
+      Keep different allocation counts visible.
+- [ ] Qualify another physical worker. For a native macOS worker first
+      add and test resource sampling, build validation and monitor
+      support. Keep the Windows and Linux paths covered. Repeat one job
+      on the second host and compare local deltas.
       Follow the [physical acceptance checklist](docs/private-pool.md#physical-acceptance-exercise).
       Verify distinct jobs, an independent mixed comparison and one late
       delivery after reassignment. Keep simulated groups separate.
@@ -68,7 +72,7 @@ and diagnosis. The performance target remains unresolved across depths.
       winner and rollback to the last reviewed baseline.
       See [local search](docs/decisions/0008-local-search.md) and the
       [one-host series](experiments/local-results.md).
-- [ ] Next, separate first-pass admission from demonstrated reuse near the
+- [x] Separate first-pass admission from demonstrated reuse near the
       2,048-page boundary. Include alternate and both hot-range shifts.
       Predeclare new confirmation inputs before tuning any setting.
 
@@ -82,9 +86,23 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] With LRU fixed, test the shorter publication path under pressure,
       cancellation and concurrent reads. Keep the [reference](experiments/local-results.md)
       because the joint latency and throughput target remains unverified.
-- [ ] Start with longer A/A members at depth 16. Measure noise against
+- [x] Start with longer A/A members at depth 16. Measure noise against
       duration before spending more trials on engine changes. Keep
       instrumentation separate. Defer sharding and shared ownership.
+
+### E5 and 4d · Single-host search and reuse
+
+- [x] Test the [duration ladder](experiments/precision-results.md) on
+      Windows and WSL2. Separate settling, observation and timing.
+- [x] Charge history to the byte cap. Compare promotion, feedback and
+      second-touch admission around fixed and relative range boundaries.
+- [x] Run fixed, random and adaptive arms on three development inputs.
+      Reconcile a lost reservation, pause, restart and verify the
+      [matched comparisons](experiments/reuse-screening.md).
+- [x] Surface planner cost, lineage, working set, gains, losses and
+      uncertainty in the [monitor](docs/progress-website.md#precision-and-reuse).
+- [ ] Finish both primary depths, file diagnostics and independent
+      checks. Preserve partial finalists and retire confirmation inputs.
 
 ### 5a–5c · Establish where storage helps
 
@@ -99,7 +117,7 @@ and diagnosis. The performance target remains unresolved across depths.
 
 - [ ] Before generated code can run, demonstrate isolation, an independent
       evaluator and rejection of altered inputs, scores or resource limits.
-      E4 accepts only the compiled, reviewed parameter list.
+      E4 and E5 accept only the compiled, reviewed parameter list.
 - [ ] 6a · Prototype the [manifest and layout alternatives](docs/decisions/0003-tiered-roadmap.md#layout-and-manifest).
       Test missing, stale, corrupt and partially published generations.
 - [ ] 6b · Compare optional RAM and NVMe tiers. Test expiry, partial responses,
