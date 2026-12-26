@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "campaign": "order",
+  "profile": "small",
+  "layer": "buffered",
+  "seeds": [42],
+  "depths": [1, 16, 4],
+  "pairs": 5,
+  "reference": "calibrate",
+  "candidates": ["other-control", "direct", "scan-resistant"],
+  "scan_limit_seconds": 10,
+  "limits": {
+    "seconds": 1800,
+    "cpu_seconds": 18000,
+    "memory_mib": 512,
+    "disk_mib": 3072,
+    "trials": 145,
+    "attempt_seconds": 120,
+    "retries": 1
+  }
+}

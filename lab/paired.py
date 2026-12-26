@@ -1,0 +1,166 @@
+"""Closed-loop mixed file trials. A job owns both measurements or neither."""
+
+import json
+import math
+from statistics import median, quantiles
+
+from . import evidence as e
+
+POLICIES = ("lru", "clock", "direct", "scan-resistant")
+MEASURES = {
+    "file_bytes": ("all", "file_bytes"), "A_p99_ns": ("A", "p99_ns"),
+    "A_requests_per_second": ("A", "requests_per_second"),
+    "B_p99_ns": ("B", "p99_ns"), "B_requests_per_second": ("B", "requests_per_second"),
+    "B_requests": ("B", "requests"), "p99_ns": ("all", "p99_ns"),
+    "requests_per_second": ("all", "requests_per_second"),
+    "scan_seconds": (None, "scan_seconds"), "cpu_seconds": (None, "cpu_seconds"),
+    "peak_rss_bytes": (None, "peak_rss_bytes"), "device_bytes": (None, "device_bytes"),
+}
+
+
+def jobs(config, inputs):
+    for depth in config["depths"]:
+        base = dict(depth=depth, inputs=inputs, seed=config["seeds"][0])
+        for stage, names, n in [
+            ("calibration", ["clock"], 3),
+            ("noise", ["same"], config["pairs"]),
+            ("comparison", config["candidates"], config["pairs"]),
+            ("overhead", POLICIES, config["pairs"]),
+        ]:
+            for repeat in range(n):
+                for name in names:
+                    yield dict(**base, stage=stage, variant=name, repeat=repeat,
+                               candidate_first=bool(repeat % 2))
+
+
+def reference(pairs):
+    """Calibration is complete before the first A/A pair."""
+    e.require(len(pairs) == 3, "calibration")
+    return min(("lru", "clock"), key=lambda name: median(p[name] for p in pairs))
+
+
+def bind(history, req):
+    stage, variant = req["stage"], req["variant"]
+    if req["job"]:
+        prepared = history.latest[0]
+        e.require(prepared["state"] == "accepted", "preparation")
+        req["source"] = prepared["payload"]["source"]
+    ref = "lru"
+    if stage != "calibration":
+        pairs = []
+        for i, job in enumerate(history.jobs):
+            if job["depth"] == req["depth"] and job["stage"] == "calibration":
+                result = history.latest[i]
+                e.require(result["state"] == "accepted", "calibration")
+                row = result["payload"]["scores"][0]
+                pairs.append(dict(lru=row["reference"], clock=row["value"]))
+        ref = reference(pairs)
+    if stage == "overhead":
+        ref = variant
+    candidate = {"same": ref, "other-control": "clock" if ref == "lru" else "lru"}.get(variant, variant)
+    req.update(reference=ref, candidate=candidate)
+    return req
+
+
+def verify_row(row, request, name, allocation, observed, binding):
+    e.require(set(row) == {"policy", "depth", "seconds", "warm_seconds", "scan_seconds",
+                          "cpu_seconds", "peak_rss_bytes", "cache_bytes", "slots",
+                          "metadata_and_flights_bytes", "warmup", "A", "B", "all", "device_bytes",
+                          "os_cache_hits", "errors", "timeouts", "job"} |
+              ({"diagnosis"} if observed else set()))
+    e.require(row["job"] == binding and row["policy"] == name and row["depth"] == request["depth"],
+              "identity")
+    small = request["profile"] == "small"
+    a, b, slots = (100000, 32768, 4096) if small else (1000, 256, 32)
+    e.require([row["cache_bytes"], row["slots"]] == allocation
+              and 0 <= row["slots"] * 8192 <= row["cache_bytes"] <= slots * 8192
+              and row["metadata_and_flights_bytes"] == row["cache_bytes"] - 8192 * row["slots"],
+              "allocation")
+    e.require(row["errors"] == row["timeouts"] == 0 and row["device_bytes"] is None
+              and row["os_cache_hits"] is None and 0 < row["scan_seconds"] <= row["seconds"]
+              and 0 < row["warm_seconds"] and row["B"]["file_reads"] == b, "metric")
+    for section, n in (("A", a), ("B", b), ("all", a+b), ("warmup", a//5)):
+        part = row[section]
+        seconds = row["warm_seconds" if section == "warmup" else "seconds"]
+        e.require(set(part) == {"file_reads", "cache_hits", "shared", "file_bytes", "requests",
+                               "p50_ns", "p95_ns", "p99_ns", "requests_per_second"})
+        e.require(all(type(v) is int and v >= 0 for k, v in part.items() if k != "requests_per_second")
+                  and n == part["requests"] == part["file_reads"] + part["cache_hits"] + part["shared"]
+                  and (name != "direct" or part["file_reads"] == n)
+                  and (request["depth"] > 1 or part["shared"] == 0)
+                  and part["file_bytes"] == part["file_reads"] * 8200
+                  and part["p50_ns"] <= part["p95_ns"] <= part["p99_ns"] <= seconds * 1e9 + 1
+                  and math.isclose(part["requests_per_second"], n / seconds, rel_tol=1e-12), "metric")
+    for field in ("file_reads", "cache_hits", "shared"):
+        e.require(row["A"][field] + row["B"][field] == row["all"][field], "metric")
+    for field in ("cpu_seconds", "peak_rss_bytes"):
+        v = row[field]
+        e.require(v is None or (type(v) in (float, int) and math.isfinite(v)
+                                and v >= int(field == "peak_rss_bytes")), "metric")
+    if observed and name != "direct":
+        diag = row["diagnosis"]["actual"]
+        e.require(diag["reads"] == row["all"]["file_reads"]
+                  and diag["followers"] == row["all"]["shared"], "replay")
+
+
+def measure(directory, request, build, execute):
+    args = [request["profile"], str(request["seed"])]
+    if not request["job"]:
+        folder = directory / "source"
+        proof = json.loads(execute(["__prepare", folder, *args], verify=True))
+        e.check_run(folder, request, build)
+        source = dict(attempt=request["attempt"], allocation=proof["allocation"],
+                      sha256=e.file_hash([folder / "pages.andar"]))
+    else:
+        source = request["source"]
+        folder = directory.parent / f'0-{source["attempt"]}' / "source"
+        e.require(e.file_hash([folder / "pages.andar"]) == source["sha256"], "snapshot")
+    members = {}
+    order = ("candidate", "reference") if request["candidate_first"] else ("reference", "candidate")
+    for role in order:
+        name = request[role]
+        observed = role == "candidate" and request["stage"] == "overhead"
+        cmd = ["__trial", folder, *args, name, str(request["depth"])]
+        if observed:
+            cmd.append(directory / "order.csv")
+        binding = e.digest([request, role])
+        raw = execute(cmd, binding=binding)
+        (directory / f"{role}.json").write_bytes(raw)
+        row = json.loads(raw)
+        verify_row(row, request, name, source["allocation"][name], observed, binding)
+        members[role] = row
+    scores = []
+    for metric, (part, key) in MEASURES.items():
+        values = {role: (row[part] if part else row)[key] for role, row in members.items()}
+        scores.append(dict(workload="mixed", candidate=request["candidate"], metric=metric,
+                           reference=values["reference"], value=values["candidate"]))
+    return scores, dict(source=source, members=members)
+
+
+def statistics(deltas, noise, exact=False):
+    """Paired, inclusive IQR. Freeze the central A/A band before evaluation."""
+    values = [v for v in deltas if v is not None]
+    count = len(values)
+    result = dict(count=count, median=None, low=None, high=None, tolerance=None,
+                  outcome="inconclusive")
+    if not count:
+        return result
+
+    def bounds(xs):
+        return quantiles(xs, method="inclusive")[::2] if len(xs) > 1 else (xs[0], xs[0])
+
+    low, high = bounds(values)
+    result.update(median=median(values), low=low, high=high)
+    if not exact and (len(noise) < 5 or None in noise):
+        return result
+    tol = 0 if exact else max(map(abs, bounds(noise)))
+    result.update(tolerance=tol)
+    if count != len(deltas) or (not exact and (count < 5 or tol > 5)):
+        return result
+    if low > tol:
+        result.update(outcome="improved")
+    elif high < -tol:
+        result.update(outcome="regressed")
+    elif low >= -tol and high <= tol:
+        result.update(outcome="unchanged")
+    return result

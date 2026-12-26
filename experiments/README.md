@@ -178,3 +178,49 @@ account separately for fill order and overlapping misses. Compare detector
 resets, scan admissions, A misses and source bytes. Serial replay alone
 cannot reproduce concurrent latency. Compare instrumented and uninstrumented
 builds before attributing an effect to the detector, lock or scheduler.
+
+## Mixed order study
+
+Hypothesis for [4a](concurrency.json) · Concurrent lookups may break the
+sequential detector and admit more B pages. Contention may offset reduced
+file traffic even when admission is effective. Hold the engine fixed.
+Run the [coordinator](campaigns.md#run-locally) with `experiments/concurrency.json`
+and alias `order`. Use a quiet host. Keep Windows and WSL2 runs separate
+and sequential. Budget 1,800 worker seconds, 18,000 reserved CPU seconds,
+512 MiB RSS, 3 GiB artifacts and 145 attempts including retries. The first
+attempt includes source creation, validation of every page and untimed
+full-answer replays for all four paths at all three depths. Check the
+snapshot digest before every subsequent pair. The source fits in RAM.
+
+Use small mixed seed 42, 32 MiB including cache and flights, fresh readers,
+identical warmup and closed-loop demand. At each depth (1 and 16 primary,
+4 diagnostic), pair LRU with CLOCK three times for separate calibration.
+Freeze the lower median file byte reference, breaking ties with LRU.
+Run five reference A/A pairs first. Then interleave five pairs each for
+the other cached control, direct buffered reads and scan-resistant.
+Finally pair each of the four paths with its own observed version five
+times. Reverse each comparison on alternate repeats. Preserve both raw
+members in the journal. Count incomplete pairs only as attempts.
+
+Report median and inclusive quartiles of paired signed improvements.
+Use the larger absolute A/A quartile as the tolerance for each metric,
+frozen before interpretation. A tolerance over five percentage points,
+fewer than five pairs, missing data or partial band overlap yields an
+inconclusive comparison. The target requires a median byte gain of at
+least 20%, no unresolved guardrail and no greater than 5% median
+degradation in A p99 or A throughput. Require all B pages and at most
+10 seconds from first B dispatch to last B completion per member.
+B requests/s uses the entire measured interval, as does A requests/s.
+This study alone cannot select a default across other workloads.
+
+Each private order.csv joins original zero-based sequence and key to
+dispatch after claim, mutex lookup, source return, publication under the
+mutex and caller completion. Zero means absent. Flight IDs use the leader
+lookup. Count scan discontinuities after the first B page. Replay original,
+dispatch and lookup order with immediate fills, then replay actual interleaved
+lookups and publications and check hit, admission, fill and shared counts.
+A misses include followers. File bytes exclude shared reads. Lock times are
+sums across threads. Condition waits include reacquisition. Copy counts are
+logical 8 KiB transfers into or out of cache and shared buffers. Actual CPU
+copy instructions and scheduler causes remain unknown. Observer overhead
+includes collecting and merging records but excludes CSV output and replay.

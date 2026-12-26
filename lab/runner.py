@@ -6,7 +6,7 @@ import subprocess
 import sys
 import time
 
-from . import evidence as e
+from . import evidence as e, paired
 from .history import (History, MIB, STOPS, append, finish, single_worker, transaction)
 
 
@@ -52,9 +52,14 @@ def reserve(db, root, name):
         append(db, name, "finished")
         return None
     remaining = h.remaining()
-    req = h.request(i)
+    try:
+        req = h.request(i)
+    except e.Invalid as exc:
+        append(db, name, "exhausted", reason=str(exc))
+        return None
     # Charge all benchmark lanes plus a helper for the full elapsed time.
-    lanes = 2
+    prepare = req["layer"] == "buffered" and not i
+    lanes = 17 if prepare else req.get("depth", 1) + 1
     duration = min(h.limits["attempt_seconds"], remaining["seconds"],
                    remaining["cpu_seconds"] / lanes)
     disk = min(h.limits["disk_mib"] * MIB - footprint(root / name),
@@ -64,7 +69,7 @@ def reserve(db, root, name):
         reason = "trials"
     elif duration <= 0:
         reason = "time" if remaining["seconds"] <= 0 else "cpu"
-    elif disk < 64 * MIB:
+    elif disk < (600 if prepare and req["profile"] == "small" else 64) * MIB:
         reason = "disk"
     elif h.limits["memory_mib"] < 64:
         reason = "memory"
@@ -105,11 +110,11 @@ def attempt(db, root, plan, reservation):
         if state == "cancel":
             raise Stop("cancel")
 
-    def execute(args, verify=False):
+    def execute(args, verify=False, binding=None):
         nonlocal peak
         check()
         e.require(e.file_hash([e.BENCH]) == plan["identity"]["build"]["binary_sha256"], "build")
-        env = dict(os.environ, ANDAR_JOB=e.digest(request))
+        env = dict(os.environ, ANDAR_JOB=binding or e.digest(request))
         # Redirect instead of polling a pipe that could fill before the child exits.
         with (directory / "stderr.log").open("ab") as log, (directory / "output").open("w+b") as output:
             with subprocess.Popen([e.BENCH, *args], stdout=output, stderr=log, env=env) as proc:
@@ -134,9 +139,14 @@ def attempt(db, root, plan, reservation):
                 return output.read()
 
     state, reason, scores = "accepted", None, []
+    evidence = {}
     try:
         directory.mkdir(parents=True)
-        scores = e.simulation(directory / "run", request, plan["identity"]["build"], execute)
+        build = plan["identity"]["build"]
+        if request["layer"] == "buffered":
+            scores, evidence = paired.measure(directory, request, build, execute)
+        else:
+            scores = e.simulation(directory / "run", request, build, execute)
         check()
     except e.Invalid as exc:
         state, reason = "invalid", str(exc)
@@ -151,7 +161,7 @@ def attempt(db, root, plan, reservation):
     elapsed = time.monotonic() - start
     with transaction(db):
         finish(db, request, state, elapsed, elapsed * lanes, reason,
-               scores if state == "accepted" else [], peak=peak)
+               scores if state == "accepted" else [], peak=peak, **evidence)
         if History(db, name).control not in STOPS:
             if state == "interrupted":
                 append(db, name, "pause")

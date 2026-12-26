@@ -6,7 +6,7 @@ import json
 import re
 import sqlite3
 
-from . import evidence as e
+from . import evidence as e, paired
 
 MIB = 1024 * 1024
 TERMINAL = ("accepted", "failed", "invalid", "interrupted", "cancelled", "expired")
@@ -14,12 +14,22 @@ STOPS = ("cancel", "exhausted", "finished")
 
 
 def validate(config):
+    buffered = config["layer"] == "buffered"
     e.require(set(config) == {"version", "campaign", "profile", "layer", "seeds",
-                              "reference", "candidates", "limits"})
+                              "reference", "candidates", "limits"} |
+              ({"pairs", "depths", "scan_limit_seconds"} if buffered else set()))
     e.require(type(config["version"]) is int and config["version"] == 1)
     e.require(re.fullmatch("[a-z][a-z0-9-]{0,31}", config["campaign"]))
-    e.require(config["profile"] in ("tiny", "small") and config["layer"] == "simulation")
-    e.require(config["reference"] == "lru" and config["candidates"] == list(e.CANDIDATES))
+    e.require(config["profile"] in ("tiny", "small") and config["layer"] in ("simulation", "buffered"))
+    if buffered:
+        e.require(config["reference"] == "calibrate" and len(config["seeds"]) == 1
+                  and config["candidates"] == ["other-control", "direct", "scan-resistant"]
+                  and type(config["pairs"]) is int and 5 <= config["pairs"] <= 50
+                  and type(config["scan_limit_seconds"]) is int and config["scan_limit_seconds"] > 0
+                  and config["depths"] and len(set(config["depths"])) == len(config["depths"])
+                  and all(type(d) is int and d in (1, 4, 16) for d in config["depths"]))
+    else:
+        e.require(config["reference"] == "lru" and config["candidates"] == list(e.CANDIDATES))
     seeds = config["seeds"]
     e.require(type(seeds) is list and 1 <= len(seeds) <= 1000 and
               all(type(s) is int and 0 <= s < 2**53 for s in seeds) and len(set(seeds)) == len(seeds))
@@ -83,6 +93,8 @@ def create(db, config):
     identity = e.identity()
     jobs = [dict(seed=s, inputs=e.input_hash(config["profile"], s, config["layer"]))
             for s in config["seeds"]]
+    if config["layer"] == "buffered":
+        jobs = list(paired.jobs(config, jobs[0]["inputs"]))
     append(db, config["campaign"], "created", config=config, identity=identity, jobs=jobs)
 
 
@@ -123,10 +135,11 @@ class History:
 
     def request(self, i):
         job = self.jobs[i]
-        return dict(version=1, campaign=self.config["campaign"], series=e.digest(self.plan),
+        req = dict(version=1, campaign=self.config["campaign"], series=e.digest(self.plan),
                     profile=self.config["profile"], layer=self.config["layer"],
                     reference=self.config["reference"], candidates=self.config["candidates"],
                     job=i, attempt=self.latest.get(i, {}).get("attempt", 0) + 1, **job)
+        return paired.bind(self, req) if req["layer"] == "buffered" else req
 
     def remaining(self):
         return dict(seconds=max(0, self.limits["seconds"] - self.seconds),
