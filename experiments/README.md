@@ -5,6 +5,10 @@ versioned schedules, two byte budgets for simulation and two additional
 policies. See the [private pilot](../docs/private-pool.md) for running
 independent studies on more than one computer.
 
+The [E4 and 4c design](local-search.md) freezes the single-host search,
+reference selection, noise extension and independent inputs. Use the
+[operating guide](campaigns.md#scheduled-local-search) to run it.
+
 
 The first sections describe the current CLI. The [campaign protocol](campaigns.md)
 and [comparison rules](#comparison-protocol) describe the local lab and future workers.

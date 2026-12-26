@@ -52,7 +52,26 @@ new policies lost on repeated scans. Keep the existing defaults.
 Use the [private pool guide](docs/private-pool.md) to enroll a reviewed
 Windows or Linux worker. Start with one local queue. Add separate physical
 hosts to run different experiments or verify one candidate independently.
-The website cannot submit work. Automatic search remains future work.
+The website cannot submit work.
+
+## Run an autonomous search
+
+Use the [single-host guide](experiments/campaigns.md#scheduled-local-search)
+for scheduled windows, total budgets and recovery. Windows and WSL2 share
+one worker slot. Use the same Windows account and keep `python.exe`
+available to WSL. This short check screens reviewed policies on both arms.
+
+```sh
+python -m lab.slot
+python -m lab.search --root runs/quick init check
+python -m lab.search --root runs/quick run
+python -m lab --root runs/quick serve
+```
+
+Open [the monitor](http://127.0.0.1:8765/). Choose a fresh root and the
+`series`, `night` or `continuous` preset for buffered trials, engine
+comparisons and independent checks. The [design](experiments/local-search.md)
+keeps the original controls, raw history and default behavior intact.
 
 [Monitor guide](docs/progress-website.md) · [Verification](AGENTS.md#verification) ·
 [Research plan](PLAN.md) · [Backlog](BACKLOG.md) ·

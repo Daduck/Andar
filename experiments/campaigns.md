@@ -3,7 +3,7 @@
 A campaign runs several competing solutions under the same rules and
 keeps the full history. The [standalone CLI](../README.md#run-the-experiment) also runs individual
 workloads. The [private worker pilot](../docs/private-pool.md) supports
-independent hosts. Scheduled rounds and search are future work.
+independent hosts. A [single-host search](#scheduled-local-search) can run unattended.
 
 ## Run locally
 
@@ -73,7 +73,91 @@ reconstructs its E1 requests and validates the whole receipt before
 committing scores. Distinct aliases preserve independent repetitions.
 Use [v2 controls](policy-study.md) for the expanded buffered policy set.
 
-## Leaving the lab running after E3 and E4
+## Scheduled local search
+
+Use one clean, pinned checkout. Launch from the repository root with
+Python 3.10+ and the same Rust prerequisites as above. WSL users need
+Windows Python available as `python.exe` through interop. Use `python3`
+for the Linux commands. The following release build uses the same slot
+as the workers.
+
+```sh
+python -m lab.slot
+python -m lab.search --root runs/check init check
+python -m lab.search --root runs/check run
+python -m lab.search --root runs/check verify
+```
+
+Choose one new root per experiment. For an overnight series run the
+following commands. The worker waits between windows in the foreground.
+
+```sh
+python -m lab.search --root runs/night init night --hours 22 6 --interval 60
+python -m lab.search --root runs/night run
+```
+
+Use a second terminal for `python -m lab --root runs/night serve` and
+open [the monitor](http://127.0.0.1:8765/). The server can restart independently.
+For a multi-day schedule the following example allows 48 occupied hours.
+
+```sh
+python -m lab.search --root runs/long init continuous --hours 20 7 --interval 3600 --seconds 172800 --cpu-seconds 2764800 --trials 21000 --memory-mib 1024 --disk-mib 16384
+python -m lab.search --root runs/long run
+```
+
+| Preset | Round cap per arm | Pairs before extension | Worker s | Lane s | Attempts | Disk MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| check | 4 | Screening only | 180 | 600 | 24 | 128 |
+| series | 6 | 5 | 3,600 | 60,000 | 1,200 | 5,120 |
+| night | 10 | 15 | 28,800 | 460,800 | 3,600 | 8,192 |
+| continuous | 12 | 101 | 172,800 | 2,764,800 | 21,000 | 16,384 |
+
+All presets stop when the finite plan ends. No automatic replenishment.
+Each arm has 120 occupied screening seconds and the same round cap.
+Default worker RSS cap is 1,024 MiB. Use `init --help` for overrides.
+Hours use UTC, inclusive start, exclusive end. The default is 0–24.
+An interval in seconds separates completed screening rounds. Five rounds
+without a new best in either arm end exploration by default. Change
+`--patience` before initialization. File validation then runs within
+the remaining total allowance. Each cell has three calibration pairs.
+Noisy or short A/A cells get four extra repeats. Mixed observer checks
+always use five pairs. Read the [preregistered design](local-search.md)
+before interpreting the results.
+
+### Operate and recover
+
+Use the same root throughout. Substitute the current root for `runs/night`.
+
+- `python -m lab.search --root runs/night status` reads the last state.
+- `python -m lab.search --root runs/night pause` drains one active attempt.
+  Wait for the worker to exit. Ctrl+C during a measurement interrupts it.
+- `python -m lab.search --root runs/night resume` starts the paused worker
+  in this terminal. After a crash or reboot use `run` on the same host,
+  checkout and binary. The journal charges the entire lost reservation
+  before the worker retries the job. A paused queue stays paused.
+- `python -m lab.search --root runs/night cancel` permanently stops the series.
+  Hard failures, including failed verification and exhausted disk, also
+  stop work. Keep the failed root. Correct the cause before starting a
+  separate campaign with its own allowance.
+- `python -m lab.search --root runs/night verify` replays the journal while
+  idle and reconciles each accepted snapshot, input digest, simulation,
+  pair and diagnostic totals with the retained files. This needs the whole
+  private folder. The website only needs its SQLite history.
+
+A trial is a control, candidate screen, snapshot, preflight or complete
+pair. Charge monotonic attempt time, including verification and failed
+attempts. Reserve up to 60 seconds for snapshots and preflights and 15
+otherwise. Do not start in the last minute of a window. The CPU allowance
+charges one lane per reader plus a helper for the duration, with one
+reader for serial work. Keep at least 16 MiB free beyond each reservation
+for the journal. Disk admission includes retained logical file sizes,
+journal pages and lost reservations. Allow extra filesystem space for
+allocation overhead and exports. RSS is sampled as in the local runner.
+Keep builds, manual checks and unrelated work outside measurement hours.
+Use the [guarded build](../docs/decisions/0008-local-search.md) on both
+operating systems. These limits assume trusted code and local storage.
+
+### Future multi-host operation
 
 The operator chooses allowed work, available hours, machine limits and an
 overall allowance for a series of rounds. Start a worker once and let it
@@ -130,13 +214,13 @@ Track execution separately from evaluation and promotion.
   or approve a replacement. A new baseline starts a new series. Preserve
   the old history and run an overlap comparison to explain the transition.
 
-## Iterative search after E4
+## Iterative search
 
 1. Freeze the reference, comparison rules, workloads and resource envelope.
    Establish noise and verify at least two reviewed variants.
 2. Run an exhaustive or seeded sample of approved parameter combinations.
    Save the search seed, completed combinations and next position for restart.
-3. In a separate equal-budget campaign, use verified development results to
+3. In the equal-budget adaptive arm, use verified development results to
    propose nearby variants. Reserve a share for unexplored ideas. Record
    lineage, rejected hypotheses and the reason for each selection.
 4. Screen by correctness and simulation before file trials. Eliminate

@@ -58,6 +58,33 @@ workload and reference that improved in both complete series. A metric
 can be confirmed while a different guardrail fails. The link never promotes
 a policy or combines measurements across runs.
 
+## Search monitor
+
+For a [local search](../experiments/campaigns.md#scheduled-local-search)
+use `python -m lab --root runs/night serve` or substitute your own root.
+Search history is reconstructed in a read transaction. Use `--include`
+for previous roots. Each search keeps its own score history and worker
+time. The controls below the search view apply to ordinary campaigns.
+
+- Check the current round, reservation, next eligible UTC start, time,
+  lane seconds, peak RAM, disk, outscored settings and lost attempts.
+  An old reservation prompts a worker check. Connected indicates a fresh
+  export. It does not prove a worker is alive.
+- Each arm shows the signed score at each step and its best to date.
+  Hourly gain uses the first shared anchor as zero. A short run can
+  produce a large, unstable hourly rate. Expand the selection history
+  for lineage and compare parameter effects at 16 and 32 MiB.
+- Switch between policy, engine, direct, calibration, A/A, observer cost
+  and independent checks. Read the medians, paired change, inclusive IQR
+  and noise band together. A cell can fail despite a positive median.
+  The descriptive frontier compares five observed costs within one
+  schedule, depth and reference. It excludes missing costs and cannot
+  establish a winner. Reserved cells use anonymous labels. Seeds,
+  schedule identities, raw pair files and input digests stay private.
+- A screen verifies deterministic simulated bytes. Only the file panel
+  shows buffered measurements. Independent checks never influence
+  candidate selection. Partial series cannot qualify for review.
+
 ## Delivery
 
 Start with a local read-only website at a stable URL on the coordinator.

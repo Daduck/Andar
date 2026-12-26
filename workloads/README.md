@@ -48,6 +48,12 @@ future keys, scan labels or answers to the policy.
 | 9 | recurring | Replace every eighth B request starting at zero with a cyclic key from a hot range one eighth the A hot width |
 | 10 | uniform | The v1 uniform A stream without B |
 | 11 | alone | The v1 mixed A stream without B |
+| 12 | order-32 | Shuffle B within consecutive groups of 32 for the E4 confirmation |
+
+IDs 0–11 remain the original development set. The [local search](../experiments/local-search.md)
+also reverses consecutive groups of 16 requests within each warm and
+measured phase of mixed during simulation. This replay never changes the
+trace format. ID 12 stays out of the scheduler's selection inputs.
 
 The permutation RNG is SplitMix64 seeded with the trial seed XOR
 `0x52324f5244455202`. Draw separately from A, swapping each descending

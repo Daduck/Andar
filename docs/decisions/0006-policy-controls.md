@@ -30,5 +30,7 @@ Keep the exact detector, LRU and CLOCK intact. Compare two alternatives.
 Share the existing arena and pin rules. Charge all arrays, policy state,
 indexes and flight buffers. Preserve equal-slot v1 as a regression fixture.
 Use a byte cap for the [new study](../../experiments/policy-study.md).
-Do not change synchronization, page ownership, storage format or I/O strategy.
+Hold synchronization, page ownership, storage format and I/O strategy
+fixed during policy comparisons. [0008](0008-local-search.md) adds
+separate LRU engine trials and bounded parameter choices.
 Discard a losing candidate by selecting another policy.

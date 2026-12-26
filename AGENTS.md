@@ -44,6 +44,12 @@ with OpenSSL on PATH. It creates temporary credentials and starts private
 loopback processes. This verifies recovery on one host. Use the [pilot](docs/private-pool.md)
 for distinct hardware. Never attach a private worker to CI.
 
+For E4, run `python -m lab.slot` to build under the shared Windows/WSL
+worker lock. Use the [check preset](experiments/campaigns.md#scheduled-local-search)
+and its offline reconciliation in a fresh root. Keep the same pinned
+checkout and environment across restarts. Serialize even unrelated builds
+and validation on this host. All timing and screening remains opt-in.
+
 For the optional browser check, serve a journal with at least one real
 accepted job. From the repository root, using Playwright CLI 0.1.27 with
 a local browser, run `playwright-cli open http://127.0.0.1:8765/` followed
