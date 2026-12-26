@@ -1,3 +1,4 @@
+mod file;
 mod report;
 use andar_bench::{
     environment,
@@ -115,6 +116,9 @@ fn compare(dir: &Path, policies: &str) -> io::Result<()> {
 
 fn main() -> io::Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
+    if args.first().is_some_and(|s| s == "__trial") {
+        return file::trial(&args[1..]);
+    }
     let mut options = std::collections::BTreeMap::new();
     for pair in args.get(1..).unwrap_or_default().chunks(2) {
         if pair.len() != 2 || options.insert(pair[0].as_str(), pair[1].as_str()).is_some() {
@@ -123,7 +127,7 @@ fn main() -> io::Result<()> {
     }
     let command = args.first().map(String::as_str).unwrap_or_default();
     let valid: &[&str] = match command {
-        "demo" => &["--out", "--profile", "--seed"],
+        "demo" | "file" => &["--out", "--profile", "--seed"],
         "verify" => &["--run"],
         "compare" => &["--run", "--policies"],
         _ => {
@@ -141,7 +145,7 @@ fn main() -> io::Result<()> {
             .ok_or(Error::other("missing directory"))?,
     );
     match command {
-        "demo" => demo(
+        "demo" | "file" => (if command == "file" { file::bench } else { demo })(
             dir,
             Profile::parse(options.get("--profile").unwrap_or(&"small"))?,
             options

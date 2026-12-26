@@ -1,0 +1,305 @@
+use andar_bench::{
+    environment,
+    workload::{self, Case, Event, Profile},
+};
+use andar_core::{
+    Key, PAGE,
+    cache::Policy,
+    reader::{Access, Reader},
+    store::{Layout, Page, Snapshot},
+};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::{self, Error, Write},
+    path::Path,
+    process::Command,
+    sync::atomic::{AtomicUsize, Ordering},
+    thread,
+    time::Instant,
+};
+
+fn word(seed: u64, key: Key, position: usize) -> [u8; 8] {
+    // Alternating constant, short-run and high-entropy pages.
+    let index = match key.block % 3 {
+        0 => 0,
+        1 => position / 16,
+        _ => position,
+    };
+    let mut x = (seed ^ workload::identity(key))
+        .wrapping_add((index as u64).wrapping_mul(0x9e3779b97f4a7c15));
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
+    (x ^ (x >> 31)).to_le_bytes()
+}
+fn payload(seed: u64, key: Key) -> Page {
+    let mut page = [0; PAGE];
+    for (i, dest) in page.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+        *dest = word(seed, key, i);
+    }
+    page
+}
+fn validate(seed: u64, key: Key, page: &Page) -> io::Result<()> {
+    for (i, bytes) in page.as_chunks::<8>().0.iter().enumerate() {
+        if *bytes != word(seed, key, i) {
+            return Err(Error::other(format!("wrong bytes for {key:?} at word {i}")));
+        }
+    }
+    Ok(())
+}
+
+enum Engine {
+    Direct(Snapshot),
+    Cached(Box<Reader>),
+}
+impl Engine {
+    fn open(dir: &Path, layout: Layout, name: &str, budget: usize) -> io::Result<Self> {
+        let file = Snapshot::open(&dir.join("pages.andar"), layout)?;
+        if name == "direct" {
+            return Ok(Self::Direct(file));
+        }
+        let policy = Policy::ALL
+            .into_iter()
+            .find(|p| p.name() == name)
+            .ok_or(Error::other("unknown policy"))?;
+        Ok(Self::Cached(Box::new(Reader::new(file, policy, budget)?)))
+    }
+    fn read(&self, key: Key) -> io::Result<(Page, Access)> {
+        match self {
+            Self::Direct(s) => Ok((s.read(key)?, Access::Source)),
+            Self::Cached(r) => r.read(key),
+        }
+    }
+    fn allocation(&self) -> (usize, usize) {
+        match self {
+            Self::Direct(_) => (0, 0),
+            Self::Cached(r) => r.allocation(),
+        }
+    }
+}
+
+struct Sample {
+    db: u32,
+    ns: u64,
+    access: Access,
+}
+
+fn execute(
+    engine: &Engine,
+    events: &[Event],
+    depth: usize,
+    check: Option<u64>,
+) -> io::Result<Vec<Sample>> {
+    let next = AtomicUsize::new(0);
+    thread::scope(|scope| {
+        let mut jobs = Vec::new();
+        for _ in 0..depth {
+            jobs.push(scope.spawn(|| -> io::Result<Vec<Sample>> {
+                let mut samples = Vec::with_capacity(events.len() / depth);
+                while let Some(event) = events.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let start = Instant::now();
+                    let (page, access) = engine.read(event.key).map_err(|e| {
+                        Error::new(e.kind(), format!("read {} {:?}: {e}", event.seq, event.key))
+                    })?;
+                    std::hint::black_box(&page);
+                    let ns = start.elapsed().as_nanos() as u64;
+                    if let Some(seed) = check {
+                        validate(seed, event.key, &page)?;
+                    }
+                    samples.push(Sample {
+                        db: event.key.dataset,
+                        ns,
+                        access,
+                    });
+                }
+                Ok(samples)
+            }));
+        }
+        let mut samples = Vec::new();
+        for job in jobs {
+            samples.extend(job.join().map_err(|_| Error::other("reader panicked"))??);
+        }
+        if samples.len() != events.len() {
+            return Err(Error::other("incomplete trial"));
+        }
+        Ok(samples)
+    })
+}
+
+fn metrics() -> (Option<f64>, Option<u64>) {
+    let python = if cfg!(windows) { "python" } else { "python3" };
+    Command::new(python)
+        .args([
+            "-I",
+            "-c",
+            include_str!("metrics.py"),
+            &std::process::id().to_string(),
+        ])
+        .output()
+        .ok()
+        .and_then(|out| serde_json::from_slice(&out.stdout).ok())
+        .unwrap_or_default()
+}
+
+fn summarize(samples: &[Sample], db: u32, seconds: f64) -> Value {
+    let mut times = Vec::new();
+    let (mut reads, mut hits, mut shared) = (0u64, 0u64, 0u64);
+    for s in samples.iter().filter(|s| db == 0 || s.db == db) {
+        times.push(s.ns);
+        match s.access {
+            Access::Hit => hits += 1,
+            Access::Source => reads += 1,
+            Access::Shared => shared += 1,
+        }
+    }
+    times.sort_unstable();
+    let at = |n: usize| times[(n * times.len()).div_ceil(100) - 1];
+    json!({"requests":times.len(),"cache_hits":hits,"file_reads":reads,"shared":shared,
+        "requests_per_second":times.len() as f64/seconds,
+        "file_bytes":reads*(PAGE+8) as u64,"p50_ns":at(50),"p95_ns":at(95),"p99_ns":at(99)})
+}
+
+fn events(dir: &Path, p: Profile, seed: u64) -> io::Result<Vec<Event>> {
+    workload::decode(
+        p,
+        seed,
+        Case::Mixed,
+        &fs::read(dir.join("mixed.trace"))?,
+        &fs::read(dir.join("mixed.oracle"))?,
+    )
+}
+
+// One fresh process per variant makes the process high-water mark meaningful.
+pub fn trial(args: &[String]) -> io::Result<()> {
+    let [path, profile, seed, name, depth] = args else {
+        return Err(Error::other("invalid trial"));
+    };
+    let dir = Path::new(path);
+    let p = Profile::parse(profile)?;
+    let seed = seed.parse().map_err(Error::other)?;
+    let depth = depth.parse().map_err(Error::other)?;
+    if ![1, 4, 16].contains(&depth) {
+        return Err(Error::other("invalid depth"));
+    }
+    let layout = Layout {
+        generation: seed,
+        half: p.half,
+    };
+    let trace = events(dir, p, seed)?;
+    let budget = p.slots * PAGE;
+    let engine = Engine::open(dir, layout, name, budget)?;
+    let (allocated, slots) = engine.allocation();
+    if allocated > budget {
+        return Err(Error::other("cache budget exceeded"));
+    }
+    let (warm, measured) = trace.split_at(p.warm() as usize);
+    let start = Instant::now();
+    let warmup = execute(&engine, warm, depth, None)?;
+    let warm_seconds = start.elapsed().as_secs_f64();
+    let (before, _) = metrics();
+    let start = Instant::now();
+    let samples = execute(&engine, measured, depth, None)?;
+    let seconds = start.elapsed().as_secs_f64();
+    let (after, peak) = metrics();
+    let cpu = before.zip(after).map(|(a, b)| b - a);
+    let row = json!({"policy":name,"depth":depth,"seconds":seconds,"cpu_seconds":cpu,"peak_rss_bytes":peak,
+        "cache_bytes":allocated,"slots":slots,"metadata_and_flights_bytes":allocated-slots*PAGE,
+        "warmup":summarize(&warmup,0,warm_seconds),"warm_seconds":warm_seconds,
+        "all":summarize(&samples,0,seconds),"A":summarize(&samples,1,seconds),"B":summarize(&samples,2,seconds),
+        "device_bytes":null,"os_cache_hits":null,"errors":0,"timeouts":0});
+    println!("{row}");
+    Ok(())
+}
+
+pub fn bench(dir: &Path, p: Profile, seed: u64) -> io::Result<()> {
+    let layout = Layout {
+        generation: seed,
+        half: p.half,
+    };
+    let env = environment::prepare(dir, layout.file_bytes() + (16 << 20))?;
+    let failure = dir.join("failures.jsonl");
+    fs::write(&failure, "")?;
+    let input = json!({"mode":"buffered file","profile":p.name,"seed":seed,"format":1,
+        "budget":p.slots*PAGE,"file_bytes":layout.file_bytes(),"payload_bytes":u64::from(p.half)*2*PAGE as u64,
+        "os_cache":"uncontrolled after writing and verification","environment":env});
+    fs::write(dir.join("run.json"), serde_json::to_string_pretty(&input)?)?;
+    if let Err(e) = compare(dir, p, layout) {
+        fs::write(
+            failure,
+            json!({"step":"file","error":e.to_string()}).to_string(),
+        )?;
+        return Err(e);
+    }
+    println!("Verified files and completed trials in {}", dir.display());
+    Ok(())
+}
+
+fn compare(dir: &Path, p: Profile, layout: Layout) -> io::Result<()> {
+    let seed = layout.generation;
+    let path = dir.join("pages.andar");
+    layout.create(&path, |key| Ok(payload(seed, key)))?;
+    let source = Snapshot::open(&path, layout)?;
+    for key in layout.keys() {
+        validate(seed, key, &source.read(key)?)?;
+    }
+    let (trace, oracle) = workload::encode(p, seed, Case::Mixed);
+    fs::write(dir.join("mixed.trace"), trace)?;
+    fs::write(dir.join("mixed.oracle"), oracle)?;
+    let trace = events(dir, p, seed)?;
+    let mut results = fs::File::create_new(dir.join("results.jsonl"))?;
+    let mut csv = fs::File::create_new(dir.join("summary.csv"))?;
+    writeln!(
+        csv,
+        "depth,policy,repeat,requests,cache_hits,shared,file_reads,file_bytes,p50_ns,p95_ns,p99_ns,A_p99_ns,B_p99_ns,cpu_seconds,peak_rss_bytes,requests_per_second"
+    )?;
+    for depth in [1, 4, 16] {
+        for (index, name) in ["lru", "lru", "direct", "clock", "scan-resistant"]
+            .into_iter()
+            .enumerate()
+        {
+            if index != 1 {
+                let engine = Engine::open(dir, layout, name, p.slots * PAGE)?;
+                execute(&engine, &trace, depth, Some(seed))?;
+            }
+            let output = Command::new(std::env::current_exe()?)
+                .arg("__trial")
+                .arg(dir)
+                .args([p.name, &seed.to_string(), name, &depth.to_string()])
+                .output()?;
+            if !output.status.success() {
+                return Err(Error::other(
+                    String::from_utf8_lossy(&output.stderr).to_string(),
+                ));
+            }
+            let mut row: Value = serde_json::from_slice(&output.stdout)?;
+            let repeat = if index == 1 { 2 } else { 1 };
+            row["repeat"] = json!(repeat);
+            let all = &row["all"];
+            if row["A"]["requests"] != p.points
+                || row["B"]["requests"] != p.half
+                || row["B"]["file_reads"] != p.half
+            {
+                return Err(Error::other("file trial lost requests or scan reads"));
+            }
+            writeln!(results, "{row}")?;
+            writeln!(
+                csv,
+                "{depth},{name},{repeat},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+                all["requests"],
+                all["cache_hits"],
+                all["shared"],
+                all["file_reads"],
+                all["file_bytes"],
+                all["p50_ns"],
+                all["p95_ns"],
+                all["p99_ns"],
+                row["A"]["p99_ns"],
+                row["B"]["p99_ns"],
+                row["cpu_seconds"],
+                row["peak_rss_bytes"],
+                all["requests_per_second"]
+            )?;
+        }
+    }
+    Ok(())
+}
