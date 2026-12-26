@@ -33,6 +33,14 @@ def measures(req):
     }
 
 
+def contrast(metric, workload, reference, value):
+    if metric.startswith("B_") and workload in ("alone", "uniform"):
+        return None, None, None
+    if metric in ("shared", "slots"):
+        return reference, value, None
+    return reference, value, e.improvement(reference, value, metric.endswith(("per_second", "_cache_hits")))
+
+
 def jobs(config, inputs):
     overhead = POLICIES
     if config["version"] == 2:

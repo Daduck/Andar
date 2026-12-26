@@ -66,10 +66,7 @@ def summarize(h):
             for metric, value in summary.items():
                 values.setdefault(metric, [None, None])[int(role == "candidate")] = value
         for metric, (left, right) in values.items():
-            missing = metric.startswith("B_") and not members["reference"]["B"]["requests"]
-            if missing:
-                left = right = None
-            delta = e.improvement(left, right, metric.endswith(("per_second", "_cache_hits")))
+            left, right, delta = paired.contrast(metric, h.config["workload"], left, right)
             record = dict(**attempt, metric=metric, baseline=left, measured=right, delta=delta)
             pairs.append(record)
             groups[a["depth"], a["stage"], a["candidate"], metric].append(record)
@@ -93,10 +90,14 @@ def report(root):
         for run in json.loads(serial.read_bytes())["results"]:
             for order, records in run["orders"].items():
                 reference = next(r["source_bytes"] for r in records if r["policy"] == "lru")
+                control = min((r for r in records if r["policy"] in ("lru", "clock")),
+                              key=lambda row: (row["source_bytes"], row["policy"] != "lru"))
                 for record in records:
                     rows.append(dict(workload=run["workload"], seed=run["seed"], kib=run["kib"],
                                      observation=run["observation"], order=order, **record,
-                                     lru_delta=e.improvement(reference, record["source_bytes"])))
+                                     lru_delta=e.improvement(reference, record["source_bytes"]),
+                                     control=control["policy"], control_bytes=control["source_bytes"],
+                                     delta=e.improvement(control["source_bytes"], record["source_bytes"])))
         save(root / "serial.csv", rows)
     if not (root / "history.sqlite").exists():
         return

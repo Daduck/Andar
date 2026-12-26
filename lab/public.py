@@ -59,8 +59,8 @@ def scores(req, data):
                 e.require((raw[part] if part else raw)[k] == value, "metric")
             else:
                 e.require(type(value) is int and value % 8192 == 0)
-        delta = e.improvement(row["reference"], row["value"], metric.endswith(("per_second", "_cache_hits")))
-        yield dict(**row, delta=delta)
+        left, right, delta = paired.contrast(metric, row["workload"], row["reference"], row["value"])
+        yield dict(row, reference=left, value=right, delta=delta)
     e.require(not expected, "incomplete")
 
 

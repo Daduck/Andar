@@ -9,6 +9,12 @@ from . import evidence as e, history, paired, public, report, runner
 
 
 class Study(unittest.TestCase):
+    def test_missing_and_neutral_metrics(self):
+        for metric in ("slots", "shared"):
+            self.assertEqual(paired.contrast(metric, "mixed", 8, 12), (8, 12, None))
+        self.assertEqual(paired.contrast("B_p99_ns", "alone", 0, 0), (None, None, None))
+        self.assertEqual(paired.contrast("A_cache_hits", "mixed", 8, 12), (8, 12, 50))
+
     def test_serial(self):
         for name in paired.WORKLOADS:
             args = [e.BENCH, "__simulate", "tiny", "42", name, "256"]
