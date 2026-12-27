@@ -8,8 +8,8 @@ METRICS = tuple(paired.measures({"version": 4}))
 PASS = ("control guardrails met", "mixed target met")
 
 
-def compact(view):
-    cfg = plan.definitions()[view["alias"]]
+def compact(view, *, study=plan):
+    cfg = study.definitions()[view["alias"]]
     e.require(view["state"] == "finished" and view["total"] == len(view["attempts"]))
     costs = defaultdict(float)
     groups = defaultdict(list)

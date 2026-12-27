@@ -76,3 +76,20 @@ to stop or resume new claims. Restart foreground processes on the same
 revision with the same roots. Interrupting the driver does not suspend
 leases or extend the cutoff. Check contact gaps and eligibility offline.
 Keep incomplete runs. No worker may restart an invalid study automatically.
+
+## Review
+
+After drain, use the review checkout containing the audit tool. Keep the
+original worker roots for independent regeneration. Use the same coordinator
+and north paths as above.
+
+```sh
+python -m lab.scale_audit runs/coord --original WORK/job-scale-recovery-1/outbox.json
+python -m lab --root runs/coord export
+```
+
+The audit reconstructs accepted proofs, checks the original late result
+separately, verifies contact and overlap requirements and reports throughput
+both through cutoff and over the common completed input prefix. Confirm
+physical separation independently. Compare consecutive offline exports
+after all processes stop updating the journal.

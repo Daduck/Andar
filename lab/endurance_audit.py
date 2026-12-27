@@ -33,10 +33,10 @@ def matched(results):
                                    for m in ("solo", "dual")})
 
 
-def replay(db, isolated, task, row, identity, log):
+def replay(db, isolated, task, row, identity, log, *, study=plan):
     name = row["name"]
     spec = json.loads(task["spec"])
-    cfg = plan.definitions()[name]
+    cfg = study.definitions()[name]
     local = h.History(db, name)
     e.require(local.config == spec["config"] == cfg and local.plan["identity"] == identity)
     e.require(local.jobs == spec["jobs"] == list(plan.jobs(cfg, local.jobs[0]["inputs"])))
@@ -53,7 +53,7 @@ def replay(db, isolated, task, row, identity, log):
     start = row["started"]
     end = log[name, "accepted"]["at"]
     e.require(start <= log[name, "active"]["at"] < end)
-    return (start, end), view.compact(public.project(local, row["alias"]))
+    return (start, end), view.compact(public.project(local, row["alias"]), study=study)
 
 
 def analysis(campaigns, spans, start, end):
