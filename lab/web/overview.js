@@ -51,6 +51,7 @@ function showPools(pools) {
       pool.pace.campaigns+" campaigns · "+fmt(pool.pace.per_hour,1)+
       " jobs per wall hour through last acceptance, including idle time and retries"));
     section.append(balance,entries);
+    if (pool.sustained) section.append(sustainedPanel(pool,i,open));
     if (pool.replication?.length) {
       const review = agreementTable(pool.replication,i);
       review.open = open.has(review.id);

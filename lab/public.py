@@ -1,7 +1,7 @@
 """Allowlisted projection of trusted local journals. Never publish raw event payloads."""
 
 from collections import defaultdict
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import datetime
 import json
 import math
@@ -198,15 +198,28 @@ def confirm(db, name, against):
         history.append(db, name, "confirmation", against=against)
 
 
-def snapshot(roots):
-    from . import overview, search_view
+@contextmanager
+def reader(uri):
+    with closing(sqlite3.connect(uri, uri=True)) as live:
+        live.row_factory = sqlite3.Row
+        if not live.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='contacts'").fetchone():
+            live.execute("BEGIN")
+            yield live
+            return
+        # A long projection must never hold a read transaction over renewals.
+        with closing(sqlite3.connect(":memory:")) as copy:
+            live.backup(copy, pages=256)
+            copy.row_factory = sqlite3.Row
+            yield copy
+
+
+def snapshot(roots, cache=None):
+    from . import endurance_view, fleet, overview, search_view
     searches, cohorts = [], {}
     campaigns, machines, seen, pools = [], {}, set(), []
     for root in roots:
         uri = (root / "history.sqlite").resolve().as_uri() + "?mode=ro"
-        with closing(sqlite3.connect(uri, uri=True)) as db:
-            db.row_factory = sqlite3.Row
-            db.execute("BEGIN")
+        with reader(uri) as db:
             search = search_view.project(db, len(searches) + 1, cohorts)
             if search:
                 searches.append(search)
@@ -214,6 +227,25 @@ def snapshot(roots):
             view = overview.project(db, len(pools) + 1, assignments)
             if view:
                 pools.append(view)
+            if view and "group_budget" in (opts := fleet.settings(db)):
+                summaries = []
+                for (name,) in db.execute("SELECT campaign FROM events WHERE state='created' ORDER BY seq"):
+                    machine = assignments[name]
+                    key = (uri, name, machine)
+                    # Only the live reader caches immutable accepted projections.
+                    # Offline exports always revalidate the complete journal.
+                    if cache is None or key not in cache:
+                        record = history.History(db, name)
+                        e.require(record.config == endurance.definitions()[name])
+                        summary = endurance_view.compact(project(record, machine))
+                        if cache is not None:
+                            cache[key] = summary
+                    else:
+                        summary = cache[key]
+                    summaries.append(summary)
+                e.require(len(summaries) == len(assignments))
+                view["sustained"] = endurance_view.project(db, summaries, view, opts)
+                continue
             start = len(campaigns)
             profiles = set()
             for row in db.execute("SELECT campaign FROM events WHERE state='created' ORDER BY seq"):

@@ -62,7 +62,7 @@ function filters() {
     options(id, [...new Set(values)].map(v => [String(v), title(String(v))]), all);
   list("campaign", data.map(c => c.alias), "All campaigns");
   list("workload", ["mixed","alone","shift","uniform","scan",...data.map(c => c.workload || "mixed")], "All workloads");
-  list("candidate", ["scan-resistant","window-32","resident-2q","clock","lru","direct","q2","second-4096-8"], "All candidates");
+  list("candidate", ["scan-resistant","window-32","resident-2q","clock","lru","direct","q2","second-4096-8","shield-4","pace-8","weigh-3"], "All candidates");
   list("machine", data.map(c => c.machine), "All machines");
   list("layer", ["simulation","buffered"], "All layers");
   list("profile", ["small","tiny"], "All datasets");
@@ -323,7 +323,11 @@ async function refresh() {
       data = snapshot.campaigns;
       const searches = snapshot.searches || [];
       showSearches(searches);
-      for (const id of ["activity","progress","log"]) $(id).hidden = Boolean(searches.length && !data.length);
+      const compact = !data.length && (snapshot.pools || []).some(p => p.sustained);
+      for (const id of ["activity","progress","log"]) $(id).hidden = Boolean(compact || (searches.length && !data.length));
+      const links = document.querySelectorAll("nav a");
+      links[1].href = compact ? "#workers" : "#progress";
+      links[2].hidden = compact;
       filters();
       render();
       const latest = data.map(c => c.updated).concat(searches.map(c => new Date(c.utc*1000).toISOString()), (snapshot.pools || []).flatMap(p => p.log.map(r => r.time))).sort().at(-1);

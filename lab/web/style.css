@@ -123,6 +123,15 @@ footer{padding:35px 0}
 .s4{stroke:#00729e}.s5{stroke:#ae315e}
 .f4{fill:#00729e;background:#00729e}.f5{fill:#ae315e;background:#ae315e}
 #workers{margin:0 0 24px}
+.sustained{margin:26px 0}
+.sustained .worker>strong{display:block;font:600 19px/1.8 var(--mono)}
+.sustained select{max-width:100%}
+.sustained .line{margin-bottom:12px}
+.study-plot{background:var(--paper);border-radius:8px;padding:12px}
+.study-plot svg{display:block;width:100%;max-height:225px}
+.study-body{overflow-x:auto}
+.sustained small{display:block}
+.sustained .worker{min-width:0}
 .worker-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:12px;margin:12px 0}
 .worker,#workers details,#matrix{background:white;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
 .worker{padding:16px}

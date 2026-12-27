@@ -4,10 +4,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import threading
 
-from . import public
+from . import evidence, public
 
 ASSETS = Path(__file__).with_name("web")
-ROUTES = {"/reuse.js": ("reuse.js", "text/javascript"),
+ROUTES = {"/sustained.js": ("sustained.js", "text/javascript"),
+          "/reuse.js": ("reuse.js", "text/javascript"),
           "/search.js": ("search.js", "text/javascript"),
           "/overview.js": ("overview.js", "text/javascript"),
           "/mark.svg": ("mark.svg", "image/svg+xml"),
@@ -51,9 +52,13 @@ def serve(root, includes, port):
         stop = threading.Event()
 
         def refresh():
+            cache = {}
             while not stop.is_set():
                 try:
-                    server.snapshot = public.publish(root, includes), True
+                    # Avoid writing heartbeat-only changes to disk. Explicit
+                    # offline exports still rebuild and persist the projection.
+                    payload = public.snapshot([root, *includes], cache)
+                    server.snapshot = evidence.encode(payload).encode(), True
                 except Exception as exc:
                     # An invalid record or full disk must never expose an incomplete export.
                     server.snapshot = server.snapshot[0], False

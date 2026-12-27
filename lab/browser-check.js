@@ -8,7 +8,7 @@ async page => {
   expect(live.ok(), "missing snapshot");
   const actual = await live.json();
   const search = actual.searches?.[0];
-  expect(search?.accepted || actual.campaigns.some(c => c.attempts.some(a => a.state === "accepted")), "no real data");
+  expect(search?.accepted || actual.pools?.some(p=>p.sustained?.campaigns.length) || actual.campaigns.some(c => c.attempts.some(a => a.state === "accepted")), "no real data");
   if (search?.protocol === 3 && search.history.length) {
     expect(!/97000(381|399|427)|return-jitter|search_seed|sha256|\.andar/.test(JSON.stringify(search)), "private study data");
     for (const width of [1366,375]) {
@@ -106,6 +106,22 @@ async page => {
     tasks:[{name:"fixture-a",total:2,state:"active"}],
     log:[{time:"2026-01-03T10:00:00Z",name:"fixture-a",state:"late",generation:1,machine:"Linux 2"}],
     remaining:{seconds:30,cpu_seconds:60,trials:3,disk_mib:50}}];
+  const score = (median,outcome) => ({median,outcome,low:median-1,high:median+1,tolerance:2});
+  const fleet = sample.pools[0];
+  const study = fleet.sustained = {
+    window:{start:10,end:null,elapsed:100,contacts:[{machine:"Linux 1",gap:3},{machine:"Linux 2",gap:50}]},
+    changes:[{name:"primary-0-0",candidate:"shield-4",depth:16,reference:true,verdict:false,outcomes:[]}],
+    curve:[{unique:1,repeat:false},{unique:1,repeat:true}],campaigns:[]
+  };
+  for (const [i,worker] of fleet.workers.entries()) {
+    const name = "primary-0-"+i;
+    fleet.log.push({time:"2026-01-03T10:0"+i+":00Z",name,state:"accepted",machine:worker.machine});
+    study.campaigns.push({name,machine:worker.machine,workload:"mixed",purpose:"primary",
+      pairs:13,seconds:20,controls:{common:7,dedicated:8},
+      results:[{panel:"common",depth:16,candidate:"shield-4",reference:i?"clock":"lru",
+        decision:"byte target missed",metrics:{file_bytes:score(17,"improved"),
+          A_p99_ns:score(i?0:-8,i?"inconclusive":"regressed")}}]});
+  }
   const loss = structuredClone(sample.pools[0].replication[0]);
   loss.panel = "confirmation";
   loss.cells.pop();
@@ -123,6 +139,14 @@ async page => {
       await page.getByText("Connected",{exact:true}).waitFor();
       const workers = page.locator("#workers");
       for (const label of ["Busy","Offline","1 / 2"]) expect((await workers.innerText()).includes(label),label);
+      const studyView = workers.locator(".sustained");
+      expect((await studyView.innerText()).includes("Both improved"),"replication");
+      await studyView.getByLabel("Study metric").selectOption("A_p99_ns");
+      for (const label of ["−8%","Unresolved","1 new · 1 repeats","1 of 1 comparisons disagree"])
+        expect((await studyView.innerText()).includes(label),label);
+      await studyView.locator("#coverage-0 summary").click();
+      expect(await studyView.locator("#coverage-0 tbody tr").count()===2,"coverage");
+      expect(await studyView.locator(".study-plot svg").isVisible(),"signed history");
       await workers.locator("#agreement-0 summary").click();
       for (const word of ["Below target","Divergent","Inconclusive","Incomplete after task loss","24 GiB","12 jobs per wall hour"])
         expect((await workers.innerText()).includes(word),word);
