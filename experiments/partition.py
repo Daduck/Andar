@@ -12,7 +12,7 @@ import time
 sys.path.insert(0, str(Path.cwd()))
 from lab import evidence as e, protection as p, replica, reuse_plan, slot
 
-SEED = 860031
+SEED = replica.DEVELOPMENT
 ASSIGN = {"north": (0, 2), "south": (1, 3)}
 
 

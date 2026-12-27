@@ -41,13 +41,16 @@ Keep the development evidence and isolate the confirmation inputs.
 ## Complementary simulation check
 
 After freezing the three finalists, assign distinct settings within every
-family on fresh seed 860031. Windows runs indices 0 and 2, macOS 1 and 3
+family on historical 4e development seed 710061. Windows runs indices 0 and 2, macOS 1 and 3
 in ascending parameter order. Each host repeats every 66-cell grid twice
 and checks all five controls locally. Compare logical control digests
 excluding ABI-dependent layout bytes after validating local budgets.
 Charge at most 300 seconds per host against the screening allowance.
 This is sensitivity evidence only. Keep the original ranking, holdouts
-and file panels frozen. The later rolling probes divide fresh file inputs
+and file panels frozen. The locked binary rejected the initially planned
+860031 transition screen before producing a grid. Use the existing
+development input to test parameter settings absent from 4e without
+changing the worker release. Count this as reused input. The later rolling probes divide fresh file inputs
 by availability, independently of this static parameter partition.
 
 ## Native file panels
