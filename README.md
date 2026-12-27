@@ -90,6 +90,12 @@ See the [runbook](experiments/physical-run.md) to repeat the
 study and [add a worker](docs/private-pool.md#add-a-computer-with-two-public-fingerprints)
 for independent jobs.
 
+The [4f experiment](experiments/protection-study.md) tests three ways to
+protect hot lookups while admitting reusable pages. The [serial screen](experiments/protection-screening.md)
+froze three finalists. See the [two-host runbook](experiments/sustained-run.md)
+for independent file trials and the private progress monitor. No simulated
+gain qualifies a change to the reader.
+
 The [reuse study](experiments/reuse-study.md) adds a seeded random arm,
 three bounded policy families and separate measurement-quality checks.
 For a first simulation, follow the [short explore preset](experiments/campaigns.md#precision-and-reuse-search).

@@ -249,7 +249,8 @@ Both sets of 33 pairs were accepted. This checked portable inputs, local
 executable binding and independent receipts. These runs are transport
 checks only. A later [two-computer pilot](../experiments/physical-pilot.md)
 passed the physical acceptance exercise. See the [4e runbook](../experiments/physical-run.md)
-for replication of a frozen candidate.
+for replication of a frozen candidate. The [E6 runbook](../experiments/sustained-run.md)
+combines pinned replication, rolling probes and a separate throughput control.
 The separate [ARM64 replay](../experiments/reuse-screening.md#independent-arm64-replay)
 verified synthetic results with operator assistance. It used no private
 worker, coordinator, timed comparison or lease.

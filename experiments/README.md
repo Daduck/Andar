@@ -21,6 +21,10 @@ for two native workers. See the [operating guide](physical-run.md),
 confirmation](physical-results.md). The [campaign protocol](campaigns.md)
 and [comparison rules](#comparison-protocol) apply to the local lab.
 
+The [E6 and 4f protocol](protection-study.md) extends the file work with a
+[bounded search](protection-screening.md), an [operating guide](sustained-run.md)
+and [physical group limits](../docs/decisions/0011-sustained.md).
+
 ## Simulation
 
 The preselected comparison is [total source bytes](../docs/decisions/0001-lab.md).

@@ -204,6 +204,29 @@ series. Depth 4 is diagnostic. The monitor labels the reserved panel
 without exporting its seeds. UTC times on the pair charts come from
 the worker for v3. Delivery history uses the coordinator clock.
 
+## Sustained file studies
+
+The [E6 view](../experiments/sustained-run.md) uses coordinator acceptance
+order. It counts a workload and input once, including across solo and dual
+blocks. The window rate excludes those blocks. Confirmations repeat each
+reserved input on the second host. The contact gap uses only eligible
+polls and renewals. Offline and paused workers cannot establish availability.
+The live occupancy ratio counts accepted time so far. The offline audit
+separates dispatch, idle and lease time. Diagnostic controls are charged
+to total cost and excluded from the matched calibration savings.
+
+Choose a local comparison and a metric. The signed plot and table retain
+regressions, unresolved contrasts and earlier gains. The running best
+requires a resolved gain on the selected metric within the named control,
+depth, host, workload and panel. Independent replication labels compare
+the two local classifications. Check the full candidate gates offline.
+Peak RSS is a per-process observation. It cannot establish OS pressure.
+
+The server projects a private in-memory backup for sustained pools and
+caches completed immutable receipts for the session. Restart it after
+replacing a journal. The live reader serves JSON from memory. Explicit
+offline exports rebuild from scratch and write the file.
+
 ## Publication boundary
 
 The local coordinator exports only versioned, validated fields needed by

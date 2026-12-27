@@ -124,13 +124,16 @@ and diagnosis. The performance target remains unresolved across depths.
 
 ### E6 and 4f · [Sustained experiments](experiments/protection-study.md)
 
-- [ ] Compare three bounded mechanisms with independent search histories.
+- [x] Compare three bounded mechanisms with [independent search histories](experiments/protection-screening.md).
+- [x] Implement the [private staged queue and audit](experiments/sustained-run.md).
+- [ ] Reconcile complementary sensitivity grids and retain all losses.
 - [ ] Run matched solo and dual blocks and six hours of dynamic dispatch.
 - [ ] Verify replay, availability, unique work and signed effects in the monitor.
 - [ ] Audit both native confirmations and decide on the 5a control.
 
-- [ ] Before another search, budget for observed calibration cost and test
-      longer worker availability windows, including sleep and recovery.
+- [x] Budget for the observed 4e control cost and test disconnected delivery,
+      pause, restart, expiry and delayed results on loopback.
+- [ ] Quantify shared control savings and disagreements on both native hosts.
 - [ ] Isolate the cost of protecting A on repeat against both LRU and Q2.
       Keep A alone at depth 16 as a guardrail given the divergent rate
       changes on the two native hosts.
@@ -138,6 +141,8 @@ and diagnosis. The performance target remains unresolved across depths.
 ### 5a–5c · Establish where storage helps
 
 - [ ] 5a · Run the [PostgreSQL pressure control](bench/postgres/README.md#planned-pressure-control).
+      Establish the [three residency conditions](bench/postgres/README.md#separate-buffer-residency-from-memory-pressure)
+      and track recovery as well as interference.
 - [ ] 5b · Simulate remote latency, bandwidth, request pricing, range grouping,
       retries and failures. Run the multi-database fairness matrix.
 - [ ] 5c · Test an isolated memory cap and Linux direct I/O separately. Record

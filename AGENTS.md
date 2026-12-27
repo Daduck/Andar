@@ -60,6 +60,11 @@ For a physical replication change, also run `python -m lab.doctor` and
 historical diagnostic inputs in a temporary directory. Keep the approved
 [physical study](experiments/physical-run.md) separate from tests and CI.
 
+For E6 follow the [sustained runbook](experiments/sustained-run.md).
+The buffered pool check also verifies a v4 development-only diagnostic.
+Use separate clean measurement trees. Keep the release and local
+allowlists unchanged across restarts. Replay the private journal offline.
+
 For the optional browser check, serve a journal with at least one real
 accepted job. From the repository root, using Playwright CLI 0.1.27 with
 a local browser, run `playwright-cli open http://127.0.0.1:8765/` followed

@@ -79,8 +79,11 @@ setting. E3 verified delivery and historical controls. The
 below 20% and a depth 16 p99 cost against Q2 on repeat. The
 [registered continuation](experiments/physical-study.md#addendum-after-the-arm64-confirmation-lease-expired)
 finished with both workers. The original mixed loss remains excluded.
-Use fresh inputs for further selection. Test whether protecting A
-can preserve B reuse before expanding the search.
+The [4f screen](experiments/protection-screening.md) selected shield-4,
+pace-8 and weigh-3. Use the [sustained run](experiments/sustained-run.md)
+to test A protection, B reuse and the cost of independent confirmation.
+The next decision concerns an isolated 5a control separating buffer hits,
+OS-cache service and memory pressure.
 
 5b needs neither a new file format nor a remote account. Use 5a–5c to decide
 whether 6a, 6b or a PostgreSQL adapter is justified. Offline page and trace
