@@ -5,6 +5,9 @@ This directory contains a local implementation experiment under the
 authentication, scheduling, scoring or deployment. Use only locally
 generated inputs in a disposable directory. Review before running.
 
+See the [decision and limits](results.md) and [all paired estimates](matrix.md).
+The original 32-byte slot results below predate the final layout.
+
 ## Toolchain
 
 Use the [publisher's release](https://github.com/anomalyco/blood/releases/tag/v0.0.25)

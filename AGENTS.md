@@ -68,6 +68,10 @@ allowlists unchanged across restarts. Replay the private journal offline.
 For E7 follow the [three-host runbook](experiments/scale-run.md).
 Keep [4g](experiments/scale-language.md#4g) local and isolated. Do not mix
 language experiments with worker scaling or change the measured checkout.
+For Blood changes follow the [native checklist](experiments/blood/README.md).
+Keep test sources separate from measured builds. Require serial parity
+and observed-order replay before paired file measurements. Recompute
+[all verdicts offline](experiments/blood/file-protocol.md#replay).
 
 For the optional browser check, serve a journal with at least one real
 accepted job. From the repository root, using Playwright CLI 0.1.27 with
