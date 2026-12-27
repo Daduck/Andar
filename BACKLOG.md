@@ -141,7 +141,8 @@ and diagnosis. The performance target remains unresolved across depths.
 
 - [ ] Verify three native setups, physical failover and late delivery.
 - [ ] Replay matched panels and six-hour windows with local calibration.
-- [ ] Review Blood tooling, run differential checks and isolate any failures.
+- [x] Review Blood tooling and run [serial differential checks](experiments/blood/README.md) on Windows.
+- [ ] Independently reproduce simulator decisions and qualify the file reader.
 - [ ] Gate paired file studies on correctness and independent reproduction.
 - [ ] Verify private progress, exclusions and history on desktop and mobile.
 - [ ] Report marginal capacity, implementation costs and the decision before 5a.

@@ -55,7 +55,7 @@ Record shortened controls and do not infer missing six-hour ratios.
 
 Hypothesis: with the same algorithm and requested bytes, Blood can
 reduce execution cost without increasing memory or losing correctness.
-Pin the official v0.0.25 release. Record target, compiler identity and
+Pin the official [v0.0.25 release](blood/README.md). Record target, compiler identity and
 flags. Test feasibility on disposable local paths. Never use Blood
 for the server, transport or credential handling.
 

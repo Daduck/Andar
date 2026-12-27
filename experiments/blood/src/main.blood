@@ -1,0 +1,70 @@
+namespace andar
+
+priv fn word(data: [u8], at: u64) -> u64 {
+    data[at].to_u64()
+        | (data[at + 1].to_u64() << 8)
+        | (data[at + 2].to_u64() << 16)
+        | (data[at + 3].to_u64() << 24)
+}
+
+priv fn check_header(data: [u8], answers: [u8]) fails { std.Malformed } {
+    if data.len() < 60 || (data.len() - 44) % 16 != 0 || data.len() - 44 != answers.len() * 2
+        || std.bytes.cmp(data[..8], b"ANDTRC02") != .Equal
+        || word(data, 8) != 2 || word(data, 12) != 1 || word(data, 16) != 8192
+        || word(data, 20) != 65536 || word(data, 24) != 2048
+        || word(data, 28) != 100000 || word(data, 32) >= 36 {
+        fail std.Malformed { at: 0 }
+    }
+}
+
+priv fn request(data: [u8], answers: [u8], i: u64) -> u64 fails { std.Malformed } {
+    let pos = 44 + 16 * i
+    let db = word(data, pos + 4)
+    let block = word(data, pos + 12)
+    if word(data, pos) != i || db < 1 || db > 2 || word(data, pos + 8) != 1 || block >= 32768
+        || word(answers, 8 * i) != block || word(answers, 8 * i + 4) != 1 + db * 65536 {
+        fail std.Malformed { at: pos }
+    }
+    (db - 1) * 32768 + block
+}
+
+priv fn replay(policy: str, slots: u64, data: [u8], answers: [u8]) -> std.bytes.Bytes fails { std.Malformed } {
+    check_header(data, answers)?
+    let cache = create(policy, slots)
+    let out = std.bytes.Bytes.with_capacity(answers.len() / 2)
+    for i in 0..(answers.len() / 8) {
+        let key = request(data, answers, i)?
+        let code = access(mut cache, key)
+        if code != 0 && cache.slots[cache.index[key].to_u64()].key != key {
+            fail std.Malformed { at: i }
+        }
+        out.push_u32_le(code)
+    }
+    out
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 3 { fail std.Malformed { at: 0 } }
+        let policy = args[1]
+        if policy != "lru" && policy != "clock" && policy != "q2" && history(policy) == 0 {
+            fail std.Malformed { at: 1 }
+        }
+        let n = std.num.parse_u64(args[2])?
+        if args[0] == "capacity" && (n == 16 || n == 24 || n == 32) {
+            let fixed = std.mem.size_of<Cache>() + std.mem.size_of<Slot>() + 65536 * 2 + history(policy) * 4
+            let per = 8192 + std.mem.size_of<Slot>()
+            let slots = (n * 1048576 - fixed) / per
+            let bytes = fixed + slots * per
+            std.sys.Stdio.write_out("$bytes $slots\n")?
+        } else if args[0] == "replay" && n > 0 && n <= 4096 {
+            let data = std.sys.Fs.read("input.trace")?
+            let answers = std.sys.Fs.read("input.oracle")?
+            let out = replay(policy, n, data, answers)?
+            std.sys.Stdio.write_out(out)?
+        } else {
+            fail std.Malformed { at: 2 }
+        }
+    }
+}

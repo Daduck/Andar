@@ -1,0 +1,119 @@
+namespace andar
+
+// Zero is the absent link. Slot indices start at one.
+// The synthetic snapshot has a dense 16-bit address space.
+@derive(Copy)
+priv struct Slot {
+    key: u64 = 0
+    prev: u64 = 0
+    next: u64 = 0
+    hot: bool = false
+}
+
+priv struct Cache {
+    policy: str
+    slots: Vec<Slot>
+    index: Vec<u16>
+    hints: Vec<u32>
+    used: u64 = 0
+    misses: u64 = 0
+    hand: u64 = 1
+    head: [u64; 2] = [0, 0]
+    tail: [u64; 2] = [0, 0]
+    probation: u64 = 0
+}
+
+priv fn history(policy: str) -> u64 {
+    if policy == "second-4096-8" || policy == "weigh-3" { 4096 } else { 0 }
+}
+
+priv fn create(policy: str, capacity: u64) -> Cache {
+    Cache {
+        policy: policy.clone()
+        slots: Vec.filled(capacity + 1, Slot {})
+        index: Vec.filled(65536, 0u16)
+        hints: Vec.filled(history(policy), 0u32)
+    }
+}
+
+priv fn detach(mut c: Cache, i: u64) {
+    let old = c.slots[i]
+    let queue = if c.policy == "q2" && !old.hot { 1u64 } else { 0u64 }
+    if queue == 1 { c.probation = c.probation - 1 }
+    if old.prev == 0 { c.head[queue] = old.next }
+    else { c.slots[old.prev].next = old.next }
+    if old.next == 0 { c.tail[queue] = old.prev }
+    else { c.slots[old.next].prev = old.prev }
+}
+
+priv fn append(mut c: Cache, i: u64, queue: u64) {
+    let last = c.tail[queue]
+    c.slots[i].prev = last
+    c.slots[i].next = 0
+    if last == 0 { c.head[queue] = i }
+    else { c.slots[last].next = i }
+    c.tail[queue] = i
+    if queue == 1 { c.probation = c.probation + 1 }
+}
+
+priv fn admit(mut c: Cache, key: u64) -> bool {
+    if c.hints.len() == 0 { return true }
+    c.misses = c.misses + 1
+    let hot = c.policy == "weigh-3" && c.used + 1 == c.slots.len() && c.slots[c.head[0]].hot
+    let need = if hot { 3u32 } else { 2u32 }
+    let bin = (((key / 32768 + 1) * 0x9e3779b9) ^ 0x85ebca6b ^ key) % 4096
+    let tag = c.hints[bin]
+    let seen = tag >> 2 == key.to_u32() + 1
+    let touches = if seen { (tag & 3) + 1 } else { 1u32 }
+    if touches >= need || (!hot && c.misses % 8 == 0) {
+        if seen { c.hints[bin] = 0 }
+        return true
+    }
+    c.hints[bin] = ((key.to_u32() + 1) << 2) | touches
+    false
+}
+
+priv fn victim(mut c: Cache) -> u64 {
+    if c.policy == "clock" {
+        while c.slots[c.hand].hot {
+            c.slots[c.hand].hot = false
+            c.hand = c.hand % c.used + 1
+        }
+        let i = c.hand
+        c.hand = i % c.used + 1
+        return i
+    }
+    if c.probation > c.used / 8 || c.head[0] == 0 { return c.head[1] }
+    c.head[0]
+}
+
+// One immediate fill per admitted miss. The result identifies the displaced page.
+priv fn access(mut c: Cache, key: u64) -> u32 {
+    let i = c.index[key].to_u64()
+    let clock = c.policy == "clock"
+    if i != 0 {
+        assert c.slots[i].key == key
+        if !clock {
+            detach(mut c, i)
+            append(mut c, i, 0)
+        }
+        c.slots[i].hot = true
+        return 1
+    }
+    if !admit(mut c, key) { return 0 }
+    let code = 2u32
+    if c.used + 1 < c.slots.len() {
+        c.used = c.used + 1
+        i = c.used
+    } else {
+        i = victim(mut c)
+        let old = c.slots[i].key
+        code = 3 + old.to_u32()
+        c.index[old] = 0
+        if !clock { detach(mut c, i) }
+    }
+    c.index[key] = i.to_u16()
+    c.slots[i] = Slot { key, hot: clock }
+    if !clock { append(mut c, i, if c.policy == "q2" { 1 } else { 0 }) }
+    code
+}
