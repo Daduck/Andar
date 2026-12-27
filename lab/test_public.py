@@ -45,6 +45,15 @@ class Publication(unittest.TestCase):
         with self.assertRaises(e.Invalid):
             public.snapshot([self.root, self.root])
 
+    def test_idle_publication_and_repair(self):
+        raw = public.publish(self.root)
+        with patch("os.replace", side_effect=AssertionError("identical rewrite")):
+            self.assertEqual(public.publish(self.root), raw)
+        path = self.root / "progress.json"
+        path.write_bytes(b"!" * len(raw))
+        self.assertEqual(public.publish(self.root), raw)
+        self.assertEqual(path.read_bytes(), raw)
+
     def test_reject_unknown_fields(self):
         h = history.History(self.db, "first")
         for extra in (dict(path="/secret"), dict(metric="other"), dict(value=float("nan"))):

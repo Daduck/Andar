@@ -238,6 +238,15 @@ def snapshot(roots):
 
 def publish(root, includes=()):
     data = e.encode(snapshot([root, *includes])).encode()
+    # With a large idle pool, replacing identical multi-MiB exports every
+    # five seconds can write several GiB per hour. Still validate the journal.
+    destination = root / "progress.json"
+    try:
+        if (not destination.is_symlink() and destination.stat().st_size == len(data)
+                and destination.read_bytes() == data):
+            return data
+    except FileNotFoundError:
+        pass
     with tempfile.NamedTemporaryFile(dir=root, delete=False) as tmp:
         path = tmp.name
         try:
@@ -249,7 +258,7 @@ def publish(root, includes=()):
             os.unlink(path)
             raise
     try:
-        os.replace(path, root / "progress.json")
+        os.replace(path, destination)
     finally:
         if os.path.exists(path):
             os.unlink(path)
