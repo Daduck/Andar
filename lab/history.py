@@ -17,8 +17,9 @@ STOPS = ("cancel", "exhausted", "finished")
 
 def validate(config):
     if config["version"] == 4:
-        from .endurance import definitions
-        expected = definitions().get(config["campaign"])
+        from .endurance import definitions, diagnostic
+        name = config["campaign"]
+        expected = diagnostic() if name == "file-protect" else definitions().get(name)
         e.require(expected and e.encode(config) == e.encode(expected), "workload")
         return
     if config["version"] == 3:

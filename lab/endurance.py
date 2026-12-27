@@ -26,6 +26,10 @@ def definition(name, purpose, workload, seed):
                             disk_mib=640, trials=230, attempt_seconds=240, retries=0))
 
 
+def diagnostic():
+    return definition("file-protect", "solo", "mixed", 42)
+
+
 def blocks():
     for i in range(5):
         modes = ("solo", "dual")

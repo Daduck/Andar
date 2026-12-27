@@ -50,6 +50,9 @@ def exercise(root, buffered=False):
         if name == "drop":
             # Keep the lost worker fenced briefly so it can later take over a different task.
             cfg["limits"]["seconds"] = 10
+        if name == "file-protect":
+            from .endurance import diagnostic
+            cfg = diagnostic()
         if name == "file-control":
             from .study import definition
             cfg = definition("repeat") | dict(profile="tiny", campaign=name, depths=[1])
@@ -59,7 +62,7 @@ def exercise(root, buffered=False):
 
     with ExitStack() as stack:
         cli(coordinator, "init", "--port", port, "--ttl", str(ttl), "--disk-mib", "8192",
-            "--seconds", "7200")
+            "--seconds", "14400", "--cpu-seconds", "240000", "--trials", "2000")
         server = serve()
         db = stack.enter_context(closing(h.connect(coordinator)))
 
@@ -74,7 +77,9 @@ def exercise(root, buffered=False):
         allowed = [first, repeat, lost, offline, delayed]
         if buffered:
             allowed.append(definition("file-control", [42]))
-        policy = ["--allow", *allowed, "--lanes", "17", "--memory-mib", "768"]
+            guard = definition("file-protect", [42])
+            allowed.insert(0, guard)
+        policy = ["--allow", *allowed, "--lanes", "17", "--memory-mib", "2048" if buffered else "768"]
         cli(coordinator, "invite", "left", "--group", "test-left")
         cli(left, "enroll", coordinator / "left.invite", *policy)
         request = cli(right, "request").decode().strip()
@@ -127,6 +132,10 @@ def exercise(root, buffered=False):
             cli(coordinator, "queue", allowed[-1], "--target", "right")
             cli(right, "work", "--once")
             check(count("leases WHERE name='file-control' AND state='accepted'") == 1, "file pairs")
+            cli(coordinator, "queue", guard)
+            cli(right, "work", "--once")
+            check(count("leases WHERE name='file-protect' AND state='accepted'") == 1, "v4")
+            check(not list((right / "job-file-protect-1").rglob("pages.andar")), "scratch released")
         # Unlike a killed worker, an offline worker can finish and retain a full receipt.
         cli(coordinator, "queue", delayed)
         work = start(right, "work", "--once")
