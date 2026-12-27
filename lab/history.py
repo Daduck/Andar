@@ -16,6 +16,11 @@ STOPS = ("cancel", "exhausted", "finished")
 
 
 def validate(config):
+    if config["version"] == 4:
+        from .endurance import definitions
+        expected = definitions().get(config["campaign"])
+        e.require(expected and e.encode(config) == e.encode(expected), "workload")
+        return
     if config["version"] == 3:
         from . import replica
         e.require(re.fullmatch("[a-z][a-z0-9-]{0,31}", config["campaign"]))

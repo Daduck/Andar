@@ -194,7 +194,7 @@ def attempt(db, root, plan, reservation, deadline=None):
         if final.control not in STOPS:
             if state == "interrupted":
                 append(db, name, "pause")
-            elif reason in ("memory", "disk"):
+            elif reason in ("memory", "disk") or (request["version"] == 4 and state != "accepted"):
                 append(db, name, "exhausted", reason=reason)
     print(name, request["job"], request["attempt"], state, reason or "", flush=True)
 

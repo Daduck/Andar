@@ -22,7 +22,7 @@ MEASURES = {
 
 
 def measures(req):
-    if req.get("version") not in (2, 3):
+    if req.get("version") not in (2, 3, 4):
         return MEASURES
     return MEASURES | {
         "A_p50_ns": ("A", "p50_ns"), "A_p95_ns": ("A", "p95_ns"),
@@ -42,6 +42,10 @@ def contrast(metric, workload, reference, value):
 
 
 def jobs(config, inputs):
+    if config["version"] == 4:
+        from .endurance import jobs as protected_jobs
+        yield from protected_jobs(config, inputs)
+        return
     if config["version"] == 3:
         from .replica import jobs as panel_jobs
         yield from panel_jobs(config, inputs)
@@ -82,8 +86,8 @@ def bind(history, req):
     if panel:
         from .replica import duration
         req["epochs"] = duration(history, req)
-    if panel == "q2":
-        ref = "q2"
+    if panel and panel.split("-")[0] in ("lru", "q2"):
+        ref = panel.split("-")[0]
     elif stage not in ("calibration", "precision"):
         pairs = []
         for i, job in enumerate(history.jobs):
@@ -148,7 +152,7 @@ def verify_row(row, request, name, allocation, observed, binding):
         v = row[field]
         e.require(v is None or (type(v) in (float, int) and math.isfinite(v)
                                 and v >= int(field == "peak_rss_bytes")), "metric")
-    if request.get("version") == 3 and "panel" in request:
+    if request.get("version") in (3, 4) and "panel" in request:
         e.require(row["cpu_seconds"] is not None and row["peak_rss_bytes"] is not None,
                   "memory-probe")
         e.require(not b or row["scan_seconds"] <= 10, "metric")
@@ -162,8 +166,8 @@ def measure(directory, request, build, execute):
     if not request["job"]:
         args = [request["profile"], str(request["seed"])]
         study = [request["workload"]] if "workload" in request else []
-        if request.get("version") == 3:
-            study.append("--replica")
+        if request.get("version") in (3, 4):
+            study.append("--replica" if request["version"] == 3 else "--protect")
         folder = directory / "source"
         proof = json.loads(execute(["__prepare", folder, *args, *study], verify=True))
         e.check_run(folder, request, build)
@@ -173,7 +177,7 @@ def measure(directory, request, build, execute):
         source = request["source"]
         folder = directory.parent / f'0-{source["attempt"]}' / "source"
         e.require(e.file_hash([folder / "pages.andar"]) == source["sha256"], "snapshot")
-    if request.get("version") != 3:
+    if request.get("version") not in (3, 4):
         return run_pair(directory, request, execute, source, folder)
     import os
     import time

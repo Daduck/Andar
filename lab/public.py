@@ -9,7 +9,7 @@ import os
 import sqlite3
 import tempfile
 
-from . import evidence as e, history, paired, replica
+from . import evidence as e, endurance, history, paired, replica
 
 REASONS = {"deadline", "memory", "disk", "worker-lost", "keyboard", "trials", "time",
            "cpu", "cancel", "verification", "execution", "schema", "snapshot", "identity",
@@ -92,7 +92,7 @@ def project(h, machine):
                       and req["version"] == cfg["version"] and req["profile"] == cfg["profile"])
             stage = req.get("stage", "simulation")
             policy = req.get("candidate")
-            names = replica.POLICIES if cfg["version"] == 3 else paired.STUDY
+            names = {3: replica.POLICIES, 4: endurance.POLICIES}.get(cfg["version"], paired.STUDY)
             e.require(stage in ("simulation", "comparison", "noise", "calibration", "overhead", "precision")
                       and req["reference"] in names and policy in (*names, None)
                       and req.get("depth", 1) in (1, 4, 16))
@@ -102,6 +102,9 @@ def project(h, machine):
                                  first=req.get("candidate_first") is True,
                                  start=stamp, time=stamp, scores=[], reason=None, seconds=None,
                                  hours=elapsed / 3600, seq=event["seq"])
+            if cfg["version"] == 4:
+                e.require(req["epochs"] == h.jobs[job]["epochs"])
+                attempts[key].update(panel=req["panel"], epochs=req["epochs"], seed=cfg["purpose"])
             if cfg["version"] == 3:
                 e.require(req["panel"] in ("common", "local", "precision", "opposite", "q2")
                           and req["epochs"] in (1, 4, 16))
@@ -119,7 +122,7 @@ def project(h, machine):
             e.require(not data["scores"])
             continue
         panel = item.get("panel"), item.get("epochs")
-        if cfg["version"] == 3:
+        if cfg["version"] in (3, 4):
             from datetime import timezone
             context = data["context"]
             e.require(set(context) == {"busy", "load", "start", "finish"})
@@ -143,7 +146,11 @@ def project(h, machine):
             group = (panel, item["depth"], item["candidate"], item["reference"])
             slowest[group] = max(slowest[group], scan["reference"] or 0, scan["value"] or 0)
             item["decision"] = paired.decision(item["scores"], slowest[group], cfg["scan_limit_seconds"],
-                                               cfg["version"] == 3)
+                                               cfg["version"] in (3, 4))
+            if cfg["version"] == 4 and cfg["workload"] == "repeat" and item["reference"] == "lru":
+                metric = next(s for s in item["scores"] if s["metric"] == "file_bytes")
+                if metric["count"] == 5 and metric["median"] < 10:
+                    item["decision"] = "repeat target missed"
         if item["stage"] == "overhead":
             item["diagnosis"] = diagnosis(data["members"]["candidate"]["diagnosis"])
     running = any(a["state"] == "running" for a in attempts.values())
@@ -167,7 +174,7 @@ def confirmed_scores(original, repeat, left, right):
         e.require(h.control == "finished" and len(h.latest) == len(h.jobs)
                   and all(a["state"] == "accepted" for a in h.latest.values()), "incomplete")
     a, b = original.config, repeat.config
-    e.require(a["version"] != 3 and original.plan["identity"] == repeat.plan["identity"]
+    e.require(a["version"] not in (3, 4) and original.plan["identity"] == repeat.plan["identity"]
               and set(a["seeds"]).isdisjoint(b["seeds"])
               and all(a[k] == b[k] for k in a if k not in ("seeds", "campaign")), "incompatible")
 

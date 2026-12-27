@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from . import evidence as e, history as h, paired, public, replica
+from . import evidence as e, endurance, history as h, paired, public, replica
 
 
 def revision(identity):
@@ -22,7 +22,7 @@ def prepare(config):
     h.validate(config)
     identity = e.identity()
     jobs = h.schedule(config)
-    e.require(len(jobs) <= 200 and config["limits"]["trials"] <= 250)
+    e.require(len(jobs) <= (230 if config["version"] == 4 else 200) and config["limits"]["trials"] <= 250)
     expected = []
     if config["layer"] == "buffered":
         profile, seed = config["profile"], str(config["seeds"][0])
@@ -31,9 +31,10 @@ def prepare(config):
             subprocess.run([e.BENCH, "__prepare", directory, profile, seed, "--snapshot"],
                            timeout=120, check=True)
             expected = dict(snapshot=e.file_hash([directory / "pages.andar"]))
-        if config["version"] == 3:
+        if config["version"] in (3, 4):
+            policies = endurance.POLICIES if config["version"] == 4 else replica.POLICIES
             expected["serial"] = {k: replica.prediction(k, seed, config["workload"])
-                                  for k in replica.POLICIES}
+                                  for k in policies}
         else:
             replay = subprocess.check_output([e.BENCH, "__simulate", profile, seed,
                                               config.get("workload", "mixed"),
@@ -63,12 +64,13 @@ def allocation(source, cfg, predictions=None):
     e.require(set(source) == {"attempt", "allocation", "sha256"}
               and re.fullmatch("[a-f0-9]{64}", source["sha256"]))
     by_name = source["allocation"]
-    if cfg["version"] == 3:
+    if cfg["version"] in (3, 4):
         # Fixed struct overhead may vary. Each policy must pay its exact
         # incremental cost and preserve the predicted effective capacity.
-        e.require(set(by_name) == set(replica.POLICIES) and by_name["direct"] == [0, 0])
+        policies = endurance.POLICIES if cfg["version"] == 4 else replica.POLICIES
+        e.require(set(by_name) == set(policies) and by_name["direct"] == [0, 0])
         offset = by_name["lru"][0] - predictions["lru"]["cache_bytes"]
-        for name in replica.POLICIES:
+        for name in policies:
             size, slots = by_name[name]
             expected = predictions[name]
             e.require(type(size) is type(slots) is int and slots == expected["slots"]
@@ -101,7 +103,7 @@ def evaluate(db, spec, identity, proof):
         e.require(type(job) is int and job == next(local.pending(), None) and state in h.TERMINAL)
         fields = {"binding", "seconds", "cpu", "reason", "scores", "peak"}
         extras = {"source", "members"}
-        if cfg["version"] == 3:
+        if cfg["version"] in (3, 4):
             extras.add("context")
         e.require(set(data) in (fields, fields | extras))
         req = local.request(job)

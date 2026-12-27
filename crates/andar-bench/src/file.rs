@@ -452,6 +452,19 @@ pub fn prepare(args: &[String]) -> io::Result<()> {
             trace = study_input(dir, p, seed, workload, true)?;
             names.extend(["window-32", "resident-2q"]);
         }
+        [workload, flag] if flag == "--protect" && p.name == "small" => {
+            trace = study_input(dir, p, seed, workload, true)?;
+            names = vec![
+                "lru",
+                "clock",
+                "direct",
+                "q2",
+                "second-4096-8",
+                "shield-4",
+                "pace-8",
+                "weigh-3",
+            ];
+        }
         [workload, flag] if flag == "--replica" && p.name == "small" => {
             trace = study_input(dir, p, seed, workload, true)?;
             names = vec!["lru", "clock", "direct", "q2", "second-4096-8"];
