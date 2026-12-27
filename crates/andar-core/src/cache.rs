@@ -122,10 +122,7 @@ struct Slot {
     pinned: bool,
 }
 
-#[expect(
-    clippy::large_enum_variant,
-    reason = "charge the same inline history to all policies and preserve v1 capacity"
-)]
+// Charge the same inline history to all policies and preserve v1 capacity.
 enum History {
     Streams(Detector),
     Second(Tracker),
@@ -300,7 +297,19 @@ impl<T> Cache<T> {
             };
             return self.unpinned(a).or_else(|| self.unpinned(b));
         }
-        self.unpinned(self.oldest)
+        let mut victim = self.unpinned(self.oldest)?;
+        if let Policy::Reuse(setting) = self.policy {
+            for _ in 0..setting.skips() {
+                if !std::mem::take(&mut self.slots[victim].referenced) {
+                    break;
+                }
+                let Some(next) = self.unpinned(self.slots[victim].next) else {
+                    break;
+                };
+                victim = next;
+            }
+        }
+        Some(victim)
     }
     /// Observe exactly once, even on hits. Retain the admission decision across I/O.
     pub fn lookup(&mut self, key: Key) -> (Option<&T>, bool) {
@@ -324,8 +333,13 @@ impl<T> Cache<T> {
             self.touch(i);
             (self.values[i].as_ref(), admit, reset)
         } else {
+            let hot = matches!(self.policy, Policy::Reuse(s) if s.weighs())
+                && self.full()
+                && self
+                    .unpinned(self.oldest)
+                    .is_some_and(|v| self.slots[v].referenced);
             let admit = match &mut self.history {
-                History::Second(t) => t.admit(key),
+                History::Second(t) => t.admit(key, hot),
                 _ => admit,
             };
             (None, admit, reset)
@@ -385,6 +399,9 @@ impl<T> Cache<T> {
             *len += 1;
         } else {
             self.touch(i);
+            if matches!(self.policy, Policy::Reuse(s) if s.skips() != 0 || s.weighs()) {
+                self.slots[i].referenced = false;
+            }
         }
         true
     }
@@ -408,6 +425,25 @@ mod tests {
         } else {
             c.fill(key, key, admit);
             false
+        }
+    }
+    #[test]
+    fn protect_hits_without_evicting_pinned_pages() {
+        for name in ["shield-1", "pace-2", "weigh-3"] {
+            let mut c = Cache::new(Policy::named(name).unwrap(), 2);
+            assert!(c.fill(k(1), k(1), true));
+            assert!(access(&mut c, k(1)));
+            assert!(c.fill(k(2), k(2), true));
+            assert!(c.fill(k(3), k(3), true));
+            if name == "shield-1" {
+                assert!(access(&mut c, k(1)));
+            }
+            assert!(c.pin(k(3), true));
+            assert!(c.fill(k(4), k(4), true));
+            assert!(c.pin(k(4), true));
+            assert!(!c.fill(k(5), k(5), true));
+            assert!(access(&mut c, k(3)));
+            assert!(access(&mut c, k(4)));
         }
     }
     #[test]

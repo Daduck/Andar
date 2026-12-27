@@ -1,7 +1,7 @@
 //! Bounded nonresident history. A collision loses a hint, never a page identity.
 use crate::Key;
 
-const NAMES: [&str; 48] = [
+const NAMES: [&str; 60] = [
     "ghost-1024-2",
     "ghost-1024-6",
     "ghost-1024-9",
@@ -50,6 +50,18 @@ const NAMES: [&str; 48] = [
     "second-16384-8",
     "second-16384-32",
     "second-16384-128",
+    "shield-1",
+    "shield-2",
+    "shield-4",
+    "shield-8",
+    "pace-2",
+    "pace-4",
+    "pace-8",
+    "pace-16",
+    "weigh-2",
+    "weigh-3",
+    "weigh-4",
+    "weigh-5",
 ];
 
 /// The private index can only be obtained from the reviewed table.
@@ -63,7 +75,19 @@ impl Setting {
     pub fn name(self) -> &'static str {
         NAMES[self.0 as usize]
     }
+    pub(crate) fn skips(self) -> usize {
+        match self.0 {
+            48..=51 => 1 << (self.0 - 48),
+            _ => 0,
+        }
+    }
+    pub(crate) fn weighs(self) -> bool {
+        self.0 >= 56
+    }
     fn entries(self) -> usize {
+        if self.0 >= 48 {
+            return 4096;
+        }
         [1024, 4096, 8192, 16384][(self.0 as usize / 4) % 4]
     }
     pub fn bytes(self) -> usize {
@@ -85,6 +109,7 @@ impl Setting {
 struct Tag {
     key: Key,
     probation: Option<bool>,
+    touches: u8,
 }
 
 pub(crate) struct Tracker {
@@ -93,6 +118,7 @@ pub(crate) struct Tracker {
     limit: usize,
     misses: usize,
     pub returns: usize,
+    runs: [(Key, u8); 8],
 }
 
 impl Tracker {
@@ -103,6 +129,7 @@ impl Tracker {
             limit: capacity * setting.probation().unwrap_or_default() / 16,
             misses: 0,
             returns: 0,
+            runs: [(Key::default(), 0); 8],
         }
     }
     fn entry(&mut self, key: Key) -> &mut Tag {
@@ -125,12 +152,46 @@ impl Tracker {
         *self.entry(key) = Tag {
             key,
             probation: Some(probation),
+            touches: 1,
         };
     }
     /// Record first misses on lookup. A second miss may admit, but the
     /// flight table still decides who may publish a page.
-    pub fn admit(&mut self, key: Key) -> bool {
+    pub fn admit(&mut self, key: Key, hot: bool) -> bool {
         self.misses = self.misses.wrapping_add(1);
+        let mode = self.setting.0;
+        if mode >= 48 {
+            let sample = self.misses.is_multiple_of(8);
+            let mut required = 2;
+            if (52..56).contains(&mode) {
+                // A collision resets the run. Only prior miss addresses are visible.
+                let bin = (key.dataset ^ key.relation.rotate_left(1)) as usize % self.runs.len();
+                let (last, count) = &mut self.runs[bin];
+                *count = if last.dataset == key.dataset
+                    && last.relation == key.relation
+                    && last.block.checked_add(1) == Some(key.block)
+                {
+                    count.saturating_add(1)
+                } else {
+                    1
+                };
+                *last = key;
+                if *count >= 2 << (mode - 52) {
+                    required = 3;
+                }
+            } else if hot && self.setting.weighs() {
+                required = mode - 54;
+            }
+            let touches = self.entry(key).touches;
+            let seen = self.take(key).is_some();
+            let n = if seen { touches.saturating_add(1) } else { 1 };
+            if n >= required || (sample && !(hot && self.setting.weighs())) {
+                return true;
+            }
+            self.remember(key, false);
+            self.entry(key).touches = n;
+            return false;
+        }
         let period = [0, 8, 32, 128][self.setting.0 as usize % 4];
         if self.take(key).is_some() || (period > 0 && self.misses.is_multiple_of(period)) {
             return true;
@@ -172,6 +233,23 @@ mod tests {
             block,
             ..Key::default()
         }
+    }
+    #[test]
+    fn pace_resets_and_cost_tracks_real_touches() {
+        let mut t = Tracker::new(Setting::named("pace-2").unwrap(), 10);
+        for b in 0..3 {
+            assert!(!t.admit(k(b), false));
+        }
+        assert!(t.admit(k(0), false));
+        assert!(!t.admit(k(1), false));
+        assert!(t.admit(k(1), false));
+        let mut t = Tracker::new(Setting::named("weigh-4").unwrap(), 10);
+        for _ in 0..3 {
+            assert!(!t.admit(k(1), true));
+        }
+        assert!(t.admit(k(1), true));
+        assert!(!t.admit(k(2), false));
+        assert!(t.admit(k(2), false));
     }
     #[test]
     fn charge_all_settings_and_bound_feedback() {

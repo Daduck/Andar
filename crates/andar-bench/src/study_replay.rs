@@ -115,7 +115,7 @@ pub fn reuse(args: &[String]) -> io::Result<()> {
     let mut out = json!({});
     let names = match (stage.as_str(), extra) {
         ("file", [one]) => vec![one.as_str()],
-        ("transition", []) if seed == 710061 => {
+        ("transition", []) if matches!(seed, 710061 | 810101 | 810103 | 810107) => {
             let mut names = vec![
                 "mixed",
                 "repeat",
