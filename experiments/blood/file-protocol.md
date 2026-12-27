@@ -126,6 +126,26 @@ test, a fresh output file and an additional `--mechanism handles`.
 This tests a potential bottleneck without assuming which Windows read
 path the Blood runtime actually took. Do not mix it with the link patch.
 
+## Additional diagnostics and reporting
+
+Use the following command separately with each Rust executable. It uses
+the existing instrumented trial on seed 42. The temporary CSV is checked
+by the Rust replay, summarized and discarded. Retain the summary with
+its digest. Never mix these samples with the timing panels.
+
+```sh
+python experiments/blood/observe.py REFERENCE runs/observed.jsonl
+```
+
+To reconstruct the [aggregate tables](matrix.md), pass the Rust oracle,
+the first host's D4 journal, the two development journals, then the
+first host's link panel and the two handle panels in the same host order.
+The last three inputs are the member JSONL files. Substitute local paths.
+
+```sh
+python experiments/blood/matrix.py ORACLE D4 DEV1 DEV2 LINKS1 HANDLES1 HANDLES2
+```
+
 ## Resource forecast for E7
 
 The previous pool completed 50 sustained probes in addition to the
