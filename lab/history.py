@@ -1,10 +1,12 @@
 """One private append-only journal. Projections are disposable."""
 
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 import json
 import re
 import sqlite3
+import tempfile
+from pathlib import Path
 
 from . import evidence as e, paired
 
@@ -82,6 +84,23 @@ def transaction(db):
     db.execute("BEGIN IMMEDIATE")
     with db:
         yield
+
+
+@contextmanager
+def review_copy(root):
+    """Release the live journal before a potentially long offline replay."""
+    uri = (root / "history.sqlite").resolve().as_uri() + "?mode=ro"
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "history.sqlite"
+        with closing(sqlite3.connect(uri, uri=True)) as live, closing(sqlite3.connect(path)) as copy:
+            live.backup(copy, pages=256)
+        yield path.parent
+
+
+def busy(exc):
+    # Python 3.10 lacks sqlite_errorcode and the symbolic result constants.
+    return (getattr(exc, "sqlite_errorcode", None) in (5, 6)
+            or str(exc) in ("database is locked", "database table is locked"))
 
 
 @contextmanager

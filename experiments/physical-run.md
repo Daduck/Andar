@@ -86,7 +86,10 @@ separately verifies reassignment and late delivery.
 
 ## Reconcile
 
-After both workers finish, stop the dispatcher and services. Reconstruct
+Use `python -m lab.physical inspect runs/replication` for a partial
+review during a run. It replays a private SQLite backup and reports
+outstanding tasks. It cannot certify completion. After both workers
+finish, stop the dispatcher and services. Reconstruct
 the accepted receipts and verify the whole schedule offline. The audit
 checks physical group and host identity separation, receipt digests,
 complete replay, stage ordering, actual overlap and repeatable projection.

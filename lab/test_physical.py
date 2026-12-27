@@ -8,6 +8,18 @@ from . import evidence as e, fleet, history as h, physical
 
 
 class Physical(unittest.TestCase):
+    def test_review_releases_live_lock(self):
+        with tempfile.TemporaryDirectory() as tmp, closing(h.connect(Path(tmp))) as db:
+            db.execute("PRAGMA busy_timeout=1")
+            h.append(db, "test", "created")
+            with h.review_copy(Path(tmp)) as frozen, closing(h.connect(frozen)) as copy:
+                copy.execute("BEGIN")
+                self.assertEqual(len(h.events(copy, "test")), 1)
+                with h.transaction(db):
+                    h.append(db, "test", "pause")
+                self.assertEqual(len(h.events(copy, "test")), 1)
+            self.assertEqual(len(h.events(db, "test")), 2)
+
     def test_matched_schedule_and_budget(self):
         plan = list(physical.stages())
         for host in physical.HOSTS:

@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
 import os
+import sqlite3
 import ssl
 import subprocess
 import threading
@@ -108,8 +109,12 @@ def serve(root, options):
         def sweep():
             with closing(h.connect(root)) as db:
                 while not stop.wait(1):
-                    with h.transaction(db):
-                        fleet.expire(db, time.time())
+                    try:
+                        with h.transaction(db):
+                            fleet.expire(db, time.time())
+                    except sqlite3.OperationalError as exc:
+                        if not h.busy(exc):
+                            raise
 
         thread = threading.Thread(target=sweep, daemon=True)
         thread.start()

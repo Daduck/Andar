@@ -6,7 +6,6 @@ import json
 import tempfile
 from contextlib import closing
 from pathlib import Path
-import sqlite3
 
 from . import evidence as e, fleet, history, public, receipt, study
 
@@ -44,7 +43,8 @@ def original_receipt(db, path):
                             AND alias='north' AND state='late' AND digest=?""",
                          (e.digest(proof),)).fetchone(), "wrong late receipt")
     with tempfile.TemporaryDirectory() as tmp, closing(history.connect(Path(tmp))) as isolated:
-        receipt.evaluate(isolated, spec, identity, proof)
+        with history.transaction(isolated):
+            receipt.evaluate(isolated, spec, identity, proof)
     print("Late outbox matches the ledger and passed independent verification.")
 
 
@@ -99,9 +99,7 @@ def main():
             history.validate(cfg)
             (args.directory / (cfg["campaign"] + ".json")).write_text(e.encode(cfg), encoding="utf-8")
     else:
-        uri = (args.directory / "history.sqlite").resolve().as_uri() + "?mode=ro"
-        with closing(sqlite3.connect(uri, uri=True)) as db:
-            db.row_factory = sqlite3.Row
+        with history.review_copy(args.directory) as root, closing(history.connect(root)) as db:
             db.execute("BEGIN")
             audit(db)
             if args.outbox:

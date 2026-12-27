@@ -5,6 +5,7 @@ from contextlib import closing
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -128,17 +129,25 @@ def drive(root):
     plan = list(stages())
     with closing(fleet.connect(root)) as db, h.single_worker(root):
         while not (root / "paused").exists():
-            with h.transaction(db):
-                if advance(db, plan):
-                    print("All receipts accepted")
-                    return
+            try:
+                with h.transaction(db):
+                    if advance(db, plan):
+                        print("All receipts accepted")
+                        return
+            except sqlite3.OperationalError as exc:
+                if not h.busy(exc):
+                    raise
             time.sleep(.5)
 
 
-def audit(root):
+def audit(root, partial=False):
     """Reconstruct the accepted envelopes, replay in isolation and verify ordering."""
+    with h.review_copy(root) as snapshot:
+        replay(snapshot, partial)
+
+
+def replay(root, partial):
     from statistics import median, quantiles
-    import sqlite3
     uri = (root / "history.sqlite").resolve().as_uri() + "?mode=ro"
     results = {}
     previous = 0
@@ -153,7 +162,14 @@ def audit(root):
                 name = cfg["campaign"]
                 row = db.execute("""SELECT * FROM leases JOIN tasks USING(name)
                                     WHERE name=? AND leases.state='accepted'""", (name,)).fetchone()
-                e.require(row and row["gen"] == 1 and row["alias"] == row["target"] == target)
+                if not row and partial:
+                    state = db.execute("SELECT state FROM tasks WHERE name=?", (name,)).fetchone()
+                    e.require(state and state[0] in ("held", "queued", "paused", "active"),
+                              "missing or failed task")
+                    print("Outstanding", name, state[0])
+                    continue
+                e.require(row and row["gen"] == 1 and row["alias"] == row["target"] == target,
+                          "missing accepted " + name)
                 local = h.History(db, name)
                 spec = json.loads(row["spec"])
                 e.require(local.config == spec["config"] == cfg)
@@ -162,17 +178,27 @@ def audit(root):
                 identity = local.plan["identity"]
                 machine = (row["physical"], identity["host"])
                 e.require(hosts.setdefault(target, machine) == machine)
-                receipt.evaluate(isolated, spec, identity, proof)
+                with h.transaction(isolated):
+                    receipt.evaluate(isolated, spec, identity, proof)
                 begin, end = log[name, "active"], log[name, "accepted"]
                 e.require(previous <= begin < end, "stage order or clock change")
                 results[name] = (begin, end, local.seconds, local.trials)
-            previous = max(results[c["campaign"]][1] for _, c in stage)
-        e.require(all(a != b for a, b in zip(*hosts.values())), "physical groups")
+            ends = [results[c["campaign"]][1] for _, c in stage if c["campaign"] in results]
+            if len(ends) != len(stage):
+                previous = float("inf")
+            else:
+                previous = max(ends)
+        if not partial or len(hosts) == 2:
+            e.require(len(hosts) == 2 and all(a != b for a, b in zip(*hosts.values())), "physical groups")
     changes = []
     for block in range(5):
         times = {}
         for mode in ("serial", "parallel"):
-            two = [results[throughput(block, mode, i)["campaign"]] for i in range(2)]
+            names = [throughput(block, mode, i)["campaign"] for i in range(2)]
+            if partial and any(name not in results for name in names):
+                print("Partial audit only. Throughput checks outstanding.")
+                return
+            two = [results[name] for name in names]
             overlap = min(r[1] for r in two) - max(r[0] for r in two)
             e.require((overlap > 0) == (mode == "parallel"), "overlap")
             times[mode] = max(r[1] for r in two) - min(r[0] for r in two)
@@ -183,22 +209,23 @@ def audit(root):
           "quartiles", quantiles(changes, method="inclusive"))
     view = public.snapshot([root])
     e.require(view == public.snapshot([root]), "unstable export")
-    print("Verified", len(results), "campaigns", sum(r[3] for r in results.values()), "attempts")
+    print("Partial audit only" if partial else "Verified", len(results), "campaigns",
+          sum(r[3] for r in results.values()), "attempts")
 
 
 def main():
     if os.name != "nt":
         os.umask(0o077)
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("action", choices=("screen", "prepare", "join", "drive", "work", "audit"))
+    cli.add_argument("action", choices=("screen", "prepare", "join", "drive", "work", "audit", "inspect"))
     cli.add_argument("root", type=Path)
     cli.add_argument("--alias", choices=HOSTS)
     cli.add_argument("--host")
     cli.add_argument("--pin")
     args = cli.parse_args()
     root = args.root
-    if args.action == "audit":
-        return audit(root)
+    if args.action in ("audit", "inspect"):
+        return audit(root, partial=args.action == "inspect")
     if args.action == "drive":
         return drive(root)
     if args.action == "join":
