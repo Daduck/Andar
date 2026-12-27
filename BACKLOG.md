@@ -122,7 +122,12 @@ and diagnosis. The performance target remains unresolved across depths.
       [Keep the original loss visible](experiments/physical-results.md#delivery-exclusions-and-budget)
       and retire all observed confirmation inputs.
 
-### Follow-up after 4e
+### E6 and 4f · [Sustained experiments](experiments/protection-study.md)
+
+- [ ] Compare three bounded mechanisms with independent search histories.
+- [ ] Run matched solo and dual blocks and six hours of dynamic dispatch.
+- [ ] Verify replay, availability, unique work and signed effects in the monitor.
+- [ ] Audit both native confirmations and decide on the 5a control.
 
 - [ ] Before another search, budget for observed calibration cost and test
       longer worker availability windows, including sleep and recovery.

@@ -43,6 +43,7 @@ diagnosis. E3 added a separate ARM64 worker.
 | E3 · Multiple computers | Opt-in workers pull compatible jobs from one private coordinator. | Two real machines run different jobs, cross-check one candidate, recover a dropped worker and report a late retry without double counting. E1 still works offline. |
 | E4 · Iterative search | Use previous verified results to propose further trials within approved limits. | A bounded search competes with a fixed sweep on equal resources. An independent rerun and reserved workloads test the finalist. Scheduled rounds resume without resetting limits. A campaign can end with no winner. |
 | E5 · Sustained experiments | Compare fixed, random and adaptive choices at equal effort on one host. | Calibrate duration, run independent searches with recovery, track costs, uncertainty, negative results and progress over time in the monitor. |
+| E6 · Sustained two-host experiments | Distribute distinct work and reproduce the same controls independently. | Measure a matched solo control and at least six hours of [two-host availability](experiments/protection-study.md), including recovery tests outside the window. |
 
 [E4 and 4c](experiments/local-results.md) run on a single physical
 computer. A deterministic sweep and a bounded adaptive search selected
@@ -60,6 +61,7 @@ Keep each timed candidate and its reference on the same machine.
 | 4c · Test engine changes | Which measured bottleneck warrants a change? | Hold the policy fixed. Measure one change at a time and rerun correctness and contention tests. Retain the simpler path if evidence is weak. |
 | 4d · Recover useful reuse | Can a bounded history save repeated reads without sacrificing lookups? | Charge history to the cache cap. Explain sensitivity around capacity. Freeze settings before independent [file checks](experiments/reuse-study.md). |
 | 4e · Physical replication | Which improvements survive a second machine and a different control? | Execute the [frozen study](experiments/physical-study.md). Verify independent inputs, signed effects, the transition and confirmation, including losses and unresolved cells. |
+| 4f · Protect lookups | Can bounded admission keep B reuse without harming A? | [Test three mechanisms](experiments/protection-study.md) on both hosts and decide whether to proceed to 5a. |
 | 5a · PostgreSQL pressure | Does the problem occur on stock PostgreSQL 19? | Compare lookups alone and with scans under controlled memory pressure, with SQL answers, plans and I/O evidence. |
 | 5b · Storage model and fairness | Which access patterns justify another tier? | Model range reads, request costs, faults and competition between databases. Report the worst affected database. |
 | 5c · Physical I/O and portability | Do logical improvements survive on independent hardware? | Separate buffered and direct I/O on isolated Linux storage. Cross-check deterministic outputs on ARM64 and repeat the SQL control on a second host. |
