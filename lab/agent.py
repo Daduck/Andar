@@ -109,7 +109,18 @@ def deliver(client, directory):
             if h.events(db, lease["name"]):
                 local = h.History(db, lease["name"])
                 if local.control in h.STOPS:
-                    proof = receipt.pack(local, runner.footprint(directory / lease["name"]))
+                    trial = directory / lease["name"]
+                    if local.config["version"] == 4 and local.control == "finished":
+                        # Only the fresh synthetic page fixture is scratch. Retain all
+                        # member outputs, traces, oracle, manifest and source digest.
+                        pages = trial / "0-1" / "source" / "pages.andar"
+                        if pages.exists():
+                            e.require(pages.resolve().is_relative_to(directory.resolve())
+                                      and not pages.is_symlink()
+                                      and e.file_hash([pages]) == local.latest[0]["payload"]["source"]["sha256"],
+                                      "snapshot")
+                            pages.unlink()
+                    proof = receipt.pack(local, runner.footprint(trial))
             save(path, proof)
     result = call(client, "submit", name=lease["name"], gen=lease["gen"], proof=read(path))
     save(directory / "ack.json", result)
@@ -120,7 +131,7 @@ def cycle(root, client):
     caps = client["info"]["caps"]
     for path in sorted(root.glob("job-*/lease.json")):
         deliver(client, path.parent)
-    free = min(caps["disk_mib"] - runner.footprint(root) // h.MIB,
+    free = min(caps["disk_mib"] - (runner.footprint(root) + h.MIB - 1) // h.MIB,
                shutil.disk_usage(root).free // h.MIB - 32)
     seconds = window(caps["hours"])
     if (root / "paused").exists() or not seconds:
@@ -177,7 +188,7 @@ def run(root, once, until=None):
             if status != previous:
                 print(status, flush=True)
                 previous = status
-            if once:
+            if once or status == "stop":
                 return
             # Keep short matched batches from missing each other's dispatch.
             # Return to normal polling for the longer buffered campaigns.

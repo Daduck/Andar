@@ -44,6 +44,19 @@ class Fleet(unittest.TestCase):
         with h.transaction(self.db):
             return f.exchange(self.db, msg | extra, at)["status"]
 
+    def test_group_budget_follows_the_machine_across_aliases(self):
+        opts = f.settings(self.db)
+        opts["group_budget"] = {k: self.cfg["limits"][k] for k in f.UNITS}
+        self.db.execute("UPDATE pool SET settings=?", (e.encode(opts),))
+        self.db.execute("CREATE TABLE contacts(at REAL, alias TEXT, state TEXT)")
+        self.assertEqual(self.send("one"), "active")
+        self.assertEqual(self.send("vm", at=1), "fenced")
+        # A dead lease consumed the whole group's cap. The retry remains
+        # eligible on the other group, never on a new alias of this host.
+        self.assertEqual(self.send("vm", at=100000), "budget")
+        self.assertEqual(self.send("two", at=100001), "active")
+        self.assertEqual(self.db.execute("SELECT count(*) FROM contacts").fetchone()[0], 4)
+
     def test_worker_initiated_request(self):
         code = "x" * 43
         f.approve(self.db, "new", "another", e.digest(code))

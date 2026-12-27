@@ -72,9 +72,14 @@ def queue(db, spec, target=None, retries=1, held=False):
     event(db, state, cfg["campaign"])
 
 
-def remaining(db):
-    allowance = settings(db)["budget"]
-    for row in db.execute("SELECT cost FROM leases"):
+def remaining(db, group=None):
+    if group is None:
+        allowance = settings(db)["budget"]
+        rows = db.execute("SELECT cost FROM leases")
+    else:
+        allowance = settings(db)["group_budget"]
+        rows = db.execute("SELECT cost FROM leases WHERE physical=?", (group,))
+    for row in rows:
         for key, n in json.loads(row[0]).items():
             allowance[key] -= n
     return allowance
@@ -85,6 +90,9 @@ def close(db, row, state, digest=None, local=None):
     cost = json.loads(row["cost"])
     if local:
         cost.update(seconds=local.seconds, cpu_seconds=local.cpu, trials=local.trials)
+        if local.config["version"] == 4:
+            # One regenerable page fixture was released before the receipt.
+            cost["disk_mib"] = 64
     db.execute("""UPDATE leases SET state=?,receipt=?,cost=?,
                   fence=CASE WHEN ? IS NULL THEN fence ELSE 0 END WHERE name=? AND gen=?""",
                (state, digest, e.encode(cost), digest, name, gen))
@@ -132,6 +140,13 @@ def claim(db, worker, msg, now, options):
     if db.execute("SELECT 1 FROM leases WHERE physical=? AND fence>?", (group, now)).fetchone():
         return dict(status="fenced")
     left = remaining(db)
+    if "group_budget" in options:
+        local = remaining(db, group)
+        left = {k: min(left[k], local[k]) for k in UNITS}
+        if options.get("finished") or db.execute(
+                "SELECT 1 FROM tasks WHERE state IN ('expired','invalid','failed','revoked','cancelled')"
+        ).fetchone():
+            return dict(status="stop")
     idle = "idle"
     for task in db.execute("SELECT * FROM tasks WHERE state='queued' ORDER BY rowid"):
         spec = json.loads(task["spec"])
@@ -216,5 +231,7 @@ def exchange(db, msg, now=None):
             result = dict(status="active")
         else:
             result = dict(status="stop")
+    if "group_budget" in options:
+        db.execute("INSERT INTO contacts VALUES(?,?,?)", (now, worker["alias"], result["status"]))
     db.execute("UPDATE workers SET seen=?,activity=? WHERE alias=?", (now, result["status"], worker["alias"]))
     return result

@@ -94,6 +94,8 @@ def evaluate(db, spec, identity, proof):
     e.require(set(proof) == {"series", "state", "size", "rows"} and proof["state"] in h.STOPS
               and type(proof["size"]) is int and 0 < proof["size"] <= limits["disk_mib"] * h.MIB
               and 0 < len(proof["rows"]) <= limits["trials"] and revision(identity) == spec["revision"])
+    if cfg["version"] == 4:
+        e.require(proof["size"] <= 64 * h.MIB, "retained disk")
     h.append(db, name, "created", config=cfg, identity=identity, jobs=spec["jobs"])
     local = h.History(db, name)
     e.require(e.digest(local.plan) == proof["series"], "identity")
