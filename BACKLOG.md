@@ -127,14 +127,13 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] Compare three bounded mechanisms with [independent search histories](experiments/protection-screening.md).
 - [x] Implement the [private staged queue and audit](experiments/sustained-run.md).
 - [ ] Reconcile complementary sensitivity grids and retain all losses.
-- [ ] Run matched solo and dual blocks and six hours of dynamic dispatch.
-- [ ] Verify replay, availability, unique work and signed effects in the monitor.
-- [ ] Audit both native confirmations and decide on the 5a control.
-
+- [x] Run matched solo and dual blocks and [six hours of dynamic dispatch](experiments/sustained-results.md).
+- [x] Verify replay, availability, unique work and signed effects in the monitor.
+- [x] Audit [both native confirmations](experiments/protection-confirmation.md) and prioritize 5a.
 - [x] Budget for the observed 4e control cost and test disconnected delivery,
       pause, restart, expiry and delayed results on loopback.
-- [ ] Quantify shared control savings and disagreements on both native hosts.
-- [ ] Isolate the cost of protecting A on repeat against both LRU and Q2.
+- [x] Quantify shared control savings and disagreements on both native hosts.
+- [x] Isolate the cost of protecting A on repeat against both LRU and Q2.
       Keep A alone at depth 16 as a guardrail given the divergent rate
       changes on the two native hosts.
 

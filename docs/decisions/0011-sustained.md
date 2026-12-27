@@ -23,3 +23,18 @@ input files can be regenerated from a pinned seed and verified digest.
 Retain every measurement and charge space for the fixture while running.
 A local monitor may summarize completed contrasts while offline replay
 still verifies each pair. The browser has no worker control channel.
+
+## Consequences of the [two-host run](../../experiments/sustained-results.md)
+
+Keep shared controls for exploration only. The matched panels selected
+the same references, but six of 24 local decisions changed. Require
+separate A/A and calibration for qualification. Keep the 5% noise gate.
+Report within-host effects, a separate paired scheduler comparison and
+the observed six-hour coverage rate. Adding a third host requires a new
+comparison with its own matched control. The worker contract depends on
+the approved binary, inputs and receipts. The operator's coding assistant
+has no role in accepting results.
+
+Weighing incoming evidence reduced repeat traffic, but failed the mixed
+and Q2 guardrails. Leave defaults unchanged. Prioritize a disposable
+PostgreSQL pressure control before another policy search.

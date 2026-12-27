@@ -90,11 +90,14 @@ See the [runbook](experiments/physical-run.md) to repeat the
 study and [add a worker](docs/private-pool.md#add-a-computer-with-two-public-fingerprints)
 for independent jobs.
 
-The [4f experiment](experiments/protection-study.md) tests three ways to
-protect hot lookups while admitting reusable pages. The [serial screen](experiments/protection-screening.md)
-froze three finalists. See the [two-host runbook](experiments/sustained-run.md)
-for independent file trials and the private progress monitor. No simulated
-gain qualifies a change to the reader.
+The [six-hour study](experiments/sustained-results.md) completed 5,700
+paired file trials including the matched blocks and drain. The two
+computers covered 63 distinct inputs in the six-hour window. Of the
+[three finalists](experiments/protection-screening.md), weigh-3 saved
+22.44–24.45% on repeat against LRU on fresh inputs. Lookup p99 still
+missed the Q2 guardrail. Keep independent controls and the existing
+defaults. See the [two-host runbook](experiments/sustained-run.md) and
+[local contrasts](experiments/protection-confirmation.md).
 
 The [reuse study](experiments/reuse-study.md) adds a seeded random arm,
 three bounded policy families and separate measurement-quality checks.
