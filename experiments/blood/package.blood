@@ -1,5 +1,5 @@
 Package {
     name: "andar"
     entry: "andar.main"
-    caps: [.Fs, .Stdio, .Env, .Process]
+    caps: [.Fs, .Stdio, .Env, .Process, .Clock, .Scheduler]
 }

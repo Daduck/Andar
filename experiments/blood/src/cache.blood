@@ -5,8 +5,8 @@ namespace andar
 @derive(Copy)
 priv struct Slot {
     key: u64 = 0
-    prev: u64 = 0
-    next: u64 = 0
+    prev: u16 = 0
+    next: u16 = 0
     hot: bool = false
 }
 
@@ -40,18 +40,18 @@ priv fn detach(mut c: Cache, i: u64) {
     let old = c.slots[i]
     let queue = if c.policy == "q2" && !old.hot { 1u64 } else { 0u64 }
     if queue == 1 { c.probation = c.probation - 1 }
-    if old.prev == 0 { c.head[queue] = old.next }
-    else { c.slots[old.prev].next = old.next }
-    if old.next == 0 { c.tail[queue] = old.prev }
-    else { c.slots[old.next].prev = old.prev }
+    if old.prev == 0 { c.head[queue] = old.next.to_u64() }
+    else { c.slots[old.prev.to_u64()].next = old.next }
+    if old.next == 0 { c.tail[queue] = old.prev.to_u64() }
+    else { c.slots[old.next.to_u64()].prev = old.prev }
 }
 
 priv fn append(mut c: Cache, i: u64, queue: u64) {
     let last = c.tail[queue]
-    c.slots[i].prev = last
+    c.slots[i].prev = last.to_u16()
     c.slots[i].next = 0
     if last == 0 { c.head[queue] = i }
-    else { c.slots[last].next = i }
+    else { c.slots[last].next = i.to_u16() }
     c.tail[queue] = i
     if queue == 1 { c.probation = c.probation + 1 }
 }
@@ -87,8 +87,8 @@ priv fn victim(mut c: Cache) -> u64 {
     c.head[0]
 }
 
-// One immediate fill per admitted miss. The result identifies the displaced page.
-priv fn access(mut c: Cache, key: u64) -> u32 {
+// Return the resident slot or the admission decision to carry across I/O.
+priv fn lookup(mut c: Cache, key: u64) -> (u64, bool) {
     let i = c.index[key].to_u64()
     let clock = c.policy == "clock"
     if i != 0 {
@@ -98,9 +98,21 @@ priv fn access(mut c: Cache, key: u64) -> u32 {
             append(mut c, i, 0)
         }
         c.slots[i].hot = true
-        return 1
+        return (i, false)
     }
-    if !admit(mut c, key) { return 0 }
+    (0, admit(mut c, key))
+}
+
+priv fn access(mut c: Cache, key: u64) -> u32 {
+    let (hit, keep) = lookup(mut c, key)
+    if hit != 0 { return 1 }
+    if !keep { return 0 }
+    fill(mut c, key)
+}
+
+priv fn fill(mut c: Cache, key: u64) -> u32 {
+    let clock = c.policy == "clock"
+    let i = 0u64
     let code = 2u32
     if c.used + 1 < c.slots.len() {
         c.used = c.used + 1

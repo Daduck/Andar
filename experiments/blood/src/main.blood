@@ -44,15 +44,20 @@ priv fn replay(policy: str, slots: u64, data: [u8], answers: [u8]) -> std.bytes.
 }
 
 pub fn main() fails { std.sys.IoError, std.Malformed, std.Overflow } {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let args = std.os.args()
-        if args.len() != 3 { fail std.Malformed { at: 0 } }
+        if args.len() != 3 && args.len() != 4 { fail std.Malformed { at: 0 } }
         let policy = args[1]
         if policy != "direct" && policy != "lru" && policy != "clock" && policy != "q2" && history(policy) == 0 {
             fail std.Malformed { at: 1 }
         }
         let n = std.num.parse_u64(args[2])?
-        if args[0] == "file" && ((policy == "direct" && n == 0) || (policy != "direct" && n > 0 && n <= 4055)) {
+        if args.len() == 4 {
+            if (args[0] != "validate" && args[0] != "measure") || policy == "direct" || n == 0 || n > 4055 {
+                fail std.Malformed { at: 0 }
+            }
+            measured(policy, n, std.num.parse_u64(args[3])?, args[0] == "validate")?
+        } else if args[0] == "file" && ((policy == "direct" && n == 0) || (policy != "direct" && n > 0 && n <= 4055)) {
             file(policy, n)?
         } else if policy == "direct" {
             fail std.Malformed { at: 1 }

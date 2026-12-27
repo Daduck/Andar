@@ -6,8 +6,9 @@ use andar_core::{
     reader::Reader,
 };
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::{self, Error, Write};
+use std::io::{self, Error, Read, Write};
 use std::path::Path;
 
 // A displaced value is dropped synchronously by Cache::fill. Observe the actual
@@ -27,7 +28,7 @@ fn field(data: &[u8], offset: usize) -> u32 {
     u32::from_le_bytes(data[offset..offset + 4].try_into().unwrap())
 }
 
-fn replay(data: &[u8], answers: &[u8], policy: Policy, slots: usize) -> io::Result<Vec<u8>> {
+fn decode(data: &[u8], answers: &[u8], slots: usize) -> io::Result<Vec<Key>> {
     if data.len() < 60
         || &data[..8] != b"ANDTRC02"
         || field(data, 8) != 2
@@ -43,9 +44,7 @@ fn replay(data: &[u8], answers: &[u8], policy: Policy, slots: usize) -> io::Resu
     {
         return Err(Error::other("invalid trace"));
     }
-    let evicted = Cell::new(None);
-    let mut cache: Cache<Entry<'_>> = Cache::new(policy, slots);
-    let mut out = Vec::new();
+    let mut keys = Vec::new();
     for (i, row) in data[44..].as_chunks::<16>().0.iter().enumerate() {
         let key = Key {
             dataset: field(row, 4),
@@ -60,6 +59,16 @@ fn replay(data: &[u8], answers: &[u8], policy: Policy, slots: usize) -> io::Resu
         {
             return Err(Error::other("invalid request"));
         }
+        keys.push(key);
+    }
+    Ok(keys)
+}
+
+fn replay(data: &[u8], answers: &[u8], policy: Policy, slots: usize) -> io::Result<Vec<u8>> {
+    let evicted = Cell::new(None);
+    let mut cache: Cache<Entry<'_>> = Cache::new(policy, slots);
+    let mut out = Vec::new();
+    for key in decode(data, answers, slots)? {
         let (hit, admit) = cache.lookup(key);
         let code = if let Some(value) = hit {
             assert_eq!(value.key, key);
@@ -82,6 +91,104 @@ fn replay(data: &[u8], answers: &[u8], policy: Policy, slots: usize) -> io::Resu
         out.extend(code.to_le_bytes());
     }
     Ok(out)
+}
+
+// Input records in original trace order: lookup tick, publication or copy tick
+// (zero for hits), code. Ticks are captured inside the Blood mutex.
+fn observed(policy: Policy, slots: usize) -> io::Result<()> {
+    let keys = decode(&fs::read("input.trace")?, &fs::read("input.oracle")?, slots)?;
+    let mut input = Vec::new();
+    io::stdin()
+        .take((keys.len() * 12 + 1) as u64)
+        .read_to_end(&mut input)?;
+    if input.len() != keys.len() * 12 {
+        return Err(Error::other("order length"));
+    }
+    let mut events = Vec::new();
+    for (i, row) in input.as_chunks::<12>().0.iter().enumerate() {
+        let (lookup, publish, code) = (field(row, 0), field(row, 4), field(row, 8));
+        if (publish == 0) != (code == 1) || (publish != 0 && publish <= lookup) {
+            return Err(Error::other("invalid publication"));
+        }
+        events.push((lookup, i, false, code));
+        if publish != 0 {
+            events.push((publish, i, true, code));
+        }
+    }
+    events.sort_unstable();
+    let evicted = Cell::new(None);
+    let mut cache: Cache<Entry<'_>> = Cache::new(policy, slots);
+    let mut active = HashMap::new();
+    let mut waiting: HashMap<Key, usize> = HashMap::new();
+    for (j, (tick, i, publication, code)) in events.into_iter().enumerate() {
+        if tick as usize != j + 1 {
+            return Err(Error::other("order gap"));
+        }
+        let key = keys[i];
+        if publication {
+            if code == 65539 {
+                let followers = waiting
+                    .get_mut(&key)
+                    .ok_or(Error::other("unknown follower"))?;
+                if active.contains_key(&key) || *followers == 0 {
+                    return Err(Error::other("unpublished page"));
+                }
+                *followers -= 1;
+                if *followers == 0 {
+                    waiting.remove(&key);
+                }
+                continue;
+            }
+            let (leader, admit) = active.remove(&key).ok_or(Error::other("unknown leader"))?;
+            if leader != i {
+                return Err(Error::other("wrong leader"));
+            }
+            if waiting.get(&key) == Some(&0) {
+                waiting.remove(&key);
+            }
+            let expected = if admit {
+                if !cache.fill(
+                    key,
+                    Entry {
+                        key,
+                        evicted: &evicted,
+                    },
+                    true,
+                ) {
+                    return Err(Error::other("duplicate fill"));
+                }
+                evicted
+                    .take()
+                    .map_or(2, |k| 3 + (k.dataset - 1) * 32768 + k.block)
+            } else {
+                0
+            };
+            if expected != code {
+                return Err(Error::other("wrong admission or victim"));
+            }
+        } else {
+            let (hit, admit) = cache.lookup(key);
+            if hit.is_some() != (code == 1) {
+                return Err(Error::other("wrong hit"));
+            }
+            if code == 65539 {
+                // A follower can copy a published page until the last waiter leaves.
+                *waiting
+                    .get_mut(&key)
+                    .ok_or(Error::other("orphan follower"))? += 1;
+            } else if code != 1
+                && (waiting.insert(key, 0).is_some()
+                    || active.insert(key, (i, admit)).is_some()
+                    || waiting.len() > 16)
+            {
+                return Err(Error::other("invalid flight"));
+            }
+        }
+    }
+    if !active.is_empty() || !waiting.is_empty() {
+        return Err(Error::other("unfinished"));
+    }
+    Ok(())
 }
 
 fn main() -> io::Result<()> {
@@ -108,6 +215,10 @@ fn main() -> io::Result<()> {
             println!("{bytes} {slots}");
             Ok(())
         }
+        [cmd, name, count] if cmd == "observed" => observed(
+            Policy::named(name).ok_or(Error::other("policy"))?,
+            count.parse().map_err(Error::other)?,
+        ),
         [cmd, name, count] if cmd == "replay" => {
             let policy = Policy::named(name).ok_or(Error::other("policy"))?;
             let data = fs::read("input.trace")?;

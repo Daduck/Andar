@@ -1,0 +1,107 @@
+namespace andar
+
+@derive(Copy)
+priv struct Flight {
+    key: u64 = 65536
+    waiting: u64 = 0
+    ready: bool = false
+    failed: bool = false
+}
+
+priv struct Pool {
+    cache: Cache
+    pages: std.bytes.Bytes
+    flights: Vec<Flight>
+    published: std.bytes.Bytes
+    active: u64 = 0
+    peak: u64 = 0
+    tick: u64 = 0
+}
+
+@derive(Copy)
+priv struct Ticket {
+    index: u64 = 16
+    keep: bool = false
+    follower: bool = false
+    ready: bool = false
+    order: u64 = 0
+}
+
+priv fn begin(mut p: Pool, key: u64, mut page: std.bytes.Bytes) -> Ticket {
+    p.tick = p.tick + 1
+    let (hit, keep) = lookup(mut p.cache, key)
+    if hit != 0 {
+        page.copy_from_slice(0, p.pages, (hit - 1) * 8192, 8192)
+        return Ticket { order: p.tick }
+    }
+    let empty = 16u64
+    for i in 0u64..16u64 {
+        if p.flights[i].key == key {
+            p.flights[i].waiting = p.flights[i].waiting + 1
+            return Ticket { index: i, follower: true, ready: p.flights[i].ready, order: p.tick }
+        }
+        if p.flights[i].key == 65536 && empty == 16 { empty = i }
+    }
+    assert empty < 16
+    p.flights[empty] = Flight { key }
+    p.active = p.active + 1
+    if p.active > p.peak { p.peak = p.active }
+    Ticket { index: empty, keep, order: p.tick }
+}
+
+priv fn finish(mut p: Pool, t: Ticket, key: u64, page: [u8], failed: bool) -> (u32, u64, u64) {
+    let i = t.index
+    assert p.flights[i].key == key
+    let waiters = p.flights[i].waiting
+    let code = 0u32
+    p.active = p.active - 1
+    p.tick = p.tick + 1
+    if t.keep && !failed {
+        code = fill(mut p.cache, key)
+        let slot = p.cache.index[key].to_u64()
+        p.pages.copy_from_slice((slot - 1) * 8192, page, 0, 8192)
+    }
+    if waiters == 0 { p.flights[i] = Flight {} }
+    else {
+        p.flights[i].ready = true
+        p.flights[i].failed = failed
+        if !failed { p.published.copy_from_slice(i * 8192, page, 0, 8192) }
+    }
+    (code, waiters, p.tick)
+}
+
+priv fn follow(mut p: Pool, i: u64, key: u64, mut page: std.bytes.Bytes) -> (bool, u64) {
+    p.tick = p.tick + 1
+    let f = p.flights[i]
+    assert f.key == key && f.ready && f.waiting > 0
+    if !f.failed { page.copy_from_slice(0, p.published, i * 8192, 8192) }
+    if f.waiting == 1 { p.flights[i] = Flight {} }
+    else { p.flights[i].waiting = f.waiting - 1 }
+    (!f.failed, p.tick)
+}
+
+priv fn load_page(fd: std.os.Fd, seed: u64, key: u64, mut record: std.bytes.Bytes, mut page: std.bytes.Bytes) -> bool needs { std.sys.Fs } {
+        try {
+            read_exact(fd, 32 + key * 8200, 8200, mut record)?
+            check_page(seed, key, record)?
+            page.copy_from_slice(0, record, 0, 8192)
+            true
+        } catch {
+            std.Malformed { .. } | std.sys.IoError { .. } => false
+        }
+}
+
+priv fn serve(pool: std.sync.Mutex<Pool>, gates: [std.sync.Semaphore], fd: std.os.Fd,
+              seed: u64, key: u64, mut record: std.bytes.Bytes, mut page: std.bytes.Bytes) -> (u32, u64, u64) needs { std.sys.Fs } {
+    let t = pool.with { mut p => begin(mut p, key, mut page) }
+    if t.index == 16 { return (1, t.order, 0) }
+    if t.follower {
+        if !t.ready { gates[t.index].acquire(1) }
+        let (ok, copied) = pool.with { mut p => follow(mut p, t.index, key, mut page) }
+        return (if ok { 65539 } else { 65540 }, t.order, copied)
+    }
+    let ok = load_page(fd, seed, key, mut record, mut page)
+    let (code, waiters, order) = pool.with { mut p => finish(mut p, t, key, page, !ok) }
+    if waiters > 0 { gates[t.index].release(waiters) }
+    (if ok { code } else { 65540 }, t.order, order)
+}

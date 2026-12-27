@@ -144,6 +144,35 @@ Windows verified 72 combinations including the uncached path and both
 engines rejected 11 snapshot faults. The serial JSONL digest was
 `ec8eda9dd997294fe85041f2d35ed3be5440bd93a00c774167206889a8662c36`.
 
+## Concurrent validation
+
+The parallel reader bounds outstanding fills at 16 and releases the
+pool mutex during positioned file reads. Followers register under that
+mutex and wait on the flight's semaphore. A completed page remains
+available until the last registered follower copies it. Failure wakes
+followers and invalidates the batch. The fixed pool includes 16 page
+buffers, the index, flight descriptors and signaling objects. Per-lane
+record and answer scratch and the benchmark sample arrays are separate.
+
+Run the order check with the same three executables and a fresh directory.
+
+```sh
+python experiments/blood/order.py target/release/andar-bench target/release/examples/decisions runs/blood-build/blood-cache runs/orders
+```
+
+Validation checks every answer and records logical ticks at lookup,
+publication and follower copy under the same mutex. Rust reconstructs
+admission, eviction, hits, active leaders and retiring copies. The
+readers need not produce the same schedule. D1 must additionally match
+serial replay exactly. The check rejects a corrupted order and a bad page
+during parallel service. Validation includes one diagnostic D4 cell.
+Observed simultaneous outstanding loads are distinct from parallel
+device operations.
+
+To fit the full flight pool at the same effective capacity, this revision
+uses 16-bit list links and 16-byte slots. The initial result below used
+32-byte Blood slots and remains a separate historical observation.
+
 ## Initial Windows result
 
 Rust 1.101.0 and Blood 0.0.25 passed nine hand cases, 30 collision

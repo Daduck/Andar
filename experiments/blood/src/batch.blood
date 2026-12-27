@@ -1,0 +1,104 @@
+namespace andar
+
+priv fn worker(pool: std.sync.Mutex<Pool>, gates: [std.sync.Semaphore], fd: std.os.Fd,
+               seed: u64, keys: [u64], next: std.sync.Atomic<u64>, check: bool, depth: u64)
+    -> std.bytes.Bytes needs { std.sys.Fs } {
+    let record = std.bytes.Bytes.with_capacity(8200)
+    let page = std.bytes.Bytes.zeroed(8192)
+    let out = std.bytes.Bytes.with_capacity((keys.len() / depth + 1) * 40)
+    loop {
+        let i = next.fetch_add(1, .Relaxed)
+        if i >= keys.len() { break }
+        let key = keys[i]
+        let start = std.perf.now_ns()
+        let (code, lookup_order, publish_order) = serve(pool, gates, fd, seed, key, mut record, mut page)
+        let _ = std.u8.black_box(page.view_of()[key % 8192])
+        let end = std.perf.now_ns()
+        if check {
+            try { verify_bytes(seed, key, page)? } catch { std.Malformed { .. } => { code = 65540 } }
+        }
+        out.push_u32_le(i.to_u32())
+        out.push_u32_le(code)
+        out.push_u64_le(start)
+        out.push_u64_le(end)
+        if check {
+            out.push_u64_le(lookup_order)
+            out.push_u64_le(publish_order)
+        }
+        if code == 65540 { break }
+    }
+    out
+}
+
+priv fn batch(pool: std.sync.Mutex<Pool>, gates: [std.sync.Semaphore], fd: std.os.Fd,
+              seed: u64, keys: [u64], check: bool, depth: u64)
+    -> (u64, Vec<std.bytes.Bytes>) needs { std.sys.Fs, std.tasks.Tasks } {
+    let next = std.sync.Atomic.new(0u64)
+    let start = std.perf.now_ns()
+    let parts = std.tasks.for_n_bounded(depth, depth) { _ =>
+        worker(pool, gates, fd, seed, keys, next, check, depth)
+    }
+    (std.perf.now_ns() - start, move parts)
+}
+
+priv fn pool_size(p: Pool) -> u64 {
+    std.mem.size_of<std.sync.Mutex<Pool>>() + p.pages.cap() + p.published.cap()
+        + p.cache.index.cap() * 2 + p.cache.hints.cap() * 4
+        + p.cache.slots.cap() * std.mem.size_of<Slot>()
+        + p.flights.cap() * std.mem.size_of<Flight>()
+        + 16 * std.mem.size_of<std.sync.Semaphore>() + std.mem.size_of<Vec<std.sync.Semaphore>>()
+}
+
+priv fn measured(policy: str, slots: u64, depth: u64, check: bool)
+    needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks }
+    fails { std.sys.IoError, std.Malformed } {
+    let data = std.sys.Fs.read("input.trace")?
+    let answers = std.sys.Fs.read("input.oracle")?
+    check_header(data, answers)?
+    let seed = wide(data, 36)
+    let keys = Vec.with_capacity<u64>(answers.len() / 8)
+    for i in 0..(answers.len() / 8) { keys.push(request(data, answers, i)?) }
+    if keys.len() <= 20000 || (depth != 1 && depth != 4 && depth != 16) { fail std.Malformed { at: 0 } }
+    let state = Pool {
+        cache: create(policy, slots)
+        pages: std.bytes.Bytes.zeroed(slots * 8192)
+        flights: Vec.filled(16, Flight {})
+        published: std.bytes.Bytes.zeroed(16 * 8192)
+    }
+    let size = pool_size(state)
+    if size > 33554432 { fail std.Malformed { at: size } }
+    let gates = Vec.from_fn(16) { _ => std.sync.Semaphore.new(0) }
+    let fd = std.sys.Fs.open("pages.andar", std.sys.OpenHow.Read)?
+    let valid = try { check_file(fd, seed)?; true } catch {
+        std.Malformed { .. } | std.sys.IoError { .. } => false
+    }
+    if !valid {
+        std.sys.Fs.close(move fd)?
+        fail std.Malformed { at: 0 }
+    }
+    let pool = std.sync.Mutex.new(move state)
+    let (warm_ns, warm) = batch(pool, gates, fd, seed, keys[..20000], check, depth)
+    let (elapsed, samples) = batch(pool, gates, fd, seed, keys[20000..], check, depth)
+    let final_state = std.sync.Mutex.into_inner(move pool)
+    std.sys.Fs.close(move fd)?
+    let width = if check { 40u64 } else { 24u64 }
+    let count = 0u64
+    for part in warm {
+        count = count + part.len() / width
+        if part.len() > 0 && word(part, part.len() - width + 4) == 65540 { fail std.Malformed { at: 0 } }
+    }
+    for part in samples {
+        count = count + part.len() / width
+        if part.len() > 0 && word(part, part.len() - width + 4) == 65540 { fail std.Malformed { at: 20000 } }
+    }
+    if count != keys.len() { fail std.Malformed { at: count } }
+    let header = std.bytes.Bytes.new()
+    header.push_u64_le(size)
+    header.push_u64_le(warm_ns)
+    header.push_u64_le(elapsed)
+    header.push_u64_le(final_state.peak)
+    header.push_u64_le(std.perf.peak_rss_bytes() ?? 0)
+    std.sys.Stdio.write_out(header)?
+    for part in warm { std.sys.Stdio.write_out(part)? }
+    for part in samples { std.sys.Stdio.write_out(part)? }
+}
