@@ -1,0 +1,43 @@
+--- a/crates/andar-core/src/store.rs
++++ b/crates/andar-core/src/store.rs
+@@ -90,3 +90,7 @@
++thread_local! {
++    pub static LANE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
++}
++
+ pub struct Snapshot {
+-    file: File,
++    file: [File; 16],
+     layout: Layout,
+@@ -96,2 +100,10 @@
+     pub fn open(path: &Path, layout: Layout) -> io::Result<Self> {
++        let files = (0..16)
++            .map(|_| Self::checked_file(path, layout))
++            .collect::<io::Result<Vec<_>>>()?;
++        let file = files.try_into().unwrap();
++        Ok(Self { file, layout })
++    }
++
++    fn checked_file(path: &Path, layout: Layout) -> io::Result<File> {
+         let mut file = File::open(path)?;
+@@ -105,3 +117,3 @@
+         }
+-        Ok(Self { file, layout })
++        Ok(file)
+     }
+@@ -111,3 +123,3 @@
+         let mut record = [0; RECORD];
+-        read_at(&self.file, &mut record, offset)?;
++        read_at(&self.file[LANE.get()], &mut record, offset)?;
+         let (bytes, stored) = record.split_at(PAGE);
+--- a/crates/andar-bench/src/file.rs
++++ b/crates/andar-bench/src/file.rs
+@@ -111,4 +111,6 @@
+         let mut jobs = Vec::new();
+-        for _ in 0..depth {
+-            jobs.push(scope.spawn(|| -> io::Result<Batch> {
++        for lane in 0..depth {
++            let next = &next;
++            jobs.push(scope.spawn(move || -> io::Result<Batch> {
++                andar_core::store::LANE.set(lane);
+                 let mut batch = Batch::default();

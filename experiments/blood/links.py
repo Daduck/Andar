@@ -11,7 +11,7 @@ from lab import language, paired
 from order import POLICY
 
 
-def study(reference, candidate, out):
+def study(reference, candidate, out, mechanism):
     engines = (reference, candidate)
     started = time.monotonic()
     pins = [json.loads(invoke(exe, out.parent, "identity")) for exe in engines]
@@ -25,7 +25,7 @@ def study(reference, candidate, out):
                 allocation = [json.loads(invoke(engine, root, "__preflight", root, "small", 42,
                                                 workload, depth, POLICY))[POLICY] for engine in engines]
                 require(all(count == 4047 for _, count in allocation) and
-                        allocation[0][0] > allocation[1][0], "layout")
+                        allocation[1][0]-allocation[0][0] == {"links": -32376, "handles": 120}[mechanism], "layout")
                 trace = (root / "mixed.trace").read_bytes()
                 rows = {}
                 for stage, pair, side, _ in language.schedule():
@@ -59,6 +59,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     for name in ("reference", "candidate", "out"):
         cli.add_argument(name, type=Path)
+    cli.add_argument("--mechanism", choices=("links", "handles"), default="links")
     args = cli.parse_args()
     with slot.exclusive():
-        study(args.reference.resolve(), args.candidate.resolve(), args.out.resolve())
+        study(args.reference.resolve(), args.candidate.resolve(), args.out.resolve(), args.mechanism)

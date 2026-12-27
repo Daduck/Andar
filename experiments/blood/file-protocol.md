@@ -70,6 +70,21 @@ samplers. Blood emits packed samples and Rust summarizes in the child.
 The request timer includes an answer barrier in both. The compiler may
 optimize copies differently. These are implementation comparisons.
 
+## Replay
+
+From the repository root, recompute scores, regenerate inputs and verify
+the observed preflight order against the Rust oracle for every cell.
+Use the same reference example as the original run.
+
+```sh
+python experiments/blood/audit.py target/release/examples/decisions runs/native-check runs/native-dev
+```
+
+The journal retains normalized member metrics and raw-output digests.
+It supports offline recomputation of verdicts and validation of the
+saved order. It cannot regenerate an OS schedule or remeasure elapsed
+time. Keep each journal and its binary orders together.
+
 ## Transfer test
 
 Hypothesis: smaller recency links improve lookup p99 or throughput
@@ -96,6 +111,20 @@ python experiments/blood/links.py REFERENCE MODIFIED runs/links.jsonl
 
 This tests a single metadata mechanism. A small or unresolved change
 does not justify exposing a capacity limit in the general Rust engine.
+
+## Windows file handles
+
+Hypothesis: per-lane file handles remove serialization on one Windows
+file object at D16. Apply [handles.patch](handles.patch) **alone** in
+a fresh copy of the same reference. Keep synchronous seek_read, cache,
+policy, allocator, checksums and thread count fixed. Use 16 independent
+opens of the same immutable private snapshot. Check each header and
+length and charge the added 120 bytes inline. Keep 4047 slots. Kernel
+object memory is outside this count. Each read selects its lane through
+thread-local storage. D1 is the negative control. Use the same transfer
+test, a fresh output file and an additional `--mechanism handles`.
+This tests a potential bottleneck without assuming which Windows read
+path the Blood runtime actually took. Do not mix it with the link patch.
 
 ## Resource forecast for E7
 
