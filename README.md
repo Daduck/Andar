@@ -14,6 +14,10 @@ pages and a separate PostgreSQL control.
 | Bounded campaigns | Offline runner and [private worker pool](docs/private-pool.md). [Windows and macOS pilot verified](experiments/physical-pilot.md) |
 | Progress website across runs | Read-only loopback monitor with worker activity, local comparisons and a rebuildable history |
 
+The [current experiment](experiments/scale-language.md) measures the value
+of a third physical worker and tests Blood separately against the Rust
+reference. See the [previous two-host results](experiments/sustained-results.md).
+
 On the [first small run](experiments/first-results.md), scan-resistant admission
 requested **20.4% fewer file bytes** than LRU at depth one. At depth 16 under
 WSL2 that advantage shrank to 4.5%. The experiment did not establish a

@@ -24,5 +24,9 @@ and Python's standard TLS client and server. No key is bundled.
 Optional browser verification used [Playwright CLI](https://github.com/microsoft/playwright-cli)
 0.1.27 (Apache-2.0) from npm. It is not bundled.
 
+The optional 4g investigation uses [Blood v0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25)
+(MIT) and [LLVM 20.1.8](https://github.com/llvm/llvm-project/releases/tag/llvmorg-20.1.8)
+(Apache-2.0 with LLVM exceptions) on Windows. Neither is required by Rust.
+
 See [SQL control](bench/postgres/README.md) for the external PostgreSQL image.
 No dependency source or executable is vendored. Include upstream notices when distributing binaries.

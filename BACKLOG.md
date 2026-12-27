@@ -137,6 +137,15 @@ and diagnosis. The performance target remains unresolved across depths.
       Keep A alone at depth 16 as a guardrail given the divergent rate
       changes on the two native hosts.
 
+### E7 and 4g · [Scaling and implementation cost](experiments/scale-language.md)
+
+- [ ] Verify three native setups, physical failover and late delivery.
+- [ ] Replay matched panels and six-hour windows with local calibration.
+- [ ] Review Blood tooling, run differential checks and isolate any failures.
+- [ ] Gate paired file studies on correctness and independent reproduction.
+- [ ] Verify private progress, exclusions and history on desktop and mobile.
+- [ ] Report marginal capacity, implementation costs and the decision before 5a.
+
 ### 5a–5c · Establish where storage helps
 
 - [ ] 5a · Run the [PostgreSQL pressure control](bench/postgres/README.md#planned-pressure-control).
