@@ -105,3 +105,35 @@ gap longer than the 120-second lease interval. Operator confirmation
 of physical separation is still required. Never extrapolate six-hour
 speedup from short matched blocks. Keep receipts, journal, keys, raw
 outputs and progress JSON private. Only aggregate findings belong in Git.
+
+## Rebuild the file oracles
+
+After stopping workers, run this Python snippet in the clean pinned
+coordinator checkout. It reconstructs the inputs, snapshots and serial
+predictions from the frozen release. The study deliberately shares the
+same job sequence for a matched pair of modes or two independent hosts.
+Changing only the campaign metadata must reproduce the full specification.
+This check is specific to the completed series. It cannot reproduce
+a particular concurrent timing.
+
+```python
+import json
+from contextlib import closing
+import sqlite3
+
+from lab import evidence, receipt, slot
+
+with closing(sqlite3.connect("file:runs/coord/history.sqlite?mode=ro", uri=True)) as db:
+    tasks = [json.loads(row[0]) for row in db.execute(
+        "SELECT spec FROM tasks WHERE state='accepted' ORDER BY rowid")]
+
+with slot.exclusive():
+    seen = {}
+    for task in tasks:
+        cfg = task["config"]
+        key = cfg["workload"], cfg["seeds"][0]
+        if key not in seen:
+            seen[key] = receipt.prepare(cfg)
+        evidence.require(dict(seen[key], config=cfg) == task, "replay")
+    evidence.require(len(tasks) == 100 and len(seen) == 75, "coverage")
+```

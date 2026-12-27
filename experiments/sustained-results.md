@@ -174,7 +174,11 @@ next to learn where a scan actually causes expensive physical reads.
 
 Offline replay verified all 100 receipt digests and reconstructed the
 requests, answers, controls, resource charges, decisions and release
-order. Two independent 2,217,624-byte exports matched the live snapshot.
+order. A separate [oracle rebuild](sustained-run.md#rebuild-the-file-oracles)
+on the pinned Windows release regenerated all 75 distinct inputs in
+165.05 seconds. All 100 specifications matched, including the serial
+predictions and regenerated snapshot digests. Two independent
+2,217,624-byte exports matched the live snapshot.
 Desktop and mobile browser checks covered the completed pool, all
 receipts, matched controls, signed charts, missing data and restoration
 after stale responses. The private network listener was stopped after
