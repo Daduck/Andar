@@ -227,7 +227,7 @@ def snapshot(roots, cache=None):
             view = overview.project(db, len(pools) + 1, assignments)
             if view:
                 pools.append(view)
-            if view and "group_budget" in (opts := fleet.settings(db)):
+            if view and "group_budget" in (opts := fleet.settings(db)) and not opts.get("scale"):
                 summaries = []
                 for (name,) in db.execute("SELECT campaign FROM events WHERE state='created' ORDER BY seq"):
                     machine = assignments[name]

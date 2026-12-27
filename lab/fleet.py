@@ -147,11 +147,20 @@ def claim(db, worker, msg, now, options):
                 "SELECT 1 FROM tasks WHERE state IN ('expired','invalid','failed','revoked','cancelled')"
         ).fetchone():
             return dict(status="stop")
+    if options.get("scale") and options.get("arm"):
+        from .scale_plan import HOSTS
+        if alias not in HOSTS[:options["arm"]]:
+            return dict(status="stop")
     idle = "idle"
     for task in db.execute("SELECT * FROM tasks WHERE state='queued' ORDER BY rowid"):
         spec = json.loads(task["spec"])
         cfg, name = spec["config"], task["name"]
-        if "group_budget" in options and cfg.get("purpose") == "probe":
+        gen = db.execute("SELECT count(*)+1 FROM leases WHERE name=?", (name,)).fetchone()[0]
+        if options.get("scale"):
+            from .scale_plan import eligible
+            if not eligible(options, name, alias, gen, now):
+                continue
+        elif "group_budget" in options and cfg.get("purpose") == "probe":
             from .endurance import WINDOW
             if "started" not in options or now >= options["started"] + WINDOW:
                 continue
@@ -167,7 +176,6 @@ def claim(db, worker, msg, now, options):
         if cost["disk_mib"] > msg["free"] or cost["seconds"] + 15 > msg["window"]:
             idle = "local-limit"
             continue
-        gen = db.execute("SELECT count(*)+1 FROM leases WHERE name=?", (name,)).fetchone()[0]
         fence = now + cost["seconds"] + 15
         ttl = options["ttl"]
         db.execute("INSERT INTO leases VALUES(?,?,?,?,?,?,?,'active',?,NULL,0)",

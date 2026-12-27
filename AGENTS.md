@@ -65,6 +65,10 @@ The buffered pool check also verifies a v4 development-only diagnostic.
 Use separate clean measurement trees. Keep the release and local
 allowlists unchanged across restarts. Replay the private journal offline.
 
+For E7 follow the [three-host runbook](experiments/scale-run.md).
+Keep [4g](experiments/scale-language.md#4g) local and isolated. Do not mix
+language experiments with worker scaling or change the measured checkout.
+
 For the optional browser check, serve a journal with at least one real
 accepted job. From the repository root, using Playwright CLI 0.1.27 with
 a local browser, run `playwright-cli open http://127.0.0.1:8765/` followed

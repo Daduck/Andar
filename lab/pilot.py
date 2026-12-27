@@ -34,14 +34,14 @@ def check_failover(db, name, lease, original):
               "missing late result after acceptance")
 
 
-def original_receipt(db, path):
+def original_receipt(db, path, name="failover"):
     """Verify every original member in isolation without importing a second score."""
     proof = json.loads(path.read_bytes())
-    spec = json.loads(db.execute("SELECT spec FROM tasks WHERE name='failover'").fetchone()[0])
+    spec = json.loads(db.execute("SELECT spec FROM tasks WHERE name=?", (name,)).fetchone()[0])
     identity = json.loads(db.execute("SELECT info FROM workers WHERE alias='north'").fetchone()[0])["identity"]
-    e.require(db.execute("""SELECT 1 FROM ledger WHERE name='failover' AND gen=1
+    e.require(db.execute("""SELECT 1 FROM ledger WHERE name=? AND gen=1
                             AND alias='north' AND state='late' AND digest=?""",
-                         (e.digest(proof),)).fetchone(), "wrong late receipt")
+                         (name, e.digest(proof))).fetchone(), "wrong late receipt")
     with tempfile.TemporaryDirectory() as tmp, closing(history.connect(Path(tmp))) as isolated:
         with history.transaction(isolated):
             receipt.evaluate(isolated, spec, identity, proof)

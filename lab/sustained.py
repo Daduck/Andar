@@ -10,50 +10,57 @@ import time
 from . import agent, endurance as plan, evidence as e, fleet, history as h, pool, receipt, slot
 
 
-def prepare(root, host, port):
-    budget = plan.GROUP_LIMITS
+def prepare(root, host, port, *, study=plan):
+    budget = study.GROUP_LIMITS
+    groups = len(study.HOSTS)
+    recovery = getattr(study, "RECOVERY", None)
     if not (root / "history.sqlite").exists():
         args = ["--root", str(root), "init", "--host", host, "--port", str(port), "--ttl", "120"]
         for key, n in budget.items():
-            args.extend(["--"+key.replace("_", "-"), str(n*2)])
+            args.extend(["--"+key.replace("_", "-"), str(n*groups)])
         pool.operator(pool.parser().parse_args(args))
     with closing(fleet.connect(root)) as db:
         options = fleet.settings(db)
         e.require(options["revision"] == receipt.revision(e.identity()) and
-                  options["budget"] == {k: v*2 for k, v in budget.items()} and
+                  options["budget"] == {k: v*groups for k, v in budget.items()} and
                   options["ttl"] == 120 and (options["host"], options["port"]) == (host, port))
         e.require(not db.execute("SELECT 1 FROM leases").fetchone(), "already started")
         with h.transaction(db):
             db.execute("CREATE TABLE IF NOT EXISTS contacts(at REAL, alias TEXT, state TEXT)")
             options["group_budget"] = budget
+            if recovery:
+                options["scale"] = True
+                db.execute("CREATE TABLE IF NOT EXISTS overhead(at REAL, operation TEXT, seconds REAL)")
+                db.execute("CREATE TABLE IF NOT EXISTS starts(at REAL)")
             db.execute("UPDATE pool SET settings=?", (e.encode(options),))
         memo = {}
-        for host, cfg in plan.schedule():
+        for host, cfg in study.schedule():
             name = cfg["campaign"]
             row = db.execute("SELECT * FROM tasks WHERE name=?", (name,)).fetchone()
             if row:
-                e.require(row["state"] == "held" and row["target"] == host and
+                e.require(row["state"] == ("queued" if name == recovery else "held") and row["target"] == host and
                           json.loads(row["spec"])["config"] == cfg)
                 continue
             key = e.digest(dict(cfg, campaign="fixed", purpose="matched"
-                                if cfg["purpose"] in ("solo", "dual") else cfg["purpose"]))
+                                if cfg.get("purpose") in ("solo", "dual") else cfg.get("purpose")))
             if key not in memo:
                 print("Preparing", name, flush=True)
                 memo[key] = receipt.prepare(cfg)
             with h.transaction(db):
-                fleet.queue(db, dict(memo[key], config=cfg), host, retries=0, held=True)
-        print("Prepared", len(plan.definitions()), "reviewed tasks")
+                fleet.queue(db, dict(memo[key], config=cfg), host, retries=int(name == recovery),
+                            held=name != recovery)
+        print("Prepared", len(study.definitions()), "reviewed tasks")
 
 
 def allowed(alias):
     return [cfg for target, cfg in plan.schedule() if target in (None, alias)]
 
 
-def join(root, alias, host, port, pin):
+def join(root, alias, host, port, pin, *, definitions=None, disk=None):
     directory = root / "definitions"
     directory.mkdir(mode=0o700, exist_ok=True)
     paths = []
-    for cfg in allowed(alias):
+    for cfg in allowed(alias) if definitions is None else definitions:
         path = directory / (cfg["campaign"] + ".json")
         if path.exists():
             e.require(agent.read(path) == cfg)
@@ -63,7 +70,7 @@ def join(root, alias, host, port, pin):
     pool.operator(pool.parser().parse_args(["--root", str(root), "join", alias, "--host", host,
         "--port", str(port), "--pin", pin, "--allow", *paths, "--lanes", "17",
         "--memory-mib", "2048", "--seconds", "7200", "--cpu-seconds", "122400",
-        "--disk-mib", str(plan.GROUP_LIMITS["disk_mib"]), "--trials", "230"]))
+        "--disk-mib", str(disk or plan.GROUP_LIMITS["disk_mib"]), "--trials", "230"]))
 
 
 def check_workers(db, now=None):

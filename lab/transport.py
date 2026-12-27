@@ -76,7 +76,11 @@ class Handler(BaseHTTPRequestHandler):
                       and not self.headers.get("Transfer-Encoding"))
             msg = json.loads(self.rfile.read(n))
             with closing(h.connect(self.server.root)) as db, h.transaction(db):
+                before = time.perf_counter()
                 reply = fleet.exchange(db, msg)
+                if fleet.settings(db).get("scale"):
+                    db.execute("INSERT INTO overhead VALUES(?,?,?)",
+                               (time.time(), msg["op"], time.perf_counter()-before))
         except (ValueError, KeyError, TypeError, IndexError, OverflowError, RecursionError):
             return self.send_error(403)
         data = e.encode(reply).encode()
@@ -104,6 +108,9 @@ def serve(root, options):
     ctx.load_cert_chain(root / "server.pem", root / "server.key")
     with PrivateServer((address(options["host"]), options["port"]), Handler) as server:
         server.ctx, server.root = ctx, root
+        if options.get("scale"):
+            with closing(h.connect(root)) as db:
+                db.execute("INSERT INTO starts VALUES(?)", (time.time(),))
         stop = threading.Event()
 
         def sweep():

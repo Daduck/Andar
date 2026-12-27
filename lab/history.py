@@ -19,6 +19,8 @@ def validate(config):
     if config["version"] == 4:
         from .endurance import definitions, diagnostic
         name = config["campaign"]
+        if name.startswith("scale-"):
+            from .scale_plan import definitions
         expected = diagnostic() if name == "file-protect" else definitions().get(name)
         e.require(expected and e.encode(config) == e.encode(expected), "workload")
         return

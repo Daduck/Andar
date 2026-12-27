@@ -1,5 +1,7 @@
 # Private worker pilot
 
+For three physical groups see the [E7 operator guide](../experiments/scale-run.md).
+
 Use [E1](../experiments/campaigns.md#run-locally) for one standalone
 machine. The optional [pull service](decisions/0007-private-pull.md)
 coordinates approved experiments across a trusted private network.

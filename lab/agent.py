@@ -98,7 +98,7 @@ def beat(client, directory, lease, stop):
             break
 
 
-def deliver(client, directory):
+def deliver(client, directory, *, defer=False):
     if (directory / "ack.json").exists():
         return
     lease = read(directory / "lease.json")
@@ -122,12 +122,14 @@ def deliver(client, directory):
                             pages.unlink()
                     proof = receipt.pack(local, runner.footprint(trial))
             save(path, proof)
+    if defer:
+        return
     result = call(client, "submit", name=lease["name"], gen=lease["gen"], proof=read(path))
     save(directory / "ack.json", result)
     print(lease["name"], lease["gen"], result["status"], flush=True)
 
 
-def cycle(root, client):
+def cycle(root, client, *, defer=False):
     caps = client["info"]["caps"]
     for path in sorted(root.glob("job-*/lease.json")):
         deliver(client, path.parent)
@@ -160,7 +162,7 @@ def cycle(root, client):
                       and e.digest(plan) == lease["series"], "identity")
             thread.start()
             runner.run(db, directory, cfg["campaign"], deadline=deadline)
-            deliver(client, directory)
+            deliver(client, directory, defer=defer)
         finally:
             stop.set()
             if thread.ident:
