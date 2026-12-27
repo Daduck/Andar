@@ -59,6 +59,28 @@ class Panel(unittest.TestCase):
         self.assertEqual(replica.agreement(["inconclusive", "improved"], [8, 8], True), "inconclusive")
         self.assertEqual(replica.agreement(["improved"], [12], True), "pending")
 
+    def test_lost_confirmation_is_not_pending_or_a_regression(self):
+        item = dict(state="accepted", stage="comparison", candidate=replica.POLICY,
+                    panel="common", depth=16, seed="confirmation", reference="lru",
+                    scores=[dict(metric=k, count=5, median=12, outcome="improved")
+                            for k in replica.METRICS])
+        view = dict(generator=3, state="finished", attempts=[item], machine="Host 1",
+                    workload="mixed")
+        cfg = replica.definition("example", "mixed", True)
+
+        def verdict(state, config):
+            row, = replica.review([view], [(state, config)])
+            self.assertEqual(len(row["cells"]), 1)
+            return set(row["status"].values())
+
+        for state in ("expired", "invalid", "failed", "cancelled", "revoked"):
+            self.assertEqual(verdict(state, cfg), {"incomplete"})
+        for state in ("queued", "paused", "active", "held"):
+            self.assertEqual(verdict(state, cfg), {"pending"})
+        for other in (replica.supplement(1), replica.definition("example", "repeat", True),
+                      replica.definition("example", "mixed"), {"version": 1}):
+            self.assertEqual(verdict("expired", other), {"pending"})
+
     def test_fixed_cost_offset(self):
         predictions = {p: dict(cache_bytes=size, slots=slots) for p, size, slots in [
             ("direct", 0, 0), (replica.POLICY, 33548911, 4047),

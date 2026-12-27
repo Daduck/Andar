@@ -191,7 +191,10 @@ Each machine retains its own named reference and A/A band. Read the
 worker and metric lines in the same order. A resolved mixed gain on
 both machines is below target if either median falls short of 20%.
 An inconclusive result on either machine leaves the comparison open.
-A missing worker is pending. Different resolved outcomes are divergent.
+A missing worker is pending while a task can still run. A terminal task
+loss makes its matching cells incomplete, even if a late receipt arrives.
+Keep the surviving local estimate visible. A queued retry stays pending.
+A supplemental pool has its own rows. Different resolved outcomes are divergent.
 These labels describe one metric at a time. Qualification requires the
 complete set of controls.
 

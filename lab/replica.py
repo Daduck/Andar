@@ -103,8 +103,14 @@ def agreement(outcomes, medians, mixed_bytes):
     return outcomes[0]
 
 
-def review(views):
+def review(views, tasks=()):
     """One physical pool. Compare signed effects within each reference only."""
+    # Use final task state. An expired lease can still have a queued retry.
+    incomplete = set()
+    for state, cfg in tasks:
+        if cfg["version"] == 3 and state in ("expired", "invalid", "failed", "cancelled", "revoked"):
+            for depth in cfg["depths"]:
+                incomplete.add((cfg["workload"], depth, panel_name(cfg["seeds"][0])))
     groups = {}
     for view in views:
         if view["generator"] != 3 or view["state"] != "finished":
@@ -129,6 +135,8 @@ def review(views):
             status[metric] = agreement([v["outcome"] for v in effects],
                                        [v["delta"] for v in effects],
                                        metric == "file_bytes" and name == "mixed")
+        if (name, depth, panel) in incomplete:
+            status = dict.fromkeys(METRICS, "incomplete")
         rows.append(dict(workload=name, depth=depth, panel=panel, cells=cells, status=status))
     return rows
 

@@ -3,6 +3,7 @@
 from collections import defaultdict
 from contextlib import closing
 from datetime import datetime
+import json
 import math
 import os
 import sqlite3
@@ -232,7 +233,9 @@ def snapshot(roots):
                 groups = {w["machine"]: w["group"] for w in pools[-1]["workers"]}
                 machines_used = {v["machine"] for v in rows}
                 if len({groups[m] for m in machines_used}) == len(machines_used) == len(profiles):
-                    pools[-1]["replication"] = replica.review(rows)
+                    tasks = db.execute("SELECT state, spec FROM tasks WHERE state!='accepted'")
+                    pools[-1]["replication"] = replica.review(
+                        rows, ((state, json.loads(spec)["config"]) for state, spec in tasks))
     return dict(version=1, campaigns=campaigns, pools=pools, searches=searches)
 
 

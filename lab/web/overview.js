@@ -74,7 +74,8 @@ function agreementTable(rows, index) {
       make("p","Common four-epoch pairs. Each line uses its own control. Positive means better. A gain below target is resolved on both hosts but misses 20% on at least one. Depth 4 is diagnostic."),
       box("worker-list",card("improved","Byte gains within target or control"),
         card("below target","Mixed gains below 20%"),card("regressed","Byte regressions"),
-        card("divergent","Different outcomes"),card("inconclusive","Unresolved"),card("pending","Awaiting replication")),
+        card("divergent","Different outcomes"),card("inconclusive","Unresolved"),card("pending","Awaiting replication"),
+        card("incomplete","Incomplete after task loss")),
       table(["Cell","Worker and control","File bytes","A rate","A p99"], rows.map(r => [
         box("",title(r.workload)+" · D"+r.depth,small(title(r.panel))),
         box("",...r.cells.map(c => small(c.machine+" / "+title(c.reference)))),

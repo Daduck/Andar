@@ -106,6 +106,11 @@ async page => {
     tasks:[{name:"fixture-a",total:2,state:"active"}],
     log:[{time:"2026-01-03T10:00:00Z",name:"fixture-a",state:"late",generation:1,machine:"Linux 2"}],
     remaining:{seconds:30,cpu_seconds:60,trials:3,disk_mib:50}}];
+  const loss = structuredClone(sample.pools[0].replication[0]);
+  loss.panel = "confirmation";
+  loss.cells.pop();
+  for (const key of Object.keys(loss.status)) loss.status[key] = "incomplete";
+  sample.pools[0].replication.push(loss);
   let fresh = true;
   await page.route("**/progress.json", route => route.fulfill({
     json:sample, headers:{"X-Fresh":fresh?"1":"0"}
@@ -119,8 +124,9 @@ async page => {
       const workers = page.locator("#workers");
       for (const label of ["Busy","Offline","1 / 2"]) expect((await workers.innerText()).includes(label),label);
       await workers.locator("#agreement-0 summary").click();
-      for (const word of ["Below target","Divergent","Inconclusive","24 GiB","12 jobs per wall hour"])
+      for (const word of ["Below target","Divergent","Inconclusive","Incomplete after task loss","24 GiB","12 jobs per wall hour"])
         expect((await workers.innerText()).includes(word),word);
+      expect(await workers.locator("#agreement-0").getByText("Incomplete",{exact:true}).count()===3,"lost peer");
       await workers.locator("#pool-log-0 summary").click();
       expect((await workers.innerText()).includes("Late"),"late delivery missing");
       await page.locator("#matrix summary").click();
