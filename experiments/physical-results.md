@@ -4,7 +4,8 @@
 second-4096-8 saved 19.69–19.74% of mixed file bytes against local LRU
 at the primary depths. Both computers resolved the gain. All four
 medians fell short of 20%. Repeated scans benefited, with a cost to
-lookup latency against Q2. The original confirmation is incomplete.
+lookup latency against Q2. The registered continuation is complete.
+One original mixed confirmation remains lost and excluded.
 
 [Protocol and addendum](physical-study.md) · [Run instructions](physical-run.md) ·
 [Serial grid](physical-screening.md) · [All estimates](physical-estimates.md) ·
@@ -21,8 +22,8 @@ a 32 MiB cache, buffered reads and a single worker per computer. A is
 the active lookup stream and B the scan. Device traffic, SQL and
 unobserved power or thermal conditions remain unknown.
 
-Both groups finished all 20 scheduled simulation batches and all 24
-primary file campaigns before confirmation opened. Each group delivered
+Together the two groups finished all 20 scheduled simulation batches
+and all 24 primary file campaigns before confirmation opened. Each group delivered
 549 primary pairs, including 45 precision, 84 calibration, 180 A/A
 and 240 comparison pairs. Each reported comparison uses five alternating
 pairs. The slowest B scan in the accepted comparisons took 2.78 s,
@@ -57,11 +58,14 @@ inconclusive. Against LRU it was −12.57% and resolved.
 | Confirmation Windows | +19.67% | +19.63% |
 | Confirmation macOS | Lost | Lost |
 | Supplement Windows | +19.80% | +19.73% |
-| Supplement macOS | Pending | Pending |
+| Supplement macOS | +19.80% | +19.75% |
 
 All measured byte effects in this table resolved against local LRU.
 The depth 16 primary comparisons also resolved A rate and p99 gains
 on both hosts. At depth 1 the Windows timing evidence remained unclear.
+The independent supplement reproduced the byte gain below target and
+resolved A rate gains at both depths on each computer. Only the macOS
+depth 16 supplement resolved an A p99 improvement.
 Q2 cleared the mixed byte threshold at both depths on both hosts but
 failed to retain B on repeat. Uncached reads requested about 150% more
 bytes on mixed. No candidate qualifies across workloads.
@@ -79,18 +83,23 @@ At depth 1, each epoch recovered 28,831 B hits against Q2 while
 incurring 4,125 extra A reads. Against LRU it saved 5,026 A reads and
 spent 1,889 extra B reads. These two mechanisms have different
 implications for the lookup stream. The Windows confirmation at
-depth 16 saved 14.29% against LRU and 58.23% against Q2, with a
-resolved 36.27% A p99 loss against Q2.
+depth 16 saved 14.29% against LRU and 58.23% against Q2. The macOS
+confirmation saved 14.46% and 58.03% respectively. Against Q2 the
+depth 16 A p99 loss reproduced on each host, 36.27% on Windows and
+12.78% on macOS. The corresponding depth 1 confirmation estimates
+were inconclusive on both hosts.
 
 ## H3 · A alone
 
-The earlier [depth 16 concern](reuse-results.md) remains open. The
-primary p99 changes against LRU were +1.40% on Windows and +4.86% on
-macOS, both inconclusive. The independent Windows confirmation instead
+The earlier [depth 16 concern](reuse-results.md) did not reproduce
+consistently. Primary p99 changes against LRU were +1.40% on Windows
+and +4.86% on macOS, both inconclusive. The independent Windows confirmation instead
 resolved a −5.44% p99 change and a −8.41% rate change at depth 16.
-It provides evidence of harm on one input. Cross-host reproduction
-of that penalty remains unestablished. At depth 1 the primary rate
-regressed 6.70% on Windows and was unchanged on macOS. A alone cost
+On the same input macOS showed an inconclusive +1.26% p99 change
+and a resolved +3.72% rate improvement. The rate changes thus point
+in opposite directions. A p99 penalty remains a risk on Windows.
+At depth 1 the primary rate regressed 6.70% on Windows and was
+unchanged on macOS. A alone cost
 2.83–2.90% more file bytes on the primary panel.
 
 ## H4 · The control transition
@@ -153,17 +162,21 @@ They cannot predict sustained capacity or database throughput.
 
 ## Delivery, exclusions and budget
 
-As of 2026-12-27 UTC, the original journal contained 47 of 50 accepted
-campaigns and 1,276 verified attempts, including 1,196 buffered pairs.
+On 2026-12-27 UTC the original journal reached 49 of 50 accepted
+campaigns and 1,348 verified attempts, including 1,268 buffered pairs.
 Windows finished three confirmations. macOS reported zero completed
 pairs before the mixed lease expired at 01:23:43 UTC. The coordinator
 recorded a late delivery at 01:28:22 UTC. It contributed no score.
 The operator subsequently reported that the laptop had slept and
 confirmed it was awake for recovery. The journal cannot establish
 the exact sleep interval or the amount of offline work. Repeat and
-A alone on macOS were paused before dispatch. The full original
-audit must fail. Partial inspection replays
-the accepted receipts and verifies the matched blocks.
+A alone on macOS were paused before dispatch. After the original
+group reservation expired, the operator confirmed readiness. The
+coordinator accepted 46 repeat pairs before releasing the 26 A-alone
+pairs. Both used the original release, enrollment and journal. The
+full original audit still rejects the missing mixed receipt. Partial
+inspection replayed all 49 accepted receipts and verified the matched
+blocks.
 
 A long live journal read during a worker gap also blocked coordinator
 writes. Services restarted on the same journal with no active lease.
@@ -173,30 +186,38 @@ does not establish why the later lease expired.
 The [registered continuation](physical-study.md#addendum-after-the-arm64-confirmation-lease-expired)
 keeps the lost input retired. A fresh mixed supplement at
 `88ce0d07f8f0b917365f46c5c149a1b6e9178428` uses its own journal.
-Windows delivered 26 verified pairs there. macOS has yet to join.
-Never count the supplement as recovery of the original observation.
+Both computers delivered 26 verified pairs there. The separate audit
+passed with 52 pairs. Worker identities matched the original hosts.
+The lost input remains excluded. All observed inputs are retired
+from future selection and confirmation. Across both 4e journals,
+1,400 accepted attempts comprise 1,320 buffered pairs and 80 simulation
+executions. The independent study results remain separate.
 
-The combined private monitor covered 53 accepted campaigns including
-the five pilot campaigns. It showed both lost mixed cells as incomplete
-and the two supplemental cells as pending. The 31 original rows and two
-supplemental rows fit desktop and mobile layouts. After shutdown, two
-offline exports matched the live export byte for byte. The full audit
-rejected the original missing receipt and independently rejected the
-unfinished supplement. The E3 audit passed again, including independent
+The combined private monitor covered 56 accepted campaigns including
+the five pilot campaigns. It showed the two original mixed confirmation
+cells as incomplete and both supplemental byte gains below target.
+The 31 original rows and two supplemental rows fit desktop and mobile
+layouts. After shutdown, two offline exports matched the live export
+byte for byte. The E3 audit passed again, including independent
 verification of the late outbox.
 
 | Ledger entry | Attempts charged | Worker seconds charged | Lane seconds charged | Reserved MiB |
 |---|---:|---:|---:|---:|
 | Original Windows accepted | 687 | 4,424.16 | 37,356.80 | 11,200 |
-| Original macOS accepted | 589 | 2,222.51 | 17,815.51 | 9,280 |
+| Original macOS accepted | 661 | 2,428.02 | 19,758.66 | 10,560 |
 | Original macOS expired | 70 | 2,700.00 | 45,900.00 | 640 |
 | Supplemental Windows accepted | 26 | 164.30 | 1,556.45 | 640 |
+| Supplemental macOS accepted | 26 | 110.03 | 935.76 | 640 |
 
 Expired charges are full reservations. Lane seconds are budget units.
-The [E3 ledger](physical-pilot.md) remains separate. Planning shares
-were approximate. Of the 6,782 worker seconds for accepted file pairs
-across the two journals, 4,237 went to precision, control selection and
-A/A, 2,324 to primary comparisons and 221 to subsequent comparisons.
+Including the [E3 pilot](physical-pilot.md), each computer reserved
+15,680 MiB within the 16 GiB artifact limit. Total charges were
+5,839.39 worker seconds and 54,580.36 lane seconds for Windows and
+5,646.18 worker seconds and 69,820.27 lane seconds for macOS.
+
+Of the 7,098 worker seconds for accepted file pairs across the two
+4e journals, 4,435 went to precision, control selection and A/A,
+2,324 to primary comparisons and 339 to subsequent comparisons.
 Calibration checks used 62.5% of accepted file time. The 15% planning
 share applied to the overall ceiling, which remains well above actual
 use. Allow for the observed mix before adding more variants.
@@ -204,7 +225,7 @@ use. Allow for the observed mix before adding more variants.
 ## Decision
 
 Retain second-touch admission as an experiment. Preserve the thresholds
-and all losses. Finish the unstarted confirmations before any new search.
+and all losses. The fresh mixed result reinforces the original decision.
 For a subsequent study, isolate the cost of protecting A when B reuses
 pages and test a bounded admission rule against both LRU and Q2.
 Measure sustained worker availability and delivery separately before

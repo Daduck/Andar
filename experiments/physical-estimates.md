@@ -148,10 +148,18 @@ The verdict applies to the cell. An unresolved control cannot qualify the candid
 | Windows | Confirm repeat | 1 | q2 | 4 | S | q2 | +58.00 [+58.00, +58.00] ±0.00 I | +95.54 [+89.62, +97.55] ±2.19 I | -5.99 [-6.71, -1.81] ±4.07 ? | A guardrail missed |
 | Windows | Confirm repeat | 16 | common | 4 | S | lru | +14.29 [+14.26, +14.29] ±0.02 I | +17.51 [+11.87, +20.41] ±9.45 ? | +9.00 [+7.44, +11.01] ±7.94 ? | inconclusive |
 | Windows | Confirm repeat | 16 | q2 | 4 | S | q2 | +58.23 [+58.19, +58.23] ±0.01 I | +73.10 [+68.55, +84.90] ±1.00 I | -36.27 [-38.91, -35.94] ±3.80 R | A guardrail missed |
+| macOS | Confirm repeat | 1 | common | 4 | S | lru | +14.35 [+14.35, +14.35] ±0.00 I | +16.23 [+15.30, +17.96] ±0.39 I | +9.34 [+6.25, +11.34] ±0.70 I | control guardrails met |
+| macOS | Confirm repeat | 1 | q2 | 4 | S | q2 | +58.00 [+58.00, +58.00] ±0.00 I | +95.92 [+95.11, +96.00] ±1.24 I | -3.45 [-4.06, -1.71] ±2.74 ? | inconclusive |
+| macOS | Confirm repeat | 16 | common | 4 | S | lru | +14.46 [+14.31, +14.50] ±0.03 I | +12.51 [+8.78, +13.07] ±6.84 ? | +16.27 [+12.45, +17.82] ±13.76 ? | inconclusive |
+| macOS | Confirm repeat | 16 | q2 | 4 | S | q2 | +58.03 [+58.02, +58.03] ±0.01 I | +41.59 [+37.05, +44.15] ±4.09 I | -12.78 [-12.85, -7.22] ±3.64 R | A guardrail missed |
 | Windows | Confirm alone | 1 | common | 4 | S | lru | -3.01 [-3.01, -3.01] ±0.00 R | +0.20 [-3.33, +2.20] ±6.54 ? | +1.90 [-2.68, +3.07] ±6.67 ? | inconclusive |
 | Windows | Confirm alone | 16 | common | 4 | S | lru | -2.82 [-2.87, -2.80] ±0.01 R | -8.41 [-11.24, -5.64] ±1.94 R | -5.44 [-8.44, -3.18] ±1.92 R | A guardrail missed |
+| macOS | Confirm alone | 1 | common | 4 | S | lru | -3.01 [-3.01, -3.01] ±0.00 R | -1.86 [-3.85, -1.08] ±3.42 ? | -0.77 [-0.77, +1.55] ±1.55 U | inconclusive |
+| macOS | Confirm alone | 16 | common | 4 | S | lru | -2.85 [-2.87, -2.83] ±0.00 R | +3.72 [+3.00, +4.10] ±1.16 I | +1.26 [+0.86, +1.48] ±5.97 ? | inconclusive |
 | Windows | Supplement mixed | 1 | common | 4 | S | lru | +19.80 [+19.80, +19.80] ±0.00 I | +27.48 [+27.42, +29.25] ±3.21 I | +14.21 [+12.11, +14.95] ±7.54 ? | byte target missed |
 | Windows | Supplement mixed | 16 | common | 4 | S | lru | +19.73 [+19.73, +19.74] ±0.01 I | +29.33 [+26.81, +32.69] ±4.99 I | +25.13 [+22.81, +28.45] ±6.19 ? | byte target missed |
+| macOS | Supplement mixed | 1 | common | 4 | S | lru | +19.80 [+19.80, +19.80] ±0.00 I | +24.63 [+20.54, +30.68] ±0.59 I | +12.05 [+11.84, +16.78] ±5.90 ? | byte target missed |
+| macOS | Supplement mixed | 16 | common | 4 | S | lru | +19.75 [+19.74, +19.76] ±0.00 I | +20.26 [+20.14, +21.85] ±1.07 I | +9.95 [+8.55, +10.27] ±2.27 I | byte target missed |
 
 ## Levels
 
@@ -261,10 +269,18 @@ Median control / test per member. Peak RSS includes measurement buffers. Scan is
 | Windows | Confirm repeat | 1 | q2 | 4 | S | q2 | 1327.7 / 557.6 | 202126 / 387810 | 16600 / 17500 | 1.953 / 1.047 | 52.9 / 52.9 | 0.450 |
 | Windows | Confirm repeat | 16 | common | 4 | S | lru | 647.0 / 554.6 | 533094 / 594000 | 469600 / 453600 | 1.766 / 1.625 | 53.2 / 53.3 | 0.176 |
 | Windows | Confirm repeat | 16 | q2 | 4 | S | q2 | 1327.2 / 554.6 | 365722 / 634769 | 304100 / 414400 | 2.781 / 1.516 | 53.2 / 53.2 | 0.283 |
+| macOS | Confirm repeat | 1 | common | 4 | S | lru | 651.0 / 557.6 | 321056 / 373163 | 13834 / 12542 | 1.224 / 1.058 | 62.5 / 63.0 | 0.233 |
+| macOS | Confirm repeat | 1 | q2 | 4 | S | q2 | 1327.7 / 557.6 | 189174 / 370371 | 12208 / 12500 | 2.081 / 1.064 | 64.0 / 62.5 | 0.466 |
+| macOS | Confirm repeat | 16 | common | 4 | S | lru | 650.6 / 556.6 | 352952 / 395679 | 312417 / 262459 | 9.637 / 8.900 | 67.9 / 67.2 | 0.208 |
+| macOS | Confirm repeat | 16 | q2 | 4 | S | q2 | 1327.7 / 557.3 | 367157 / 499065 | 193292 / 218125 | 12.579 / 9.145 | 65.0 / 64.4 | 0.221 |
 | Windows | Confirm alone | 1 | common | 4 | S | lru | 294.7 / 303.5 | 663165 / 662474 | 15900 / 15500 | 0.609 / 0.609 | 49.7 / 49.6 | — |
 | Windows | Confirm alone | 16 | common | 4 | S | lru | 294.6 / 302.9 | 1145996 / 1018057 | 351300 / 380500 | 0.859 / 0.906 | 50.2 / 50.0 | — |
+| macOS | Confirm alone | 1 | common | 4 | S | lru | 294.7 / 303.5 | 655042 / 642855 | 10792 / 10833 | 0.609 / 0.621 | 51.8 / 51.8 | — |
+| macOS | Confirm alone | 16 | common | 4 | S | lru | 294.7 / 303.1 | 759994 / 779366 | 223916 / 222000 | 7.480 / 7.318 | 55.7 / 56.6 | — |
 | Windows | Supplement mixed | 1 | common | 4 | S | lru | 1669.9 / 1339.2 | 157750 / 203082 | 19600 / 16700 | 2.484 / 1.984 | 53.0 / 52.9 | 0.563 |
 | Windows | Supplement mixed | 16 | common | 4 | S | lru | 1668.8 / 1339.5 | 262897 / 340003 | 447300 / 339700 | 3.516 / 2.859 | 53.3 / 53.3 | 0.385 |
+| macOS | Supplement mixed | 1 | common | 4 | S | lru | 1669.9 / 1339.2 | 163452 / 210925 | 12667 / 10708 | 2.399 / 1.888 | 61.6 / 61.2 | 0.663 |
+| macOS | Supplement mixed | 16 | common | 4 | S | lru | 1669.4 / 1339.8 | 358509 / 434992 | 187083 / 168958 | 13.258 / 11.194 | 64.7 / 62.1 | 0.219 |
 
 ## Requests
 
@@ -374,7 +390,15 @@ Median control / test counts per epoch. A and B totals include hits, reads and s
 | Windows | Confirm repeat | 1 | q2 | 4 | S | q2 | 9678.0 / 13861.0 | 32768.0 / 3965.0 | 90322.0 / 86139.0 | 0.0 / 28803.0 | 0.0 / 0.0 |
 | Windows | Confirm repeat | 16 | common | 4 | S | lru | 18636.8 / 13771.0 | 2048.0 / 3955.0 | 81135.2 / 86071.0 | 30720.0 / 28813.0 | 231.0 / 158.0 |
 | Windows | Confirm repeat | 16 | q2 | 4 | S | q2 | 9677.8 / 13781.8 | 32752.0 / 3953.8 | 90319.0 / 86069.2 | 16.0 / 28814.2 | 3.5 / 156.0 |
+| macOS | Confirm repeat | 1 | common | 4 | S | lru | 18765.0 / 13861.0 | 2048.0 / 3965.0 | 81235.0 / 86139.0 | 30720.0 / 28803.0 | 0.0 / 0.0 |
+| macOS | Confirm repeat | 1 | q2 | 4 | S | q2 | 9678.0 / 13861.0 | 32768.0 / 3965.0 | 90322.0 / 86139.0 | 0.0 / 28803.0 | 0.0 / 0.0 |
+| macOS | Confirm repeat | 16 | common | 4 | S | lru | 18746.5 / 13835.2 | 2049.8 / 3953.5 | 81201.5 / 86140.0 | 30718.2 / 28814.5 | 50.2 / 24.8 |
+| macOS | Confirm repeat | 16 | q2 | 4 | S | q2 | 9677.5 / 13862.2 | 32768.0 / 3953.8 | 90322.0 / 86110.2 | 0.0 / 28814.2 | 0.2 / 29.8 |
 | Windows | Confirm alone | 1 | common | 4 | S | lru | 9420.0 / 9704.0 | 0.0 / 0.0 | 90580.0 / 90296.0 | 0.0 / 0.0 | 0.0 / 0.0 |
 | Windows | Confirm alone | 16 | common | 4 | S | lru | 9416.8 / 9682.5 | 0.0 / 0.0 | 90577.5 / 90311.5 | 0.0 / 0.0 | 4.5 / 6.5 |
+| macOS | Confirm alone | 1 | common | 4 | S | lru | 9420.0 / 9704.0 | 0.0 / 0.0 | 90580.0 / 90296.0 | 0.0 / 0.0 | 0.0 / 0.0 |
+| macOS | Confirm alone | 16 | common | 4 | S | lru | 9420.2 / 9688.8 | 0.0 / 0.0 | 90579.2 / 90310.5 | 0.0 / 0.0 | 0.5 / 0.5 |
 | Windows | Supplement mixed | 1 | common | 4 | S | lru | 20617.0 / 10045.0 | 32768.0 / 32768.0 | 79383.0 / 89955.0 | 0.0 / 0.0 | 0.0 / 0.0 |
 | Windows | Supplement mixed | 16 | common | 4 | S | lru | 20582.2 / 10054.2 | 32768.0 / 32768.0 | 79329.2 / 89942.5 | 0.0 / 0.0 | 88.5 / 3.2 |
+| macOS | Supplement mixed | 1 | common | 4 | S | lru | 20617.0 / 10045.0 | 32768.0 / 32768.0 | 79383.0 / 89955.0 | 0.0 / 0.0 | 0.0 / 0.0 |
+| macOS | Supplement mixed | 16 | common | 4 | S | lru | 20600.0 / 10062.5 | 32768.0 / 32768.0 | 79365.0 / 89936.5 | 0.0 / 0.0 | 37.5 / 0.8 |
