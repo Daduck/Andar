@@ -20,8 +20,9 @@ policies with the engine fixed. Both lost heavily on repeated scans.
 Retain existing defaults. Follow the [backlog](BACKLOG.md) for next work.
 
 The [E3 pilot](docs/private-pool.md) adds opt-in workers, durable delivery
-and resource group limits. Physical replication needs a verified worker on a second physical host.
-A simulated group or a second OS on the host cannot satisfy that gate.
+and resource group limits. [Two native computers](experiments/physical-pilot.md)
+completed independent comparisons and recovered a lost lease.
+A simulated group or a second OS on one host cannot satisfy that gate.
 
 ## First delivery
 
@@ -31,7 +32,7 @@ the full attempt history. The first demonstration recovered from a worker
 crash with eight accepted jobs in nine attempts. A separate seed set
 confirmed the direction of the mixed byte result. Windows and WSL2 then
 provided two separate series on one physical host for the concurrency
-diagnosis. The additional worker in E3 requires a second physical host.
+diagnosis. E3 added a separate ARM64 worker.
 
 ## Continuous experimentation
 
@@ -71,7 +72,8 @@ Schedule one study at a time per physical host. The
 variation by depth. The [E5 and 4d series](experiments/reuse-results.md)
 recovered repeat hits but missed the mixed target on fresh inputs.
 Keep the defaults. Independent ARM64 simulation matched for one
-setting. Native timing and two-host delivery remain open. Retire observed confirmation inputs
+setting. E3 verified delivery and historical controls. Use the independent
+4e panel to assess the finalist. Retire observed confirmation inputs
 before selecting more settings.
 5b needs neither a new file format nor a remote account. Use 5a–5c to decide
 whether 6a, 6b or a PostgreSQL adapter is justified. Offline page and trace

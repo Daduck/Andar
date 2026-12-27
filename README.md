@@ -8,10 +8,10 @@ pages and a separate PostgreSQL control.
 | Component | Status |
 |---|---|
 | Trace simulator | Verified locally |
-| Local file reader | Verified locally on Windows and Linux under WSL2. Immutable snapshots only |
+| Local file reader | Verified locally on Windows, macOS and Linux under WSL2. Immutable snapshots only |
 | PostgreSQL 19 | Separate SQL control verified locally. Integration planned |
 | Object storage | Planned |
-| Bounded campaigns | Offline runner and a [private worker pilot](docs/private-pool.md). Physical replication pending |
+| Bounded campaigns | Offline runner and [private worker pool](docs/private-pool.md). [Windows and macOS pilot verified](experiments/physical-pilot.md) |
 | Progress website across runs | Read-only loopback monitor with worker activity, local comparisons and a rebuildable history |
 
 On the [first small run](experiments/first-results.md), scan-resistant admission
@@ -22,8 +22,8 @@ latency improvement or physical disk savings.
 ## Run a campaign
 
 Use a clean checkout, stable Rust, Git and Python 3.10+ with SQLite on
-Windows or Linux. The worker and website use the Python standard library.
-Run these commands from the repository root. On Linux use `python3` if needed.
+Windows, macOS or Linux. The worker and website use the Python standard library.
+Run these commands from the repository root. On macOS or Linux use `python3` if needed.
 
 ```sh
 cargo build --locked --release -p andar-bench

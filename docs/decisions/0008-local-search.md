@@ -3,7 +3,8 @@
 **Accepted for E4 and 4c.** Extend the [local journal](0005-local-journal.md)
 and [policy controls](0006-policy-controls.md) within the existing
 [trust boundary](0004-experiment-workers.md). The [E3 pilot](0007-private-pull.md)
-still needs a second physical host. It is independent of this decision.
+subsequently [passed on two computers](../../experiments/physical-pilot.md).
+Its queue remains independent of this decision.
 
 ## Why one coordinator
 

@@ -56,7 +56,7 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] Reconcile a separate native ARM64 [functional replay](experiments/reuse-screening.md#independent-arm64-replay).
       Keep different allocation counts visible.
 - [x] Add native macOS probes, release checks, worker enrollment and monitor labels.
-- [ ] Qualify another physical worker. Repeat one job
+- [x] [Qualify a separate native worker](experiments/physical-pilot.md). Repeat one job
       on the second host and compare local deltas.
       Follow the [physical acceptance checklist](docs/private-pool.md#physical-acceptance-exercise).
       Verify distinct jobs, an independent mixed comparison and one late

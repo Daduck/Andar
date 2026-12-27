@@ -247,7 +247,9 @@ accepted. A Windows worker and a Linux worker then ran the same tiny
 repeat definition at depth 1 under separate aliases in one physical group.
 Both sets of 33 pairs were accepted. This checked portable inputs, local
 executable binding and independent receipts. These runs are transport
-checks only. The two-computer network exercise remains open.
+checks only. A later [two-computer pilot](../experiments/physical-pilot.md)
+passed the physical acceptance exercise. See the [4e runbook](../experiments/physical-run.md)
+for replication of a frozen candidate.
 The separate [ARM64 replay](../experiments/reuse-screening.md#independent-arm64-replay)
 verified synthetic results with operator assistance. It used no private
 worker, coordinator, timed comparison or lease.

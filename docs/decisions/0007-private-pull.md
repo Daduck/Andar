@@ -1,12 +1,12 @@
 # 0007 · Private pull transport and evidence boundary
 
 **Status** · Implementation decision for the E3 pilot. Physical replication
-remains a separate acceptance gate under [0004](0004-experiment-workers.md).
+[passed](../../experiments/physical-pilot.md) under [0004](0004-experiment-workers.md).
 
 Use a dedicated coordinator root with the E1 SQLite journal and a separate
 private HTTPS port. Bind only the explicitly selected loopback or RFC 1918
 IPv4 address. Use a short-lived self-signed server certificate with an IP
-SAN, pinned by an invitation transferred privately. Use system OpenSSL
+SAN, pinned by a private invitation or [public fingerprint exchange](0010-physical-replication.md). Use system OpenSSL
 for provisioning and Python TLS for transport. Exchange the single-use
 invitation for an independent random worker credential. Store digests on
 the coordinator. Revoke locally. Restrict files to the operating account.

@@ -3,7 +3,8 @@
 **Status** · E1 and E2 run locally under the [local journal decision](0005-local-journal.md).
 [Private transport and enrollment](0007-private-pull.md) are available for
 the E3 pilot. [Local search](0008-local-search.md) runs on one physical host.
-Physical replication and public hosting remain open.
+[Physical replication](../../experiments/physical-pilot.md) passed for
+the pilot. Public hosting remains open.
 
 ## Decision
 
