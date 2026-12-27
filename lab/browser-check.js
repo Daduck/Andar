@@ -179,6 +179,38 @@ async page => {
         decision:"byte target missed",metrics:{file_bytes:score(17,"improved"),
           A_p99_ns:score(i?0:-8,i?"inconclusive":"regressed")}}]});
   }
+  // A third disagreeing receipt must never be hidden by the first agreeing peer.
+  const three = structuredClone(fleet);
+  delete three.sustained;
+  delete three.replication;
+  three.workers.push({...three.workers[1],machine:"Linux 3",group:3});
+  three.scale = {finished:false,blocks:[],windows:[],campaigns:[]};
+  three.log = [];
+  for (const [i,worker] of three.workers.entries()) {
+    const row = structuredClone(study.campaigns[0]);
+    Object.assign(row,{machine:worker.machine,name:"scale-b0-"+(i+1)+"-5",input:5,
+      purpose:i ? "dual" : "solo",repeat:i>0,unique:1});
+    if (i===2) row.results[0].metrics.file_bytes = score(-13,"regressed");
+    three.scale.campaigns.push(row);
+    three.log.push({time:"2026-01-03T10:0"+i+":00Z",name:row.name,state:"accepted",machine:row.machine});
+  }
+  await page.route("**/progress.json",route=>route.fulfill({
+    json:{version:1,pools:[three],campaigns:[]},headers:{"X-Fresh":"1"}
+  }));
+  try {
+    for (const width of [1366,375]) {
+      await page.setViewportSize({width,height:900});
+      await page.goto(base);
+      const panel = page.locator(".sustained");
+      await panel.getByLabel("Study metric").selectOption("file_bytes");
+      const body = await panel.locator(".study-body").innerText();
+      for (const label of ["Divergent","Linux 2","Linux 3","−13%"])
+        expect(body.includes(label),"three-host comparison "+label);
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"three-host overflow");
+    }
+  } finally {
+    await page.unroute("**/progress.json");
+  }
   const loss = structuredClone(sample.pools[0].replication[0]);
   loss.panel = "confirmation";
   loss.cells.pop();

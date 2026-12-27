@@ -191,22 +191,26 @@ function enginePanel(campaigns, accepted, index) {
         best = winner;
         last = r.c.name;
       }
-      const peer = (r.c.input != null || ["primary","confirmation"].includes(r.c.purpose)) && cells.find(p =>
-        p.c.machine !== r.c.machine && p.c.input === r.c.input && p.c.purpose === r.c.purpose &&
-        (r.c.input == null || p.reference === r.reference) && p.c.workload === r.c.workload &&
-        p.panel === r.panel && p.depth === r.depth && p.candidate === r.candidate);
-      const agreement = !peer ? (r.c.purpose === "probe" ? "Exploration only" : "Pending") :
-        [s.outcome,score(peer).outcome].includes("inconclusive") ? "Unresolved" :
-        s.outcome === score(peer).outcome ? "Both "+s.outcome : "Divergent";
+      const short = c => c.input != null && ["solo","dual"].includes(c.purpose);
+      const peers = r.c.input != null || ["primary","confirmation"].includes(r.c.purpose) ?
+        cells.filter(p => p.c.machine !== r.c.machine && p.c.input === r.c.input &&
+          (p.c.purpose === r.c.purpose || (short(p.c) && short(r.c))) &&
+          (r.c.input == null || p.reference === r.reference) && p.c.workload === r.c.workload &&
+          p.panel === r.panel && p.depth === r.depth && p.candidate === r.candidate) : [];
+      const outcomes = new Set([s.outcome,...peers.map(p => score(p).outcome)]);
+      const uncertain = outcomes.delete("inconclusive");
+      const agreement = !peers.length ? (r.c.purpose === "probe" ? "Exploration only" : "Pending") :
+        outcomes.size > 1 ? (uncertain ? "Divergent · unresolved" : "Divergent") :
+        uncertain ? "Unresolved" : (peers.length === 1 ? "Both " : "All ")+s.outcome;
       return [box("",stamp(r.time),small(r.c.name)),r.candidate,label(r),
         best ? box("",signed(score(best).median),small(best.candidate)) : "No gain",
-        box("",agreement,...(peer ? [small(peer.c.machine+" vs "+title(peer.reference)),label(peer)] : [])),
+        box("",agreement,...peers.flatMap(p => [small(p.c.machine+" · "+p.c.name+" vs "+title(p.reference)),label(p)])),
         title(r.decision)];
     });
     const stalled = new Set(rows.filter(r => !last || Date.parse(r.time)>Date.parse(accepted.get(last))).map(r => r.c.name)).size;
     body.replaceChildren(make("p",best ? "Best resolved gain "+signed(score(best).median)+" · "+best.candidate+" · "+stalled+" subsequent receipts without a higher gain" :
       "No resolved improvement on this metric. Review the losses and uncertainty below."),
-      studyPlot(rows,score),table(["UTC","Policy","Signed change","Best so far","Other host","Local gates"],timeline.reverse()));
+      studyPlot(rows,score),table(["UTC","Policy","Signed change","Best so far","Other hosts","Local gates"],timeline.reverse()));
   }
   filter.onchange = metric.onchange = paint;
   paint();

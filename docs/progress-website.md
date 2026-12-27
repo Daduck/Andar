@@ -243,7 +243,10 @@ validation. It is not CPU utilization. A contact gap over 120 seconds
 is a qualification failure. The coverage history also shows controls
 in worker seconds. Select a metric for its signed local contrasts and
 best resolved result. A peer comparison requires the same input,
-panel, depth, candidate and local reference. Inspect the offline audit
+panel, depth, candidate and local reference. All matching receipts on
+other hosts are displayed. One agreeing peer cannot hide a divergent
+third result. Short solo and multi-worker blocks share the same 13-pair
+panel. Keep the 56-pair probes separate. Inspect the offline audit
 before drawing conclusions about scaling.
 
 ## Native reader comparisons
