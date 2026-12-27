@@ -227,6 +227,25 @@ caches completed immutable receipts for the session. Restart it after
 replacing a journal. The live reader serves JSON from memory. Explicit
 offline exports rebuild from scratch and write the file.
 
+## Physical scaling
+
+For the [three-host experiment](../experiments/scale-run.md), select the
+coordinator root as the journal. Capacity cards show the worker's local
+compiler version and resource group. Distinct input counts use a fixed
+ordinal per workload and seed. Repeats add measured work but leave the
+coverage count unchanged. The general ledger retains the recovery job
+and excluded generation. Both are outside the scaling tables.
+
+Read the short blocks separately from six-hour windows. Marginal changes
+use completed arms only. Rates include control pairs. Lease occupancy
+includes the open lease through the last observation and coordinator
+validation. It is not CPU utilization. A contact gap over 120 seconds
+is a qualification failure. The coverage history also shows controls
+in worker seconds. Select a metric for its signed local contrasts and
+best resolved result. A peer comparison requires the same input,
+panel, depth, candidate and local reference. Inspect the offline audit
+before drawing conclusions about scaling.
+
 ## Publication boundary
 
 The local coordinator exports only versioned, validated fields needed by

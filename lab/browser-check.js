@@ -8,7 +8,34 @@ async page => {
   expect(live.ok(), "missing snapshot");
   const actual = await live.json();
   const search = actual.searches?.[0];
-  expect(search?.accepted || actual.pools?.some(p=>p.sustained?.campaigns.length) || actual.campaigns.some(c => c.attempts.some(a => a.state === "accepted")), "no real data");
+  expect(search?.accepted || actual.pools?.some(p=>p.sustained?.campaigns.length || p.scale?.campaigns.length || (p.scale && p.leases.some(l=>l.state==='accepted'))) || actual.campaigns.some(c => c.attempts.some(a => a.state === "accepted")), "no real data");
+  const scale = actual.pools?.findIndex(p=>p.scale);
+  if (scale >= 0) {
+    const real = actual.pools[scale];
+    for (const width of [1366,375]) {
+      await page.setViewportSize({width,height:900});
+      await page.goto(page.url());
+      const view = page.locator(".sustained").filter({hasText:"Physical scaling"}).first();
+      await view.getByText("Marginal gain").first().waitFor();
+      if (real.scale.campaigns.length) {
+        await view.getByLabel("Study metric").selectOption("A_p99_ns");
+        expect(await view.locator(".series-key").isVisible(),"missing E7 comparison");
+        await view.locator("summary").first().click();
+        expect(await view.locator("details tbody tr").count() === real.scale.campaigns.length,"E7 receipts");
+      }
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"E7 overflow");
+    }
+    const broken = JSON.parse(JSON.stringify(actual));
+    broken.pools[scale].tasks.push({state:"failed",name:"test-interruption",total:13});
+    await page.route("**/progress.json",route=>route.fulfill({json:broken,headers:{"X-Fresh":"1"}}));
+    try {
+      await page.goto(page.url());
+      await page.getByText("Stopped · test-interruption failed",{exact:true}).waitFor();
+    } finally {
+      await page.unroute("**/progress.json");
+      await page.goto(page.url());
+    }
+  }
   const completed = actual.pools?.findIndex(p=>p.sustained?.window.end);
   if (completed >= 0) {
     const real = actual.pools[completed].sustained;

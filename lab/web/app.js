@@ -323,7 +323,7 @@ async function refresh() {
       data = snapshot.campaigns;
       const searches = snapshot.searches || [];
       showSearches(searches);
-      const compact = !data.length && (snapshot.pools || []).some(p => p.sustained);
+      const compact = !data.length && (snapshot.pools || []).some(p => p.sustained || p.scale);
       for (const id of ["activity","progress","log"]) $(id).hidden = Boolean(compact || (searches.length && !data.length));
       const links = document.querySelectorAll("nav a");
       links[1].href = compact ? "#workers" : "#progress";

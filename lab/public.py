@@ -227,24 +227,35 @@ def snapshot(roots, cache=None):
             view = overview.project(db, len(pools) + 1, assignments)
             if view:
                 pools.append(view)
-            if view and "group_budget" in (opts := fleet.settings(db)) and not opts.get("scale"):
+            if view and "group_budget" in (opts := fleet.settings(db)):
+                from . import scale_plan, scale_view
+                study = scale_plan if opts.get("scale") else endurance
                 summaries = []
                 for (name,) in db.execute("SELECT campaign FROM events WHERE state='created' ORDER BY seq"):
                     machine = assignments[name]
+                    if study is scale_plan and name == scale_plan.RECOVERY:
+                        recovery = history.History(db, name)
+                        e.require(recovery.config == scale_plan.definitions()[name])
+                        project(recovery, machine)
+                        continue
                     key = (uri, name, machine)
                     # Only the live reader caches immutable accepted projections.
                     # Offline exports always revalidate the complete journal.
                     if cache is None or key not in cache:
                         record = history.History(db, name)
-                        e.require(record.config == endurance.definitions()[name])
-                        summary = endurance_view.compact(project(record, machine))
+                        e.require(record.config == study.definitions()[name])
+                        summary = endurance_view.compact(project(record, machine), study=study)
                         if cache is not None:
                             cache[key] = summary
                     else:
                         summary = cache[key]
                     summaries.append(summary)
-                e.require(len(summaries) == len(assignments))
-                view["sustained"] = endurance_view.project(db, summaries, view, opts)
+                if study is scale_plan:
+                    e.require(len(summaries) == len(assignments.keys() - {scale_plan.RECOVERY}))
+                    view["scale"] = scale_view.project(db, summaries, view, opts)
+                else:
+                    e.require(len(summaries) == len(assignments))
+                    view["sustained"] = endurance_view.project(db, summaries, view, opts)
                 continue
             start = len(campaigns)
             profiles = set()
