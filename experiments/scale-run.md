@@ -97,3 +97,28 @@ separately, verifies contact and overlap requirements and reports throughput
 both through cutoff and over the common completed input prefix. Confirm
 physical separation independently. Compare consecutive offline exports
 after all processes stop updating the journal.
+
+### Reading the audit
+
+Use per_hour to compare the same stream within each arm. The new_inputs
+and new_per_hour fields count first coverage across arms in execution
+order. A receipt that drained in a previous arm cannot become a discovery
+again. Compare common_seconds over the same completed prefix. A fast
+receipt beyond a slower unfinished one counts toward throughput only.
+
+Worker occupancy includes dispatch and verification during open leases.
+The through_cutoff and with_drain sections count complete receipts.
+Measured CPU sums both members' timed CPU seconds. Lane seconds are the
+conservative budget charge. Control time includes reference selection
+and A/A pairs. Peak RSS is the largest observed benchmark process peak.
+Retained trial bytes exclude regenerated snapshots, receipt envelopes
+and the coordinator journal. Check actual disk use separately. Overhead
+includes recorded exchanges up to final drain, grouped by operation.
+
+For each long window, record time to the first resolved improvement,
+the longest gap between records including both endpoints and the final
+gap. Count a receipt once per metric if any candidate raises the previous
+best positive resolved median within a worker, workload, purpose, panel,
+depth and reference. Track file bytes, lookup p99 and throughput separately.
+Without a gain the first time is null and both gaps span the entire
+window. These are exploratory observations. No metric authorizes promotion.
