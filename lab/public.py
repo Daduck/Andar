@@ -105,7 +105,7 @@ def project(h, machine):
                 e.require(req["panel"] in ("common", "local", "precision", "opposite", "q2")
                           and req["epochs"] in (1, 4, 16))
                 attempts[key].update(panel=req["panel"], epochs=req["epochs"],
-                                     seed="primary" if req["seed"] == replica.DEVELOPMENT else "confirmation")
+                                     seed=replica.panel_name(req["seed"]))
             continue
         e.require(state in history.TERMINAL and data["reason"] in (*REASONS, None))
         item = attempts[key]

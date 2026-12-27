@@ -157,15 +157,21 @@ def replay(root, partial):
         db.execute("BEGIN")
         log = {(r["name"], r["state"]): r["at"] for r in db.execute("SELECT * FROM ledger")}
         hosts = {}
-        for stage in stages():
+        extra = [(host, replica.supplement(i)) for i, host in enumerate(HOSTS)]
+        names = {r[0] for r in db.execute("SELECT name FROM tasks")}
+        supplemental = names == {c["campaign"] for _, c in extra}
+        plan = [extra] if supplemental else list(stages())
+        e.require(names == {c["campaign"] for stage in plan for _, c in stage}, "unexpected tasks")
+        for stage in plan:
             for target, cfg in stage:
                 name = cfg["campaign"]
                 row = db.execute("""SELECT * FROM leases JOIN tasks USING(name)
                                     WHERE name=? AND leases.state='accepted'""", (name,)).fetchone()
                 if not row and partial:
                     state = db.execute("SELECT state FROM tasks WHERE name=?", (name,)).fetchone()
-                    e.require(state and state[0] in ("held", "queued", "paused", "active"),
-                              "missing or failed task")
+                    e.require(state and state[0] in ("held", "queued", "paused", "active", "expired",
+                                                   "cancelled", "invalid", "failed", "revoked"),
+                              "missing task or inconsistent receipt")
                     print("Outstanding", name, state[0])
                     continue
                 e.require(row and row["gen"] == 1 and row["alias"] == row["target"] == target,
@@ -191,7 +197,7 @@ def replay(root, partial):
         if not partial or len(hosts) == 2:
             e.require(len(hosts) == 2 and all(a != b for a, b in zip(*hosts.values())), "physical groups")
     changes = []
-    for block in range(5):
+    for block in range(0 if supplemental else 5):
         times = {}
         for mode in ("serial", "parallel"):
             names = [throughput(block, mode, i)["campaign"] for i in range(2)]
@@ -205,8 +211,11 @@ def replay(root, partial):
             print(block, mode, "jobs/h", round(8 * 3600 / times[mode], 1),
                   "worker seconds", round(sum(r[2] for r in two), 2))
         changes.append(100 * (times["serial"] / times["parallel"] - 1))
-    print("Paired jobs/h change", changes, "median", median(changes),
-          "quartiles", quantiles(changes, method="inclusive"))
+    if changes:
+        print("Paired jobs/h change", changes, "median", median(changes),
+              "quartiles", quantiles(changes, method="inclusive"))
+    else:
+        print("Supplement only")
     view = public.snapshot([root])
     e.require(view == public.snapshot([root]), "unstable export")
     print("Partial audit only" if partial else "Verified", len(results), "campaigns",
@@ -217,7 +226,8 @@ def main():
     if os.name != "nt":
         os.umask(0o077)
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("action", choices=("screen", "prepare", "join", "drive", "work", "audit", "inspect"))
+    cli.add_argument("action", choices=("screen", "prepare", "join", "drive", "work", "audit",
+                                        "inspect", "supplement"))
     cli.add_argument("root", type=Path)
     cli.add_argument("--alias", choices=HOSTS)
     cli.add_argument("--host")
@@ -226,6 +236,13 @@ def main():
     root = args.root
     if args.action in ("audit", "inspect"):
         return audit(root, partial=args.action == "inspect")
+    if args.action == "supplement":
+        root.mkdir(parents=True, mode=0o700)
+        for i in range(2):
+            cfg = replica.supplement(i)
+            h.validate(cfg)
+            (root / f"extra-{i}.json").write_text(e.encode(cfg), encoding="utf-8")
+        return
     if args.action == "drive":
         return drive(root)
     if args.action == "join":

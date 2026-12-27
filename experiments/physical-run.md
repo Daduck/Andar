@@ -102,6 +102,27 @@ python -m lab.physical audit runs/replication
 python -m lab --root runs/replication export
 ```
 
+## Interrupted confirmation
+
+See the [registered addendum](physical-study.md#addendum-after-the-arm64-confirmation-lease-expired).
+An expired task can never pass the original full audit. Use inspect
+to reconcile the surviving receipts. Wait for the worker to return
+and its original group fence to expire. Deliver any old outbox while at
+rest. Resume only previously unclaimed, approved tasks under the same
+worker with individual pool resume and work --once commands. Keep
+the original failed delivery visible.
+
+For the separate mixed supplement run
+`python -m lab.physical supplement runs/extra` on both hosts at the
+new pinned revision. Use a fresh private pool with 5,400 seconds,
+91,800 lane seconds, 140 attempts and 1,280 MiB total. Queue
+`runs/extra/extra-0.json` for north and `runs/extra/extra-1.json` for
+south, each with --retries 0. Use the ordinary pool fingerprint
+enrollment with only the matching definition on each worker. Allow
+17 lanes, 2,048 MiB RSS, 2,700 seconds, 45,900 lane seconds, 70
+attempts and 640 MiB each. Run work --once. Audit this root separately.
+Never combine its numerator or its noise bands with the first study.
+
 Keep raw results local. The control bands for the common and local mixed
 panels are separate, including when both use four epochs. A second control
 at each transition uses the other member of the LRU/CLOCK calibration.

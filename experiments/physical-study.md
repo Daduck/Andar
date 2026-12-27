@@ -96,6 +96,33 @@ capacity check with no A/A timing qualification or engine speed claim.
 Dispatch only after both workers have enrolled. Hold confirmation until
 the full primary file panel has passed verification on both computers.
 
+## Addendum after the ARM64 confirmation lease expired
+
+Registered before any replacement input was run. All 24 primary
+campaigns and all 20 matched batches were accepted. The first laptop
+confirmation lease expired with zero pairs reported. Preserve the
+failed campaign and charge all 2,700 seconds, 45,900 lane seconds, 70
+attempts and 640 MiB. Never accept its original measurement. Retire
+710081 on both hosts and retain the desktop result separately.
+
+The original fixed run ends incomplete. Once the affected physical
+group is clear of its old deadline and the operator confirms the
+worker is awake, the two unstarted confirmation definitions may run
+as a separately released continuation. Keep the same original
+revision, enrollment, inputs, worker, limits, and journal. Do not
+advance the failed task or release any new primary study.
+
+Predeclare a single supplemental mixed comparison on **both** hosts
+with fresh input 710131 on a common pinned release and a distinct
+pool. Keep the original confirmation protocol, five pairs per
+contrast, depths 1 and 16 and four epochs. No retuning, no automatic
+retry, no selection from the results. Keep this comparison separate
+from the interrupted input. A second loss leaves confirmation open.
+The extra reservation is 640 MiB, 2,700 seconds and 45,900 lane seconds
+per host. Cumulative artifact reservations including the pilot, the
+lost lease and all intended work are at most 15,680 MiB per host.
+Do not start this comparison on a sleeping or fenced worker.
+
 ## Interpretation
 
 A positive change indicates improvement. Use the existing inclusive

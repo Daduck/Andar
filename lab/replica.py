@@ -8,6 +8,7 @@ TRANSITION = ("range-2049", "range-2112", "range-2176")
 PRIMARY = ("mixed", "repeat", "alone", "alternate", "uniform", "shift-during",
            "shift-after", "overlap", "partial", *TRANSITION)
 DEVELOPMENT = 710061
+SUPPLEMENT = 710131
 CONFIRM = {"mixed": 710081, "repeat": 710093, "alone": 710117}
 
 
@@ -27,6 +28,17 @@ def definition(alias, workload, confirmation=False):
                 limits=dict(seconds=seconds, cpu_seconds=17*seconds, memory_mib=2048,
                             disk_mib=640, trials=185 if mixed else 70,
                             attempt_seconds=240, retries=1))
+
+
+def supplement(index):
+    e.require(index in (0, 1))
+    return dict(definition(f"extra-mixed-{index}", "mixed", True), seeds=[SUPPLEMENT])
+
+
+def panel_name(seed):
+    if seed == SUPPLEMENT:
+        return "supplement"
+    return "primary" if seed == DEVELOPMENT else "confirmation"
 
 
 def jobs(cfg, inputs):

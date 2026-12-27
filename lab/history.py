@@ -19,8 +19,11 @@ def validate(config):
     if config["version"] == 3:
         from . import replica
         e.require(re.fullmatch("[a-z][a-z0-9-]{0,31}", config["campaign"]))
-        expected = replica.definition(config["campaign"], config["workload"],
-                                      config["seeds"] != [replica.DEVELOPMENT])
+        if config["seeds"] == [replica.SUPPLEMENT]:
+            expected = replica.supplement(0 if config["campaign"] == "extra-mixed-0" else 1)
+        else:
+            expected = replica.definition(config["campaign"], config["workload"],
+                                          config["seeds"] != [replica.DEVELOPMENT])
         e.require(e.encode(config) == e.encode(expected), "workload")
         return
     study = config["version"] == 2

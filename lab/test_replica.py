@@ -40,6 +40,16 @@ class Panel(unittest.TestCase):
                 score = dict(reference=10, value=11 if panel == "local" else 9)
                 h.latest[i] = dict(state="accepted", payload=dict(source={}, members=pair, scores=[score]))
 
+    def test_supplement_is_distinct_and_frozen(self):
+        for i in (0, 1):
+            cfg = replica.supplement(i)
+            history.validate(cfg)
+            self.assertNotIn(cfg["seeds"][0], replica.CONFIRM.values())
+            self.assertEqual(len(list(paired.jobs(cfg, "inputs"))), 26)
+            self.assertEqual(replica.panel_name(cfg["seeds"][0]), "supplement")
+            with self.assertRaises(e.Invalid):
+                history.validate(dict(cfg, workload="repeat"))
+
     def test_signed_agreement(self):
         same = ["improved"]*2
         self.assertEqual(replica.agreement(same, [20, 19.99], True), "below target")
