@@ -47,6 +47,45 @@ attributing an effect to this strategy.
    negative finding if PostgreSQL already protects the active workload.
    Keep SQL throughput separate from simulated page rates.
 
+### Separate buffer residency from memory pressure
+
+Proposed for 5a. [PlanetScale's memory discussion](https://planetscale.com/blog/high-memory-usage-in-postgres-is-good-actually)
+suggests a falsifiable alternative explanation for lower file traffic.
+The OS may already serve the extra reads from RAM. A full memory gauge
+alone says little about interference with lookup latency.
+
+Use three conditions under a disposable, isolated server. Size the
+synthetic working set including indexes, preserve the hot lookup trace
+and vary only the reporting footprint between conditions. Keep the
+server settings and effective memory cap fixed. Validate residency with
+observations after a fixed warmup. If a condition cannot be established,
+record it as unverified. Never flush a shared host cache.
+
+| Intended condition | Evidence to seek | Question |
+|---|---|---|
+| Fits in shared buffers | Repeated accesses dominated by shared hits | Does the scan still cost CPU or queue time? |
+| Exceeds shared buffers but fits in available RAM | PostgreSQL reads with little attributable device traffic | Does OS caching absorb the misses? |
+| Exceeds the isolated memory budget | Repeated file refaults or stalls with attributable device reads | Do tail latency and completed lookup rate deteriorate under pressure? |
+
+Compare A alone with A plus B within each condition. Keep concurrency,
+plans, offered rate and scan cadence visible. Measure recovery after the
+scan. Record temp I/O, active sessions, parallelism and
+[work memory settings](https://www.postgresql.org/docs/19/runtime-config-resource.html)
+to distinguish spills and concurrent allocations from eviction. Record
+instrumented plans separately. [EXPLAIN MEMORY](https://www.postgresql.org/docs/19/sql-explain.html)
+reports planner memory. It cannot provide a query's peak RSS.
+
+Correlate time-aligned [PostgreSQL I/O](https://www.postgresql.org/docs/19/monitoring-stats.html)
+with isolated OS counters. PostgreSQL reads can hit the OS cache. On Linux
+capture [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html)
+memory.current, file and anonymous memory, file refault deltas,
+memory.pressure, memory.events and io.stat where supported. Do not add
+overlapping categories or sum backend RSS. Use
+[proportional resident size](https://docs.kernel.org/filesystems/proc.html)
+for sampled process attribution where available. Keep missing counters
+unknown. Stop on OOM or unsafe pressure. Preserve the affected trials
+as exclusions. A lower RSS alone cannot qualify a policy.
+
 The [integration checks](../../docs/decisions/0003-tiered-roadmap.md#postgresql-integration)
 cover frozen exports, observation coverage and shadow reads. These are
 separate from the stock-server control.
