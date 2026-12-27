@@ -139,13 +139,18 @@ and diagnosis. The performance target remains unresolved across depths.
 
 ### E7 and 4g · [Scaling and implementation cost](experiments/scale-language.md)
 
-- [ ] Verify three native setups, physical failover and late delivery.
+- [x] Verify [physical failover and late delivery](experiments/scale-pilot.md) between Windows groups.
+- [ ] Verify the third native setup and the three physical groups together.
 - [ ] Replay matched panels and six-hour windows with local calibration.
 - [x] Review Blood tooling and run [serial differential checks](experiments/blood/README.md) on Windows.
-- [ ] Independently reproduce simulator decisions and qualify the file reader.
-- [ ] Gate paired file studies on correctness and independent reproduction.
-- [ ] Verify private progress, exclusions and history on desktop and mobile.
-- [ ] Report marginal capacity, implementation costs and the decision before 5a.
+- [x] Independently reproduce serial decisions and concurrent order checks on two Windows hosts.
+- [x] Replay [paired file comparisons](experiments/blood/matrix.md) and [retain Rust](experiments/blood/results.md).
+- [x] Verify recovery and native comparisons in the private desktop and mobile monitor.
+- [ ] Verify all three live groups, actual progress and exclusions in the browser.
+- [ ] Report marginal capacity and utilization before 5a.
+- [ ] After the SQL control, revisit independent Windows handles only if relevant.
+      Require calibrated longer epochs, CPU accounting and a second resolved host.
+      Avoid repeating the fixed-capacity link experiment without new evidence.
 
 ### 5a–5c · Establish where storage helps
 

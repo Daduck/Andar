@@ -14,9 +14,11 @@ pages and a separate PostgreSQL control.
 | Bounded campaigns | Offline runner and [private worker pool](docs/private-pool.md). [Windows and macOS pilot verified](experiments/physical-pilot.md) |
 | Progress website across runs | Read-only loopback monitor with worker activity, local comparisons and a rebuildable history |
 
-The [current experiment](experiments/scale-language.md) measures the value
-of a third physical worker and tests Blood separately against the Rust
-reference. See the [previous two-host results](experiments/sustained-results.md).
+The [three-worker study](experiments/scale-language.md) has verified
+[physical recovery](experiments/scale-pilot.md). Scaling is still pending.
+The separate [Rust and Blood comparison](experiments/blood/results.md)
+reproduced file answers on two Windows hosts. Rust remains the reference.
+See the [previous two-host results](experiments/sustained-results.md).
 
 On the [first small run](experiments/first-results.md), scan-resistant admission
 requested **20.4% fewer file bytes** than LRU at depth one. At depth 16 under

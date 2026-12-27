@@ -63,7 +63,7 @@ Keep each timed candidate and its reference on the same machine.
 | 4d · Recover useful reuse | Can a bounded history save repeated reads without sacrificing lookups? | Charge history to the cache cap. Explain sensitivity around capacity. Freeze settings before independent [file checks](experiments/reuse-study.md). |
 | 4e · Physical replication | Which improvements survive a second machine and a different control? | Execute the [frozen study](experiments/physical-study.md). Verify independent inputs, signed effects, the transition and confirmation, including losses and unresolved cells. |
 | 4f · Protect lookups | Can bounded admission keep B reuse without harming A? | [Test three mechanisms](experiments/protection-study.md) on both hosts and decide whether to proceed to 5a. |
-| 4g · Implementation cost | Can Blood reproduce the Rust engine and improve local costs? | [Gate comparisons on correctness](experiments/scale-language.md#4g) and decide whether to retain Rust. |
+| 4g · Implementation cost | Can Blood reproduce the Rust engine and improve local costs? | [Retain Rust](experiments/blood/results.md) after paired Windows comparisons. Qualify changes to file access separately. |
 | 5a · PostgreSQL pressure | Does the problem occur on stock PostgreSQL 19? | Compare lookups alone and with scans under controlled memory pressure, with SQL answers, plans and I/O evidence. |
 | 5b · Storage model and fairness | Which access patterns justify another tier? | Model range reads, request costs, faults and competition between databases. Report the worst affected database. |
 | 5c · Physical I/O and portability | Do logical improvements survive on independent hardware? | Separate buffered and direct I/O on isolated Linux storage. Cross-check deterministic outputs on ARM64 and repeat the SQL control on a second host. |
@@ -85,7 +85,8 @@ The [4f screen](experiments/protection-screening.md) selected shield-4,
 pace-8 and weigh-3. The [sustained run](experiments/sustained-results.md) verified 100
 campaigns and rejected shared calibration for qualification. Weigh-3
 saved repeat bytes but failed to protect lookup p99 against Q2.
-Complete the bounded [E7 and 4g investigation](docs/decisions/0012-scale-and-language.md)
+The [4g comparison](experiments/blood/results.md) retained Rust. Complete
+[E7 scaling after recovery](experiments/scale-pilot.md)
 before the isolated [5a control](bench/postgres/README.md#separate-buffer-residency-from-memory-pressure)
 separating buffer hits, OS-cache service and memory pressure.
 

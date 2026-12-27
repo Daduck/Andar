@@ -26,6 +26,10 @@ The [E6 and 4f protocol](protection-study.md) extends the file work with a
 and [physical group limits](../docs/decisions/0011-sustained.md).
 See the [completed study](sustained-results.md) and [local contrasts](protection-confirmation.md).
 
+The [E7 and 4g protocol](scale-language.md) separates [worker scaling](scale-run.md)
+from [native reader comparisons](blood/file-protocol.md). See the
+[physical recovery pilot](scale-pilot.md) and the [4g decision](blood/results.md).
+
 ## Simulation
 
 The preselected comparison is [total source bytes](../docs/decisions/0001-lab.md).

@@ -1,5 +1,9 @@
 # E7 operator guide
 
+The [recovery pilot](scale-pilot.md) pins the worker revision. Use
+20dd1117f0ca44d82e6306ee809f4a05683734b7 for that campaign, including
+late enrollments. Use a separate current checkout for analysis.
+
 Read the [frozen protocol](scale-language.md), [private pool boundaries](../docs/private-pool.md)
 and [verification checklist](../AGENTS.md). Use one clean detached checkout
 per host at the same reviewed revision. Run all checks before the window.

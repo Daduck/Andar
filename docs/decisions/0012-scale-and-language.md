@@ -25,3 +25,13 @@ fallback even after a positive comparison.
 The previous decision to test stock PostgreSQL remains the next database
 question. Allow one bounded language study before that control. Do not
 expand admission search, switch engines or deploy a service.
+
+## Evidence and disposition
+
+The [recovery rehearsal](../../experiments/scale-pilot.md) passed across
+physical Windows groups. The three-host scaling claim remains open.
+The [4g comparison](../../experiments/blood/results.md) closes the
+bounded language study with option A. Keep Rust. Equal serial decisions
+did not produce the required joint gains. Separate Windows handles were
+promising on one host. Leave them in the disposable experiment pending
+a reproducible CPU and latency result. Keep the 5a priority unchanged.
