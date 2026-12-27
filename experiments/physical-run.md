@@ -112,6 +112,32 @@ rest. Resume only previously unclaimed, approved tasks under the same
 worker with individual pool resume and work --once commands. Keep
 the original failed delivery visible.
 
+For this schedule the two remaining south tasks are repeat and A alone.
+Check that both are paused and have no prior lease. On the operator
+computer restart the original pool service on its original address if
+necessary. Keep the dispatcher stopped. Release just the first task.
+
+```sh
+python -m lab.pool --root runs/replication status
+python -m lab.pool --root runs/replication resume panel-1-1-1
+```
+
+With the old worker process stopped and its late delivery acknowledged,
+use the existing worker root on the original release. The fixed
+`lab.physical work` loop rejects an uncounted acknowledgement. Use one
+ordinary pull at a time for the approved continuation.
+
+```sh
+python -m lab.pool --root runs/replica-worker wake
+python -m lab.pool --root runs/replica-worker work --once
+python -m lab.pool --root runs/replica-worker rest
+```
+
+Verify acceptance of 46 pairs in the coordinator before resuming
+`panel-1-2-1` and repeating the three worker commands for 26 pairs.
+Stop on any further loss. Inspect the original journal again. The
+excluded mixed task stays expired.
+
 For the separate mixed supplement run
 `python -m lab.physical supplement runs/extra` on both hosts at the
 new pinned revision. Use a fresh private pool with 5,400 seconds,

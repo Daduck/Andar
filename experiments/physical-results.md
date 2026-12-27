@@ -174,6 +174,15 @@ keeps the lost input retired. A fresh mixed supplement at
 Windows delivered 26 verified pairs there. macOS has yet to join.
 Never count the supplement as recovery of the original observation.
 
+The combined private monitor covered 53 accepted campaigns including
+the five pilot campaigns. It showed both lost mixed cells as incomplete
+and the two supplemental cells as pending. The 31 original rows and two
+supplemental rows fit desktop and mobile layouts. After shutdown, two
+offline exports matched the live export byte for byte. The full audit
+rejected the original missing receipt and independently rejected the
+unfinished supplement. The E3 audit passed again, including independent
+verification of the late outbox.
+
 | Ledger entry | Attempts charged | Worker seconds charged | Lane seconds charged | Reserved MiB |
 |---|---:|---:|---:|---:|
 | Original Windows accepted | 687 | 4,424.16 | 37,356.80 | 11,200 |
