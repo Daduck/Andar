@@ -47,6 +47,29 @@ diagnostics separate from latency data.
    evidence or resource exhaustion. Do not downgrade correctness to
    complete a timing matrix.
 
+## Native runner
+
+Use a fresh destination and the same three paths as the order check.
+First run the diagnostic. Keep each invocation within the remaining
+physical allocation. The development run below needs a separate root.
+Use the diagnostic to forecast capacity before starting a full study.
+
+```sh
+python experiments/blood/compare.py target/release/andar-bench target/release/examples/decisions runs/blood-build/blood-cache runs/native-check --study diagnostic --seconds 300
+python experiments/blood/compare.py target/release/andar-bench target/release/examples/decisions runs/blood-build/blood-cache runs/native-dev --study development --seconds 4800
+python -m lab --root runs/native-dev export
+```
+
+Keep the local compiler on the session path. Each cell stores the observed
+validation order beside the private SQLite journal. The runner uses
+the existing Rust epoch command, fresh processes, the same slot count
+and a parallel Blood reader at every depth. It records process CPU,
+per-engine peak RSS, elapsed sample time, cache allocation and file
+counts. CPU includes process setup but excludes separately launched
+samplers. Blood emits packed samples and Rust summarizes in the child.
+The request timer includes an answer barrier in both. The compiler may
+optimize copies differently. These are implementation comparisons.
+
 ## Resource forecast for E7
 
 The previous pool completed 50 sustained probes in addition to the
