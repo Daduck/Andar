@@ -320,17 +320,22 @@ async function refresh() {
       const snapshot = JSON.parse(raw);
       if (snapshot.version !== 1) throw Error();
       showPools(snapshot.pools || []);
+      const native = snapshot.native || [];
+      if (native.length) {
+        $("workers").hidden = false;
+        $("workers").prepend(...native.map(n => languagePanel(n,native)));
+      }
       data = snapshot.campaigns;
       const searches = snapshot.searches || [];
       showSearches(searches);
-      const compact = !data.length && (snapshot.pools || []).some(p => p.sustained || p.scale);
+      const compact = !data.length && (native.length > 0 || (snapshot.pools || []).some(p => p.sustained || p.scale));
       for (const id of ["activity","progress","log"]) $(id).hidden = Boolean(compact || (searches.length && !data.length));
       const links = document.querySelectorAll("nav a");
       links[1].href = compact ? "#workers" : "#progress";
       links[2].hidden = compact;
       filters();
       render();
-      const latest = data.map(c => c.updated).concat(searches.map(c => new Date(c.utc*1000).toISOString()), (snapshot.pools || []).flatMap(p => p.log.map(r => r.time))).sort().at(-1);
+      const latest = data.map(c => c.updated).concat(native.flatMap(n => n.completed.map(c => new Date(c.at*1000).toISOString())),searches.map(c => new Date(c.utc*1000).toISOString()), (snapshot.pools || []).flatMap(p => p.log.map(r => r.time))).sort().at(-1);
       $("recorded").textContent = latest ? "Last event " + stamp(latest) + " UTC" : "No events";
       last = raw;
     }

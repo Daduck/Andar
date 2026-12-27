@@ -8,7 +8,20 @@ async page => {
   expect(live.ok(), "missing snapshot");
   const actual = await live.json();
   const search = actual.searches?.[0];
-  expect(search?.accepted || actual.pools?.some(p=>p.sustained?.campaigns.length || p.scale?.campaigns.length || (p.scale && p.leases.some(l=>l.state==='accepted'))) || actual.campaigns.some(c => c.attempts.some(a => a.state === "accepted")), "no real data");
+  expect(actual.native?.some(n=>n.completed.length) || search?.accepted || actual.pools?.some(p=>p.sustained?.campaigns.length || p.scale?.campaigns.length || (p.scale && p.leases.some(l=>l.state==='accepted'))) || actual.campaigns.some(c => c.attempts.some(a => a.state === "accepted")), "no real data");
+  if (actual.native?.some(n=>n.completed.length)) {
+    for (const width of [1366,375]) {
+      await page.setViewportSize({width,height:900});
+      await page.goto(page.url());
+      const view = page.locator(".language");
+      await view.first().waitFor();
+      expect(await view.count() === actual.native.length,"missing language study");
+      const cells = actual.native.reduce((n,r)=>n+r.completed.length,0);
+      expect(await view.locator("tbody tr").count() === cells,"native cell count");
+      expect((await view.first().innerText()).includes("Rust versus Blood"),"native title");
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"language overflow");
+    }
+  }
   const scale = actual.pools?.findIndex(p=>p.scale);
   if (scale >= 0) {
     const real = actual.pools[scale];

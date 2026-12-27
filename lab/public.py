@@ -214,12 +214,21 @@ def reader(uri):
 
 
 def snapshot(roots, cache=None):
-    from . import endurance_view, fleet, overview, search_view
+    from . import endurance_view, fleet, language, overview, search_view
+    native, hosts, implementations = [], {}, {}
     searches, cohorts = [], {}
     campaigns, machines, seen, pools = [], {}, set(), []
     for root in roots:
         uri = (root / "history.sqlite").resolve().as_uri() + "?mode=ro"
         with reader(uri) as db:
+            local = language.project(db)
+            if local:
+                meta = json.loads(db.execute("SELECT data FROM native WHERE seq=0").fetchone()[0])
+                host = hosts.setdefault(meta["host"], len(hosts)+1)
+                pin = implementations.setdefault(language.source_group(meta["implementation"]),
+                                                 len(implementations)+1)
+                native.append(dict(local, host=host, pin=pin))
+                continue
             search = search_view.project(db, len(searches) + 1, cohorts)
             if search:
                 searches.append(search)
@@ -286,7 +295,10 @@ def snapshot(roots, cache=None):
                     tasks = db.execute("SELECT state, spec FROM tasks WHERE state!='accepted'")
                     pools[-1]["replication"] = replica.review(
                         rows, ((state, json.loads(spec)["config"]) for state, spec in tasks))
-    return dict(version=1, campaigns=campaigns, pools=pools, searches=searches)
+    data = dict(version=1, campaigns=campaigns, pools=pools, searches=searches)
+    if native:
+        data["native"] = native
+    return data
 
 
 def publish(root, includes=()):

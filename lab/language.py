@@ -11,6 +11,14 @@ METRICS = ("requests_per_second", "A_p50_ns", "A_p95_ns", "A_p99_ns", "B_p99_ns"
 STAGES = (("rust", "rust"), ("blood", "blood"), ("rust", "blood"))
 
 
+def source_group(digest):
+    # The two original 76f43f0 checkouts had identical Git trees but
+    # different working-tree newlines. Preserve their original bindings.
+    if digest == "c8430e1f08d3361011344bd4f8dd5e3d55b53166a6adcf4ecb037b810cad24e0":
+        return "0c6cfbff39af1a0fe951851525d54f80d01ef49c5f8e7fa0425b6def51f6af61"
+    return digest
+
+
 def cells(stage):
     if stage == "diagnostic":
         return [("mixed", 4)]
@@ -76,8 +84,10 @@ def project(db):
     for key in ("rust", "blood"):
         e.require(re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,3}", meta[key]), "compiler")
     e.require(meta["blood"] == "0.0.25")
-    for key in ("bench", "oracle", "candidate", "implementation"):
+    for key in ("bench", "oracle", "candidate", "implementation", "host"):
         e.require(re.fullmatch(r"[a-f0-9]{64}", meta[key]), "digest")
+    e.require(type(meta["budget"]) is int and 0 < meta["budget"] <= 4800)
+    e.require(type(meta["start"]) in (int, float) and 0 < meta["start"] < 1e10)
     entries, pending = [], []
     previous = meta["start"]
     for seq, payload in db.execute("SELECT seq,data FROM native WHERE seq>0 ORDER BY seq"):
@@ -86,11 +96,16 @@ def project(db):
         row = json.loads(payload)
         e.require((row["workload"], row["depth"]) == (name, depth) and row["binding"] == e.digest(meta))
         e.require(type(row["utc"]) in (int, float) and previous <= row["utc"] < 1e10)
+        e.require(row["utc"] <= meta["start"] + meta["budget"], "expired")
+        e.require(re.fullmatch(r"[a-f0-9]{64}", row["member"]), "member")
         previous = row["utc"]
         pre = row["preflight"]
         e.require(pre["policy"] == "weigh-3" and pre["slots"] == row["slots"] and
                   (pre["workload"], pre["depth"]) == (name, depth) and
                   (not pending or pending[0]["preflight"] == pre), "preflight")
+        for key in ("input_sha256", "order_sha256"):
+            e.require(re.fullmatch(r"[a-f0-9]{64}", pre[key]), "preflight digest")
+        e.require((1 if depth == 1 else 2) <= pre["overlap"] <= depth)
         if row["engine"] == "blood":
             e.require(row["bytes"] == pre["cache_bytes"] and
                       (1 if depth == 1 else 2) <= row["overlap"] <= depth)

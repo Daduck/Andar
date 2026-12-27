@@ -246,6 +246,23 @@ best resolved result. A peer comparison requires the same input,
 panel, depth, candidate and local reference. Inspect the offline audit
 before drawing conclusions about scaling.
 
+## Native reader comparisons
+
+Include a [native study](../experiments/blood/file-protocol.md) using
+the same --include option as other journals. Include each physical
+journal once. Results are recomputed from ordered member metrics.
+A missing pair leaves the cell pending. The table shows local medians,
+inclusive quartiles and the larger individual A/A tolerance. Memory
+is peak process RSS. File bytes count the 8200-byte records requested
+from the operating system. Cross-host agreement requires distinct host
+identities, the same source group, compiler versions, study, depth and
+workload, slot count and charged bytes. The two initial 76f43f0 source
+digests differ only by LF versus CRLF in the verified Git tree. They
+share one display group. Other pins require exact matches. Only outcomes
+for displayed metrics and the scan gate are compared. An unresolved comparison on either host blocks agreement.
+Compiler versions and ordinal groups may be shown locally. Keep binary
+digests, host identities, raw orders and inputs private.
+
 ## Publication boundary
 
 The local coordinator exports only versioned, validated fields needed by

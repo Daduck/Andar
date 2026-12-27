@@ -3,6 +3,36 @@
 // Keep the selected local comparison stable when new workers report.
 const studySelection = new Map();
 
+function languagePanel(n, all) {
+  const panel = box("sustained language");
+  panel.append(box("heading",make("h3","Rust versus Blood · Host "+n.host),
+    text(title(n.study)+" · "+n.completed.length+" / "+n.total+" cells","badge")),
+    small("Rust "+n.rust+" · Blood "+n.blood+" · Implementation "+n.pin+
+      " · weigh-3 · 32 MiB · "+n.pending+" members in incomplete cell"),
+    small("Positive favors Blood. Each local change uses five pairs and two independent A/A controls. CPU includes process setup. Agreement requires a different host and the same study, source and compilers."));
+  const metric = (c,key) => {
+    const s = c.scores[key];
+    return box("",text(signed(s.median),s.outcome === "improved" ? "good" : s.outcome === "regressed" ? "bad" : ""),
+      small(title(s.outcome)),small("IQR "+signed(s.low)+" to "+signed(s.high)),
+      small("A/A ±"+fmt(s.tolerance,2)+(s.tolerance == null ? "" : "%")));
+  };
+  if (!n.completed.length) panel.append(small("Waiting for the first complete controlled comparison."));
+  else panel.append(table(["Workload","Throughput","A p99","CPU","Peak RSS","File bytes","Other hosts"],
+    n.completed.slice().reverse().map(c => {
+      const peers = all.filter(p=>p.host!==n.host && p.study===n.study && p.pin===n.pin &&
+        p.rust===n.rust && p.blood===n.blood).flatMap(p=>p.completed.filter(q=>q.workload===c.workload && q.depth===c.depth &&
+          q.slots===c.slots && q.cache_bytes.every((v,i)=>v===c.cache_bytes[i])));
+      const keys = ["requests_per_second","A_p99_ns","cpu_seconds","peak_rss_bytes","file_bytes"];
+      const agreement = !peers.length ? "Pending" : peers.some(q=>keys.some(k=>
+        [c.scores[k].outcome,q.scores[k].outcome].includes("inconclusive"))) ? "Unresolved" :
+        peers.every(q=>q.scan_ok===c.scan_ok && keys.every(k=>q.scores[k].outcome===c.scores[k].outcome)) ? "Same outcomes" : "Divergent";
+      return [box("",text(title(c.workload)+" · D"+c.depth),small(stamp(new Date(c.at*1000).toISOString())),
+        small(c.slots+" slots · Rust / Blood bytes "+c.cache_bytes.join(" / ")),small(c.scan_ok ? "Scan limit met" : "Scan limit exceeded")),
+        ...keys.map(k=>metric(c,k)),agreement];
+    })));
+  return panel;
+}
+
 function scalePanel(pool, index, open) {
   const panel = box("sustained");
   const {campaigns,blocks,windows,finished} = pool.scale;
