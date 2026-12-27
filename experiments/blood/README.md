@@ -119,6 +119,32 @@ Compare the complete output digest only on platforms with the same
 layout accounting. Compare logical decisions by trace, policy and
 slot count otherwise.
 
+## Compiler and test checks
+
+Keep the measured source directory unchanged. In a separate disposable
+build directory, copy cache_tests.blood into src alongside the other
+sources. Test both code generation and VM evaluation.
+
+```sh
+blood check --db ./store --all-errors
+blood test --db ./store --engine native --release
+blood test --db ./store --engine vm
+```
+
+On Windows x64, with the compilers on PATH, the local toolchain selected
+and locked Cargo dependencies cached, run the following from the root.
+
+```sh
+python experiments/blood/build_cost.py runs/build-cost
+```
+
+Use a new directory. This builds Rust then Blood once each under the
+worker lock. Each Windows job contains a Python launcher, compiler and
+descendants. Its peak committed bytes differ from resident memory.
+Output and Blood database are fresh. Filesystem caches are uncontrolled.
+The Rust CLI includes functionality outside the candidate's remit.
+These observations estimate development costs only.
+
 ## Serial files
 
 The [native protocol](file-protocol.md) specifies resource accounting and

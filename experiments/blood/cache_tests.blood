@@ -1,0 +1,33 @@
+namespace andar
+
+test "the largest key is distinct from the absent link" {
+    let c = create("lru", 1)
+    assert access(mut c, 65535) == 2
+    assert access(mut c, 65535) == 1
+    assert access(mut c, 0) == 65538
+    assert c.index[65535] == 0
+    assert c.index[0] == 1
+}
+
+test "protected Q2 eviction is possible with no probation queue" {
+    let c = create("q2", 1)
+    assert access(mut c, 0) == 2
+    assert access(mut c, 0) == 1
+    assert c.probation == 0
+    assert access(mut c, 32768) == 3
+    assert c.probation == 1
+}
+
+test "a hot victim suppresses sampling without freezing the miss counter" {
+    let c = create("weigh-3", 1)
+    assert access(mut c, 0) == 0
+    assert access(mut c, 0) == 2
+    assert access(mut c, 0) == 1
+    assert access(mut c, 1) == 0
+    for i in 1..6 { assert access(mut c, i) == 0 }
+    assert c.misses == 8
+    assert access(mut c, 1) == 3
+    for i in 6..12 { assert access(mut c, i) == 0 }
+    assert access(mut c, 12) == 4
+    assert c.misses == 16
+}
