@@ -151,6 +151,10 @@ def claim(db, worker, msg, now, options):
     for task in db.execute("SELECT * FROM tasks WHERE state='queued' ORDER BY rowid"):
         spec = json.loads(task["spec"])
         cfg, name = spec["config"], task["name"]
+        if "group_budget" in options and cfg.get("purpose") == "probe":
+            from .endurance import WINDOW
+            if "started" not in options or now >= options["started"] + WINDOW:
+                continue
         platform = spec.get("platform", {})
         if (task["target"] not in (alias, None) or not fits(cfg, info["caps"])
                 or any(info["identity"]["build"][k] != v for k, v in platform.items())):
