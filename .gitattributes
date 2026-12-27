@@ -1,5 +1,7 @@
 * text=auto
 *.rs text eol=lf
+*.blood text eol=lf
+*.patch text eol=lf
 *.sh text eol=lf
 *.sql text eol=lf
 Cargo.lock text eol=lf

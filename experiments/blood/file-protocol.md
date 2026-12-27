@@ -70,6 +70,33 @@ samplers. Blood emits packed samples and Rust summarizes in the child.
 The request timer includes an answer barrier in both. The compiler may
 optimize copies differently. These are implementation comparisons.
 
+## Transfer test
+
+Hypothesis: smaller recency links improve lookup p99 or throughput
+independently of language and cache capacity. Test the supplied
+[patch](links.patch) only in a disposable copy of 20dd111. Keep the
+reference copy intact. The patch narrows both list links to u16 and
+reserves the maximum value as the end marker. The experimental constructor
+rejects more than 65535 slots. Hold the original 8241-byte capacity
+divisor fixed on x86-64. Charge actual bytes. This deliberately leaves
+some space unused.
+
+Run `git apply --check` and `git apply` with the patch path inside the
+disposable checkout. Check its diff, run the workspace tests and build
+the release with `python -m lab.slot`. Keep that dirty diagnostic binary
+outside the pool. Use two 32 MiB readers on the same host with 4047 slots,
+the same compiler, seed 42, mixed and repeat, D1 and D16. Use the same
+two local A/A panels and five implementation pairs, with a 300-second
+ceiling. Run the following from the review tree with the reference
+and modified executable paths substituted for the uppercase words.
+
+```sh
+python experiments/blood/links.py REFERENCE MODIFIED runs/links.jsonl
+```
+
+This tests a single metadata mechanism. A small or unresolved change
+does not justify exposing a capacity limit in the general Rust engine.
+
 ## Resource forecast for E7
 
 The previous pool completed 50 sustained probes in addition to the

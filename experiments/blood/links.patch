@@ -1,0 +1,87 @@
+--- a/crates/andar-core/src/cache.rs
++++ b/crates/andar-core/src/cache.rs
+@@ -114,2 +114,10 @@
+ const NONE: usize = usize::MAX;
++
++fn expand(link: u16) -> usize {
++    if link == u16::MAX {
++        NONE
++    } else {
++        usize::from(link)
++    }
++}
+ #[derive(Default, Clone, Copy)]
+@@ -118,4 +126,4 @@
+     chain: usize,
+-    prev: usize,
+-    next: usize,
++    prev: u16,
++    next: u16,
+     referenced: bool,
+@@ -153,2 +161,3 @@
+     pub fn new(policy: Policy, capacity: usize) -> Self {
++        assert!(capacity <= usize::from(u16::MAX));
+         Self {
+@@ -240,11 +249,11 @@
+         };
+-        if prev == NONE {
+-            *first = next;
+-        } else {
+-            self.slots[prev].next = next;
+-        }
+-        if next == NONE {
+-            *last = prev;
+-        } else {
+-            self.slots[next].prev = prev;
++        if prev == u16::MAX {
++            *first = expand(next);
++        } else {
++            self.slots[usize::from(prev)].next = next;
++        }
++        if next == u16::MAX {
++            *last = expand(prev);
++        } else {
++            self.slots[usize::from(next)].prev = prev;
+         }
+@@ -256,4 +265,4 @@
+         }
+-        self.slots[i].prev = self.newest;
+-        self.slots[i].next = NONE;
++        self.slots[i].prev = self.newest as u16;
++        self.slots[i].next = u16::MAX;
+         if self.newest == NONE {
+@@ -261,3 +270,3 @@
+         } else {
+-            self.slots[self.newest].next = i;
++            self.slots[self.newest].next = i as u16;
+         }
+@@ -270,3 +279,3 @@
+             }
+-            i = self.slots[i].next;
++            i = expand(self.slots[i].next);
+         }
+@@ -305,3 +314,3 @@
+                 }
+-                let Some(next) = self.unpinned(self.slots[victim].next) else {
++                let Some(next) = self.unpinned(expand(self.slots[victim].next)) else {
+                     break;
+@@ -390,4 +399,4 @@
+         {
+-            self.slots[i].prev = *last;
+-            self.slots[i].next = NONE;
++            self.slots[i].prev = *last as u16;
++            self.slots[i].next = u16::MAX;
+             if *last == NONE {
+@@ -395,3 +404,3 @@
+             } else {
+-                self.slots[*last].next = i;
++                self.slots[*last].next = i as u16;
+             }
+--- a/crates/andar-core/src/reader.rs
++++ b/crates/andar-core/src/reader.rs
+@@ -275,3 +275,4 @@
+             .ok_or(Error::other("budget cannot hold flight buffers"))?;
+-        let slots = space / Cache::<Page>::PER_SLOT;
++        // Keep the x86-64 control capacity even when the candidate fits more.
++        let slots = space / 8241;
+         if slots == 0 {
