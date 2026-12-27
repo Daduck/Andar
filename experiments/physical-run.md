@@ -112,6 +112,12 @@ rest. Resume only previously unclaimed, approved tasks under the same
 worker with individual pool resume and work --once commands. Keep
 the original failed delivery visible.
 
+After sleep, check the last acknowledged delivery on the worker and
+the latest lease state on the coordinator before starting a process.
+An earlier idle or incompatible message can predate a lost lease.
+Confirm the operator can keep the worker awake through delivery.
+If the worker already has a late acknowledgement, leave it in place.
+
 For this schedule the two remaining south tasks are repeat and A alone.
 Check that both are paused and have no prior lease. On the operator
 computer restart the original pool service on its original address if

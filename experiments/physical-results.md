@@ -158,9 +158,11 @@ campaigns and 1,276 verified attempts, including 1,196 buffered pairs.
 Windows finished three confirmations. macOS reported zero completed
 pairs before the mixed lease expired at 01:23:43 UTC. The coordinator
 recorded a late delivery at 01:28:22 UTC. It contributed no score.
-The reason for the heartbeat gap and the amount of work performed
-offline are unknown. Repeat and A alone on macOS were paused before
-dispatch. The full original audit must fail. Partial inspection replays
+The operator subsequently reported that the laptop had slept and
+confirmed it was awake for recovery. The journal cannot establish
+the exact sleep interval or the amount of offline work. Repeat and
+A alone on macOS were paused before dispatch. The full original
+audit must fail. Partial inspection replays
 the accepted receipts and verifies the matched blocks.
 
 A long live journal read during a worker gap also blocked coordinator
