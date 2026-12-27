@@ -119,13 +119,39 @@ Compare the complete output digest only on platforms with the same
 layout accounting. Compare logical decisions by trace, policy and
 slot count otherwise.
 
+## Serial files
+
+The [native protocol](file-protocol.md) specifies resource accounting and
+separates correctness from timing. After simulator verification, build
+andar-bench with `python -m lab.slot`. Run the following in a clean
+checkout using the same Rust example and Blood executable. Add .exe
+on Windows. Keep runs on a local disk.
+
+```sh
+python experiments/blood/file_check.py target/release/andar-bench target/release/examples/decisions runs/blood-build/blood-cache runs/serial.jsonl
+```
+
+The check creates its own temporary snapshot. The Blood CLI validates the
+whole input trace against the supplied oracle, including each request's
+identity, and validates every byte of the synthetic result. The driver
+copies both inputs directly from Rust preflight. It compares all Blood
+admissions and victims with the serial Rust oracle. The reader rejects
+the first failure and discards all state. It cannot provide continued
+service after a failed fill. This limits the equivalence claim to these
+closed runs.
+
+Windows verified 72 combinations including the uncached path and both
+engines rejected 11 snapshot faults. The serial JSONL digest was
+`ec8eda9dd997294fe85041f2d35ed3be5440bd93a00c774167206889a8662c36`.
+
 ## Initial Windows result
 
 Rust 1.101.0 and Blood 0.0.25 passed nine hand cases, 30 collision
 traces and nine invalid-input checks. All 12 primary workloads, five
 policies and three budgets produced identical per-request decisions
 at both capacities, twice. This covers 360 rows and 53,030,400 requests
-per implementation per pass including warmup. The LF JSONL digest was
+per implementation per pass including warmup. An independent build on the second physical Windows host at 3cfb86b
+reproduced the file byte for byte. The LF JSONL digest was
 `2ad427dafe12dcadf9972fc2bac029d3fa4458e5355b24c6f25d4f9d2e057afe`.
 
 | Policy family | Rust slots at 16 / 24 / 32 MiB | Blood slots at 16 / 24 / 32 MiB |

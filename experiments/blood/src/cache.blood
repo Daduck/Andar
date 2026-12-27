@@ -31,7 +31,7 @@ priv fn create(policy: str, capacity: u64) -> Cache {
     Cache {
         policy: policy.clone()
         slots: Vec.filled(capacity + 1, Slot {})
-        index: Vec.filled(65536, 0u16)
+        index: Vec.filled(if policy == "direct" { 0 } else { 65536 }, 0u16)
         hints: Vec.filled(history(policy), 0u32)
     }
 }

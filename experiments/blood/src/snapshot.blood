@@ -1,0 +1,137 @@
+namespace andar
+
+priv fn wide(data: [u8], at: u64) -> u64 {
+    word(data, at) | (word(data, at + 4) << 32)
+}
+
+priv fn checksum(seed: u64, data: [u8]) -> u64 {
+    let h = seed ^ 0xcbf29ce484222325
+    for byte in data { h = (h ^ byte.to_u64()).wrapping_mul(0x100000001b3) }
+    h
+}
+
+priv fn check_page(generation: u64, key: u64, data: [u8]) fails { std.Malformed } {
+    let h = generation ^ 0xcbf29ce484222325
+    let index = key
+    for _ in 0..8 {
+        h = (h ^ (index & 255)).wrapping_mul(0x100000001b3)
+        index = index >> 8
+    }
+    if data.len() != 8200 || checksum(h, data[..8192]) != wide(data, 8192) {
+        fail std.Malformed { at: key }
+    }
+}
+
+// Independent synthetic payload oracle. Never part of the latency measurement.
+priv fn verify_bytes(seed: u64, key: u64, bytes: [u8]) fails { std.Malformed } {
+    let block = key % 32768
+    let id = ((key / 32768 + 1) << 48) | (1u64 << 32) | block
+    for i in 0u64..1024u64 {
+        let n = if block % 3 == 0 { 0u64 } else if block % 3 == 1 { i / 16 } else { i }
+        let x = (seed ^ id).wrapping_add(n.wrapping_mul(0x9e3779b97f4a7c15))
+        x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9)
+        x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb)
+        if wide(bytes, i * 8) != (x ^ (x >> 31)) { fail std.Malformed { at: key } }
+    }
+}
+
+priv fn read_exact(fd: std.os.Fd, at: u64, n: u64, mut buf: std.bytes.Bytes)
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    buf.clear()
+    while buf.len() < n {
+        let used = buf.len()
+        if std.sys.Fs.read_at(fd, at + used, n - used, mut buf)? == 0 {
+            fail std.Malformed { at }
+        }
+    }
+}
+
+priv fn check_file(fd: std.os.Fd, seed: u64)
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let header = std.bytes.Bytes.with_capacity(32)
+    read_exact(fd, 0, 32, mut header)?
+    let h = header.view_of()
+    if std.bytes.cmp(h[..8], b"ANDARP01") != .Equal || word(h, 8) != 8192
+        || word(h, 12) != 32768 || wide(h, 16) != seed
+        || checksum(0, h[..24]) != wide(h, 24)
+        || std.sys.Fs.size(fd)? != 32 + 65536 * 8200 {
+        fail std.Malformed { at: 0 }
+    }
+}
+
+priv struct Reader {
+    cache: Cache
+    pages: std.bytes.Bytes
+    record: std.bytes.Bytes
+    answer: std.bytes.Bytes
+}
+
+// Abort the entire reader on the first failure. A failed fill cannot be reused.
+priv fn fetch(mut reader: Reader, fd: std.os.Fd, seed: u64, key: u64) -> u32
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let code = if reader.cache.policy == "direct" { 0u32 } else { access(mut reader.cache, key) }
+    if code == 1 {
+        let i = reader.cache.index[key].to_u64()
+        if reader.cache.slots[i].key != key { fail std.Malformed { at: key } }
+        reader.answer.copy_from_slice(0, reader.pages, (i - 1) * 8192, 8192)
+    } else {
+        read_exact(fd, 32 + key * 8200, 8200, mut reader.record)?
+        check_page(seed, key, reader.record)?
+        reader.answer.copy_from_slice(0, reader.record, 0, 8192)
+        if code >= 2 {
+            let i = reader.cache.index[key].to_u64()
+            reader.pages.copy_from_slice((i - 1) * 8192, reader.answer, 0, 8192)
+        }
+    }
+    code
+}
+
+priv fn resident(reader: Reader) -> u64 {
+    std.mem.size_of<Reader>() + reader.pages.cap() + reader.record.cap() + reader.answer.cap()
+        + reader.cache.index.cap() * 2 + reader.cache.hints.cap() * 4
+        + reader.cache.slots.cap() * std.mem.size_of<Slot>()
+}
+
+priv fn run_file(fd: std.os.Fd, policy: str, slots: u64, data: [u8], answers: [u8]) -> std.bytes.Bytes
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    check_header(data, answers)?
+    let seed = wide(data, 36)
+    check_file(fd, seed)?
+    let reader = Reader {
+        cache: create(policy, slots)
+        pages: std.bytes.Bytes.zeroed(slots * 8192)
+        record: std.bytes.Bytes.with_capacity(8200)
+        answer: std.bytes.Bytes.zeroed(8192)
+    }
+    if resident(reader) > 33554432 { fail std.Malformed { at: slots } }
+    let out = std.bytes.Bytes.with_capacity(answers.len() / 2)
+    for i in 0..(answers.len() / 8) {
+        let key = request(data, answers, i)?
+        let code = fetch(mut reader, fd, seed, key)?
+        verify_bytes(seed, key, reader.answer)?
+        out.push_u32_le(code)
+    }
+    if resident(reader) > 33554432 { fail std.Malformed { at: slots } }
+    out
+}
+
+priv fn file(policy: str, slots: u64) needs { std.sys.Fs, std.sys.Stdio }
+    fails { std.sys.IoError, std.Malformed } {
+    let data = std.sys.Fs.read("input.trace")?
+    let answers = std.sys.Fs.read("input.oracle")?
+    let fd = std.sys.Fs.open("pages.andar", std.sys.OpenHow.Read)?
+    let out = try {
+        run_file(fd, policy, slots, data, answers)?
+    } catch {
+        std.Malformed { at } => {
+            std.sys.Fs.close(move fd)?
+            fail std.Malformed { at }
+        }
+        std.sys.IoError { kind, path } => {
+            std.sys.Fs.close(move fd)?
+            fail std.sys.io(kind, path)
+        }
+    }
+    std.sys.Fs.close(move fd)?
+    std.sys.Stdio.write_out(out)?
+}
