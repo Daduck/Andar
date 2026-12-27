@@ -65,6 +65,9 @@ used zero lease retries to preserve independent inputs. A lost final
 task remains incomplete even after late delivery. Replaying a different
 input in a separate pool preserves both histories. Keep the surviving
 estimate, avoid merging the two bands and retain existing defaults.
+The [completed supplement](../../experiments/physical-results.md#delivery-exclusions-and-budget)
+confirmed the subthreshold byte gain on both hosts. The original audit
+continues to reject the missing receipt.
 
 A lengthy live read interfered with coordinator writes. Take an online
 SQLite backup for receipt replay and run the expensive checks against

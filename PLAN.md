@@ -73,11 +73,13 @@ variation by depth. The [E5 and 4d series](experiments/reuse-results.md)
 recovered repeat hits but missed the mixed target on fresh inputs.
 Keep the defaults. Independent ARM64 simulation matched for one
 setting. E3 verified delivery and historical controls. The
-[4e primary results](experiments/physical-results.md) reproduce smaller
-mixed gains and a depth 16 p99 cost against Q2 on repeat. The original
-confirmation lost a lease. Preserve the exclusion, finish the
-[separate continuation](experiments/physical-run.md#interrupted-confirmation)
-and retire the observed inputs before selecting more settings.
+[4e results](experiments/physical-results.md) reproduce mixed gains
+below 20% and a depth 16 p99 cost against Q2 on repeat. The
+[registered continuation](experiments/physical-study.md#addendum-after-the-arm64-confirmation-lease-expired)
+finished with both workers. The original mixed loss remains excluded.
+Use fresh inputs for further selection. Test whether protecting A
+can preserve B reuse before expanding the search.
+
 5b needs neither a new file format nor a remote account. Use 5a–5c to decide
 whether 6a, 6b or a PostgreSQL adapter is justified. Offline page and trace
 studies can start earlier. Live writes and recovery require a separate plan.

@@ -116,14 +116,19 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] Reconcile the [primary panels and matched queue blocks](experiments/physical-results.md).
       Show disagreement, subthreshold gains and terminal loss in the monitor.
       Retain existing defaults.
-- [ ] Finish the [registered continuation](experiments/physical-run.md#interrupted-confirmation).
-      Preserve the lost mixed confirmation and the original audit failure.
-      Resume the two unstarted macOS tasks only after the group fence and
-      an operator check. Audit the separate mixed supplement on both hosts.
-      Retire all exposed inputs.
+- [x] Finish the [registered continuation](experiments/physical-run.md#interrupted-confirmation).
+      The Mac completed 46 repeat and 26 A-alone pairs after the group
+      reservation expired. The separate supplement passed with 52 pairs.
+      [Keep the original loss visible](experiments/physical-results.md#delivery-exclusions-and-budget)
+      and retire all observed confirmation inputs.
+
+### Follow-up after 4e
+
 - [ ] Before another search, budget for observed calibration cost and test
-      longer worker availability windows. Isolate A protection on repeat
-      against both LRU and Q2.
+      longer worker availability windows, including sleep and recovery.
+- [ ] Isolate the cost of protecting A on repeat against both LRU and Q2.
+      Keep A alone at depth 16 as a guardrail given the divergent rate
+      changes on the two native hosts.
 
 ### 5a–5c · Establish where storage helps
 

@@ -84,8 +84,9 @@ matched the simulated behavior of one setting in 87 cells.
 The [two-computer study](experiments/physical-results.md) reproduced a
 19.69–19.74% saving on mixed file reads at depths 1 and 16. Both hosts
 also saw worse lookup p99 against Q2 at depth 16 on repeat. All primary
-campaigns finished. A lost confirmation remains excluded. Keep the
-defaults. See the [runbook](experiments/physical-run.md) to repeat the
+campaigns finished. A lost confirmation remains excluded. A separate
+mixed input saved 19.73–19.80% on the two hosts. Keep the defaults.
+See the [runbook](experiments/physical-run.md) to repeat the
 study and [add a worker](docs/private-pool.md#add-a-computer-with-two-public-fingerprints)
 for independent jobs.
 
