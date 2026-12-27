@@ -23,8 +23,8 @@ function showPools(pools) {
       const state = text("", "badge");
       const update = () => {
         const online = w.seen && Date.now() - Date.parse(w.seen) < Math.max(12,pool.ttl)*1000;
-        if (w.activity === "stop") {
-          state.textContent = "Stopped";
+        if (w.activity === "stop" || w.activity === "enrolled") {
+          state.textContent = w.activity === "stop" ? "Stopped" : "Enrolled · waiting for worker";
           state.className = "badge";
           return;
         }

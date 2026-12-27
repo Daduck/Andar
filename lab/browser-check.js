@@ -184,9 +184,10 @@ async page => {
   delete three.sustained;
   delete three.replication;
   three.workers.push({...three.workers[1],machine:"Linux 3",group:3});
+  three.workers.push({machine:"macOS 4",group:4,activity:"enrolled",seen:null});
   three.scale = {finished:false,blocks:[],windows:[],campaigns:[]};
   three.log = [];
-  for (const [i,worker] of three.workers.entries()) {
+  for (const [i,worker] of three.workers.slice(0,3).entries()) {
     const row = structuredClone(study.campaigns[0]);
     Object.assign(row,{machine:worker.machine,name:"scale-b0-"+(i+1)+"-5",input:5,
       purpose:i ? "dual" : "solo",repeat:i>0,unique:1});
@@ -202,6 +203,7 @@ async page => {
       await page.setViewportSize({width,height:900});
       await page.goto(base);
       const panel = page.locator(".sustained");
+      await page.getByText("Enrolled · waiting for worker",{exact:true}).waitFor();
       await panel.getByLabel("Study metric").selectOption("file_bytes");
       const body = await panel.locator(".study-body").innerText();
       for (const label of ["Divergent","Linux 2","Linux 3","−13%"])

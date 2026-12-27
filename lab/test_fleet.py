@@ -44,6 +44,17 @@ class Fleet(unittest.TestCase):
         with h.transaction(self.db):
             return f.exchange(self.db, msg | extra, at)["status"]
 
+    def test_enrollment_is_distinct_from_invitation_and_first_poll(self):
+        f.invite(self.db, "new", "third")
+        workers = overview.project(self.db, 1, {})["workers"]
+        self.assertEqual(workers[-1]["activity"], "invited")
+        self.assertEqual(workers[0]["activity"], "enrolled")
+        self.assertIsNone(workers[0]["seen"])
+        self.assertEqual(self.send("one", at=1), "active")
+        first = overview.project(self.db, 1, {})["workers"][0]
+        self.assertEqual(first["activity"], "active")
+        self.assertIsNotNone(first["seen"])
+
     def test_group_budget_follows_the_machine_across_aliases(self):
         opts = f.settings(self.db)
         opts["group_budget"] = {k: self.cfg["limits"][k] for k in f.UNITS}

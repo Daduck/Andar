@@ -39,7 +39,8 @@ def project(db, index, assignments):
         platform = "macOS" if os_name == "macos" else os_name.title()
         alias = f"{prefix} {index} · {platform} {len(labels)+1}"
         labels[row["alias"]] = alias
-        state = "revoked" if row["revoked"] else row["activity"] or "invited"
+        initial = "enrolled" if row["info"] else "invited"
+        state = "revoked" if row["revoked"] else row["activity"] or initial
         e.require(state in states)
         workers.append(dict(machine=alias, group=group, activity=state, capacity=capacity,
                             seen=stamp(row["seen"]) if row["seen"] else None))
