@@ -24,6 +24,7 @@ and [comparison rules](#comparison-protocol) apply to the local lab.
 The [E6 and 4f protocol](protection-study.md) extends the file work with a
 [bounded search](protection-screening.md), an [operating guide](sustained-run.md)
 and [physical group limits](../docs/decisions/0011-sustained.md).
+See the [completed study](sustained-results.md) and [local contrasts](protection-confirmation.md).
 
 ## Simulation
 

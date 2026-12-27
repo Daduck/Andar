@@ -52,4 +52,26 @@ Compared with second, weigh-3 reduced mean repeat evictions from
 2,345 fewer A misses. Against LRU this saved 20.95–22.84% on repeat
 and 19.82–19.96% on mixed. Shield barely moved the boundary. Pace
 lost more B reads than it saved on A. Every finalist lost about 2.7%
-on A alone. Latency and concurrent file outcomes require native trials.
+on A alone. See the [native trials](sustained-results.md) for latency and concurrent file outcomes.
+
+## Complementary development grid
+
+The locked binary rejected the first proposed extra seed before producing
+a result. The [amended slice](protection-study.md#complementary-simulation-check)
+used the historical 4e development input. The Windows slice repeated eleven
+grids twice in 25.06 seconds. The logical digest of its five control grids
+matched the historical controls. No candidate had a loss above 5% in this
+slice. Means and worst changes use the same local ranking as above.
+
+| Setting | Worst | Mean |
+|---|---:|---:|
+| shield-1 | −2.90 | +19.21 |
+| shield-4 | −2.90 | +19.21 |
+| pace-2 | −2.90 | +21.18 |
+| pace-8 | −2.90 | +21.49 |
+| weigh-2 | −2.90 | +22.23 |
+| weigh-4 | −2.94 | +25.13 |
+
+The private coordinator collects native file receipts only. Keep the
+separate macOS simulation slice unverified until its operator summary
+can be reconciled. This check is outside the ranking and file gates.
