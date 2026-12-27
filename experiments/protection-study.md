@@ -38,6 +38,18 @@ then name. Always freeze one representative per family using the best
 mean rank over all three seeds among settings evaluated on all three.
 Keep the development evidence and isolate the confirmation inputs.
 
+## Complementary simulation check
+
+After freezing the three finalists, assign distinct settings within every
+family on fresh seed 860031. Windows runs indices 0 and 2, macOS 1 and 3
+in ascending parameter order. Each host repeats every 66-cell grid twice
+and checks all five controls locally. Compare logical control digests
+excluding ABI-dependent layout bytes after validating local budgets.
+Charge at most 300 seconds per host against the screening allowance.
+This is sensitivity evidence only. Keep the original ranking, holdouts
+and file panels frozen. The later rolling probes divide fresh file inputs
+by availability, independently of this static parameter partition.
+
 ## Native file panels
 
 Use one locked native release per host, small synthetic buffered files,
