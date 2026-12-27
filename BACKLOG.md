@@ -108,15 +108,22 @@ and diagnosis. The performance target remains unresolved across depths.
 
 - [x] [Preregister](experiments/physical-study.md) fresh mixed, repeat and
       A-alone checks, along with a matched test of completed work per hour.
-- [ ] Verify deterministic replay and resource accounting on both hosts.
-- [ ] Measure stability before judging the p99 penalty. Distinguish common
-      duration from local selection and retire all confirmation inputs.
-- [ ] Test the control transition between 2,049 and 2,176 pages using
-      fixed references as well as the calibrated reference.
-
-- [ ] Reconcile the complete [physical run](experiments/physical-run.md).
-      Review disagreement, resolved subthreshold results and exclusions
-      in the monitor. Record the decision on defaults.
+- [x] Verify [330 predictions and native accounting](experiments/physical-screening.md)
+      on both hosts.
+- [x] Measure [precision](experiments/physical-estimates.md#precision)
+      before judging p99. Keep common and locally chosen durations separate.
+- [x] Test 2,049 to 2,176 pages against fixed and calibrated references.
+- [x] Reconcile the [primary panels and matched queue blocks](experiments/physical-results.md).
+      Show disagreement, subthreshold gains and terminal loss in the monitor.
+      Retain existing defaults.
+- [ ] Finish the [registered continuation](experiments/physical-run.md#interrupted-confirmation).
+      Preserve the lost mixed confirmation and the original audit failure.
+      Resume the two unstarted macOS tasks only after the group fence and
+      an operator check. Audit the separate mixed supplement on both hosts.
+      Retire all exposed inputs.
+- [ ] Before another search, budget for observed calibration cost and test
+      longer worker availability windows. Isolate A protection on repeat
+      against both LRU and Q2.
 
 ### 5a–5c · Establish where storage helps
 

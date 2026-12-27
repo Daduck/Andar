@@ -56,3 +56,17 @@ the target. Require the original guardrails for qualification. Do not
 combine levels across hosts or let a score authorize any action.
 Rollback consists of draining workers and stopping the optional services.
 Standalone E1 and the original engine remain independent.
+
+## Evidence and recovery
+
+The [physical pilot](../../experiments/physical-pilot.md) verified
+reassignment. The [fixed study](../../experiments/physical-results.md)
+used zero lease retries to preserve independent inputs. A lost final
+task remains incomplete even after late delivery. Replaying a different
+input in a separate pool preserves both histories. Keep the surviving
+estimate, avoid merging the two bands and retain existing defaults.
+
+A lengthy live read interfered with coordinator writes. Take an online
+SQLite backup for receipt replay and run the expensive checks against
+the copy. Continue validating the read-only export on refresh and skip
+replacing the file when its bytes are unchanged.

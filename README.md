@@ -50,7 +50,7 @@ window recovered much of the lost mixed-scan benefit at depth 16. Both
 new policies lost on repeated scans. Keep the existing defaults.
 
 Use the [private pool guide](docs/private-pool.md) to enroll a reviewed
-Windows or Linux worker. Start with one local queue. Add separate physical
+Windows, macOS or Linux worker. Start with one local queue. Add separate physical
 hosts to run different experiments or verify one candidate independently.
 The website cannot submit work.
 
@@ -79,8 +79,15 @@ doubled file traffic on repeat. No variant qualified for promotion.
 In the [reuse results](experiments/reuse-results.md), second-touch
 admission saved about 14% of repeat traffic but missed the 20% mixed
 target on both original and fresh inputs. A separate [ARM64 replay](experiments/reuse-screening.md#independent-arm64-replay)
-matched the simulated behavior of one setting in 87 cells. Timed
-comparisons still cover one physical computer.
+matched the simulated behavior of one setting in 87 cells.
+
+The [two-computer study](experiments/physical-results.md) reproduced a
+19.69–19.74% saving on mixed file reads at depths 1 and 16. Both hosts
+also saw worse lookup p99 against Q2 at depth 16 on repeat. All primary
+campaigns finished. A lost confirmation remains excluded. Keep the
+defaults. See the [runbook](experiments/physical-run.md) to repeat the
+study and [add a worker](docs/private-pool.md#add-a-computer-with-two-public-fingerprints)
+for independent jobs.
 
 The [reuse study](experiments/reuse-study.md) adds a seeded random arm,
 three bounded policy families and separate measurement-quality checks.

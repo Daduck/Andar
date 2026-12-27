@@ -9,15 +9,17 @@ The [E4 and 4c design](local-search.md) freezes the single-host search,
 reference selection, noise extension and independent inputs. Use the
 [operating guide](campaigns.md#scheduled-local-search) to run it.
 
-
 The [E5 and 4d protocol](reuse-study.md) tests baseline noise and the
 cost of remembering reuse. It compares three search methods at matched
 effort. See the [operator guide](campaigns.md#precision-and-reuse-search)
 and [measurement decision](../docs/decisions/0009-reuse.md). The
 [completed series](reuse-results.md) retains all negative and uncertain outcomes.
 
-The first sections describe the current CLI. The [campaign protocol](campaigns.md)
-and [comparison rules](#comparison-protocol) describe the local lab and future workers.
+The [4e protocol](physical-study.md) freezes the candidate and inputs
+for two native workers. See the [operating guide](physical-run.md),
+[physical pilot](physical-pilot.md) and [results including the lost
+confirmation](physical-results.md). The [campaign protocol](campaigns.md)
+and [comparison rules](#comparison-protocol) apply to the local lab.
 
 ## Simulation
 
