@@ -9,12 +9,13 @@ function showPools(pools) {
   pools.forEach((pool, i) => {
     const {workers, tasks, leases, log, remaining} = pool;
     const queued = tasks.filter(t => t.state === "queued").length;
+    const paused = tasks.filter(t => t.state === "paused").length;
     const held = tasks.filter(t => t.state === "held").length;
     const active = leases.filter(l => l.state === "active");
     const losses = leases.filter(l => !["accepted","active"].includes(l.state));
     const charged = leases.filter(l => l.state !== "active").reduce((n,l) => n+l.seconds,0);
     const heading = box("heading",make("h2","Worker pool " + (i+1) + (pool.loopback ? " · Loopback test" : "")),
-      text(queued+" queued · "+held+" held · "+active.length+" active · "+losses.length+" excluded","badge"));
+      text(queued+" queued · "+held+" held · "+(paused ? paused+" paused · " : "")+active.length+" active · "+losses.length+" excluded","badge"));
     const cards = box("worker-list");
     for (const w of workers) {
       const current = active.find(l => l.machine === w.machine);
@@ -22,6 +23,11 @@ function showPools(pools) {
       const state = text("", "badge");
       const update = () => {
         const online = w.seen && Date.now() - Date.parse(w.seen) < Math.max(12,pool.ttl)*1000;
+        if (w.activity === "stop") {
+          state.textContent = "Stopped";
+          state.className = "badge";
+          return;
+        }
         const blocked = ["revoked","invited"].includes(w.activity);
         state.textContent = blocked ? title(w.activity) : !online ? "Offline" :
           current ? "Busy" : ["idle","accepted","active"].includes(w.activity) ? "Idle" : title(w.activity);

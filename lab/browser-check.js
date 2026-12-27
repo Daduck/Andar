@@ -9,6 +9,23 @@ async page => {
   const actual = await live.json();
   const search = actual.searches?.[0];
   expect(search?.accepted || actual.pools?.some(p=>p.sustained?.campaigns.length) || actual.campaigns.some(c => c.attempts.some(a => a.state === "accepted")), "no real data");
+  const completed = actual.pools?.findIndex(p=>p.sustained?.window.end);
+  if (completed >= 0) {
+    const real = actual.pools[completed].sustained;
+    for (const width of [1366,375]) {
+      await page.setViewportSize({width,height:900});
+      await page.goto(page.url());
+      const view = page.locator(".sustained").filter({hasText:"Queue drained"}).first();
+      await view.getByLabel("Study metric").selectOption("A_p99_ns");
+      expect(await view.locator(".series-key").isVisible(),"no series legend");
+      await page.locator("#coverage-"+completed+" summary").click();
+      expect(await page.locator("#coverage-"+completed+" tbody tr").count()===real.campaigns.length,"receipt history");
+      await page.locator("#coverage-"+completed+" summary").click();
+      await page.locator("#calibration-"+completed+" summary").click();
+      expect(await page.locator("#calibration-"+completed+" tbody tr").count()===real.changes.length,"controls");
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"sustained overflow");
+    }
+  }
   if (search?.protocol === 3 && search.history.length) {
     expect(!/97000(381|399|427)|return-jitter|search_seed|sha256|\.andar/.test(JSON.stringify(search)), "private study data");
     for (const width of [1366,375]) {

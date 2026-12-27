@@ -130,6 +130,10 @@ footer{padding:35px 0}
 .study-plot{background:var(--paper);border-radius:8px;padding:12px}
 .study-plot svg{display:block;width:100%;max-height:225px}
 .study-body{overflow-x:auto}
+.series-key{display:flex;flex-wrap:wrap;gap:6px 16px;font:600 12px var(--mono);margin:8px 0}
+.series-key span:before{content:"● ";font-size:15px}
+.key-0{color:#026959}.key-1{color:#944326}.key-2{color:#4659ac}
+.key-3{color:#866917}.key-4{color:#874284}.key-5{color:#3a5857}
 .sustained small{display:block}
 .sustained .worker{min-width:0}
 .worker-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:12px;margin:12px 0}

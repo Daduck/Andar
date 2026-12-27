@@ -15,7 +15,7 @@ function sustainedPanel(pool, index, open) {
   const panel = box("sustained");
   const distinct = curve.at(-1)?.unique || 0;
   const fresh = curve.filter((point,j) => !point.repeat && done.includes(campaigns[j])).length;
-  const heading = w.end ? "Drained · audit required" : w.start ? "Sustained run" : "Matched blocks";
+  const heading = w.end ? "Drained · offline audit separate" : w.start ? "Sustained run" : "Matched blocks";
   panel.append(box("heading",make("h3",heading),text(fmt(w.elapsed/3600,3)+" / 6 h observed","badge")),
     box("worker-list",
       card("Distinct inputs",fmt(distinct),fmt(campaigns.length-distinct)+" independent or matched repeats"),
@@ -99,10 +99,17 @@ function enginePanel(campaigns, accepted, index) {
         small("A/A ±"+fmt(s.tolerance,3)+(s.tolerance == null ? "" : "%")));
     };
     let best = null, last = null;
+    const winners = new Map();
+    for (const point of rows) {
+      const previous = winners.get(point.time);
+      if (score(point).outcome === "improved" && (!previous || score(previous).median < score(point).median))
+        winners.set(point.time,point);
+    }
     const timeline = rows.map(r => {
       const s = score(r);
-      if (s.outcome === "improved" && (!best || score(best).median < s.median)) {
-        best = r;
+      const winner = winners.get(r.time);
+      if (winner && (!best || score(best).median < score(winner).median)) {
+        best = winner;
         last = r.c.name;
       }
       const peer = ["primary","confirmation"].includes(r.c.purpose) && cells.find(p =>
@@ -156,8 +163,9 @@ function studyPlot(rows, score) {
     const s = score(r);
     add("line",{x1:x,x2:x,y1:y(s.low),y2:y(s.high),stroke:colors[i],"stroke-width":2});
     add("circle",{cx:x,cy:y(s.median),r:3.5,fill:colors[i]});
-    if (times.length === 1) add("text",{x,y:145,"text-anchor":"middle",fill:colors[i],"font-size":12}).textContent = r.candidate;
   }
-  plot.append(svg,small(stamp(points[0].time)+" → "+stamp(points.at(-1).time)+" UTC · scale ±"+fmt(size)+"%"));
+  const legend = box("series-key",...variants.map((name,i) => text(name,"key-"+i)));
+  const dates = stamp(points[0].time)+(times.length>1 ? " → "+stamp(points.at(-1).time) : "");
+  plot.append(svg,legend,small(dates+" UTC · scale ±"+fmt(size)+"% · bars show the interquartile range"));
   return plot;
 }
