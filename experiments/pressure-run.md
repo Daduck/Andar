@@ -101,5 +101,9 @@ python -c "from pathlib import Path as P; assert P('runs/review-one.json').read_
 
 Check accepted counts, excluded attempts and the terminal chain digest
 against the operator's capture. Verify physical separation independently.
+Review the effect, recovery and resource tables using
+`python -X utf8 -m lab.sql_report runs/review-one.json`. This formatter
+requires completed hosts. It trusts the input export. Use the independent
+replay first and review any output before sharing it.
 A partial replay does not qualify as a completed study. Keep all raw logs,
 receipts, identifiers and exports private.

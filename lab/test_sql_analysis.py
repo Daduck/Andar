@@ -1,6 +1,6 @@
 import unittest
 
-from . import sql_analysis as analysis
+from . import sql_analysis as analysis, sql_report
 
 
 def observation(p99=100, rate=100, delay=0, scan=None):
@@ -41,3 +41,16 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(row["p99"]["changes"], [-20]*5)
         with self.assertRaisesRegex(ValueError, "duplicate"):
             analysis.comparisons(members+[members[0]])
+
+    def test_report_distinguishes_censored_and_zero(self):
+        self.assertEqual(sql_report.series([None, 0], 0), "?, 0")
+        with self.assertRaisesRegex(ValueError, "incomplete host"):
+            list(sql_report.report([dict(state="Ready")]))
+        reference = observation()
+        row = dict(stage="primary", condition="resident", clients=1,
+                   **analysis.analyze([(reference, observation(120))]*5,
+                                      [(reference, reference)]*5))
+        table = list(sql_report.effects([row]))
+        self.assertEqual(len(table), 2)
+        self.assertEqual(table[0][-1], "regressed (material)")
+        self.assertEqual(table[1][1], "done/s")
