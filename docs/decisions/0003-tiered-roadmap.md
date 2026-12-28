@@ -11,7 +11,7 @@ rejected alternatives and a rollback path.
 ## Accepted boundaries
 
 - PostgreSQL remains authoritative for SQL and its own storage. Compare
-  against a pinned stock PostgreSQL 19 build under [memory pressure](../../bench/postgres/README.md#planned-pressure-control)
+  against a pinned stock PostgreSQL 19 build under [memory pressure](../../bench/postgres/README.md#pressure-control)
   before claiming a benefit over its buffers or the host page cache.
 - Keep the synchronous, standard-library-only Rust core with
   `#![forbid(unsafe_code)]` as a portable reference. Keep the evaluator

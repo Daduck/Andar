@@ -21,7 +21,7 @@ pgbench schedules arrivals with seed 42. Processes start independently so
 overlap is approximate. Deltas include monitoring and background work. This
 short functional control cannot estimate an engine benefit or host disk reads.
 
-## Planned pressure control
+## Pressure control
 
 The [5a protocol](../../experiments/pressure-study.md) now has a
 [separate operator procedure](../../experiments/pressure-run.md).
@@ -55,7 +55,7 @@ attributing an effect to this strategy.
 
 ### Separate buffer residency from memory pressure
 
-Proposed for 5a. [PlanetScale's memory discussion](https://planetscale.com/blog/high-memory-usage-in-postgres-is-good-actually)
+[PlanetScale's memory discussion](https://planetscale.com/blog/high-memory-usage-in-postgres-is-good-actually)
 suggests a falsifiable alternative explanation for lower file traffic.
 The OS may already serve the extra reads from RAM. A full memory gauge
 alone says little about interference with lookup latency.

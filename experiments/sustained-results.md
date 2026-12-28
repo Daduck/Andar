@@ -167,7 +167,7 @@ weigh-3 cells. The probes did not enter finalist selection or confirmation.
 Of 84 required primary and confirmation cells per candidate, 39 blocked
 shield, 37 blocked pace and 37 blocked weigh. Each count records the first
 local gate preventing qualification. Keep narrower gains as evidence.
-Test [stock PostgreSQL](../bench/postgres/README.md#planned-pressure-control)
+Test [stock PostgreSQL](../bench/postgres/README.md#pressure-control)
 next to learn where a scan actually causes expensive physical reads.
 
 ## Review

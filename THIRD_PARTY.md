@@ -28,5 +28,11 @@ The optional 4g investigation uses [Blood v0.0.25](https://github.com/anomalyco/
 (MIT) and [LLVM 20.1.8](https://github.com/llvm/llvm-project/releases/tag/llvmorg-20.1.8)
 (Apache-2.0 with LLVM exceptions) on Windows. Neither is required by Rust.
 
+The optional 5a ARM64 environment used
+[Lima 2.3.2](https://github.com/lima-vm/lima/releases/tag/v2.3.2)
+([Apache-2.0](https://github.com/lima-vm/lima/blob/v2.3.2/LICENSE))
+to host a disposable Linux guest. A compatible native Docker engine
+suffices for the experiment.
+
 See [SQL control](bench/postgres/README.md) for the external PostgreSQL image.
 No dependency source or executable is vendored. Include upstream notices when distributing binaries.

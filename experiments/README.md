@@ -31,6 +31,10 @@ from [native reader comparisons](blood/file-protocol.md). See the
 [physical recovery pilot](scale-pilot.md), [E7 scaling results](scale-results.md)
 and the [4g decision](blood/results.md).
 
+The [5a protocol](pressure-study.md) measures PostgreSQL interference,
+residency and recovery. See the [operator guide](pressure-run.md)
+and [control decision](../docs/decisions/0013-sql-control.md).
+
 ## Simulation
 
 The preselected comparison is [total source bytes](../docs/decisions/0001-lab.md).

@@ -157,7 +157,7 @@ and diagnosis. The performance target remains unresolved across depths.
 
 ### 5a–5c · Establish where storage helps
 
-- [ ] 5a · Run the [PostgreSQL pressure control](bench/postgres/README.md#planned-pressure-control).
+- [ ] 5a · Run the [PostgreSQL pressure control](bench/postgres/README.md#pressure-control).
       Establish the [three residency conditions](bench/postgres/README.md#separate-buffer-residency-from-memory-pressure)
       and track recovery as well as interference.
 - [ ] 5b · Simulate remote latency, bandwidth, request pricing, range grouping,

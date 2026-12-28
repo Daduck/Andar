@@ -76,6 +76,13 @@ Keep test sources separate from measured builds. Require serial parity
 and observed-order replay before paired file measurements. Recompute
 [all verdicts offline](experiments/blood/file-protocol.md#replay).
 
+For 5a follow the [SQL procedure](experiments/pressure-run.md). Run
+`python bench/postgres/run.py runs/sql-smoke --seconds 5` with a fresh
+root on an isolated local Docker engine. Keep timing studies opt-in and
+serial with builds and checks. Replay compressed logs independently,
+compare exports and verify the SQL monitor using
+`lab/pressure-browser.js` on its own port. Preserve excluded attempts.
+
 For the optional browser check, serve a journal with at least one real
 accepted job. From the repository root, using Playwright CLI 0.1.27 with
 a local browser, run `playwright-cli open http://127.0.0.1:8765/` followed

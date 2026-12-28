@@ -103,7 +103,7 @@ on a constrained server.
 At depth 16 the candidate performed 17,855 A file reads under WSL2 and
 9,421 on Windows. Both completed 32,768 B reads. This difference motivates
 the [order and contention study](README.md#concurrency-diagnosis). It does
-not identify the cause. The [stock-server pressure control](../bench/postgres/README.md#planned-pressure-control)
+not identify the cause. The [stock-server pressure control](../bench/postgres/README.md#pressure-control)
 will test whether PostgreSQL experiences similar interference.
 
 Keep these observations as historical evidence. The fixed-order samples

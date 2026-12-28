@@ -5,6 +5,12 @@ The [E7 results](../experiments/scale-results.md) cover three verified
 machines. A worker stops when its last eligible window drains. Its status
 belongs to that journal, even if the machine remains available elsewhere.
 
+For [5a](../experiments/pressure-run.md), run one isolated SQL schedule
+on each eligible computer. Keep Docker access local. Copy only reviewed
+journals over an approved private transport and verify checksums. The
+pool does not lease SQL commands or carry container credentials.
+The SQL monitor and the earlier journal dashboards have independent URLs.
+
 Use [E1](../experiments/campaigns.md#run-locally) for one standalone
 machine. The optional [pull service](decisions/0007-private-pull.md)
 coordinates approved experiments across a trusted private network.

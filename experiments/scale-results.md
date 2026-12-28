@@ -189,5 +189,5 @@ checked the work independently of the assistant. The [two-host
 reader study](blood/results.md) reproduced the deterministic decisions
 but reached different timing verdicts. Neither study benchmarks an
 assistant. Keep Rust and proceed to the [isolated PostgreSQL 19 pressure
-control](../bench/postgres/README.md#planned-pressure-control) before
+control](../bench/postgres/README.md#pressure-control) before
 spending more time on scheduler or reader changes.

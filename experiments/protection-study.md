@@ -3,7 +3,7 @@
 Preregistered against [4e](physical-results.md) at 31d9ecc, before
 measurement. Follow the [comparison protocol](README.md#comparison-protocol)
 and [worker decision](../docs/decisions/0011-sustained.md). One bounded
-round precedes a decision on the [5a control](../bench/postgres/README.md#planned-pressure-control).
+round precedes a decision on the [5a control](../bench/postgres/README.md#pressure-control).
 No automatic promotion. Negative or unresolved results can close a study.
 
 ## Mechanisms and selection
