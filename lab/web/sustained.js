@@ -66,7 +66,7 @@ function scalePanel(pool, index, open) {
   const problem = pool.tasks.find(t => ["invalid","failed","expired","cancelled","revoked"].includes(t.state));
   const live = pool.leases.filter(l => l.state === "active");
   panel.append(make("p",problem ? "Stopped · "+problem.name+" "+problem.state :
-    finished ? "Drained · awaiting offline review" : live.length ? "Awaiting complete receipts · "+
+    finished ? "Drained · offline audit separate" : live.length ? "Awaiting complete receipts · "+
     live.map(l => l.name+" ("+l.progress+" pairs)").join(", ") :
     pool.tasks.some(t => t.state === "queued") ? "Waiting for a compatible worker" : "Waiting for release",
     problem ? "bad" : ""));

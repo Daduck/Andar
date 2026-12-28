@@ -3,6 +3,11 @@
 // Only the browser computes freshness. The same journal exports identical bytes.
 function showPools(pools) {
   const section = $("workers");
+  const studies = pools.map(p => p.scale ? "E7" : p.sustained ? "E6" : null).filter(Boolean);
+  const label = [...new Set(studies)].join(" + ");
+  const headingText = label ? label+" · Experiment monitor" : "Experiment monitor";
+  document.querySelector("#overview h1").textContent = headingText;
+  document.title = headingText+" · AndarDB";
   const open = new Set([...section.querySelectorAll("details[open]")].map(d => d.id));
   section.hidden = !pools.length;
   section.replaceChildren();
@@ -14,7 +19,8 @@ function showPools(pools) {
     const active = leases.filter(l => l.state === "active");
     const losses = leases.filter(l => !["accepted","active"].includes(l.state));
     const charged = leases.filter(l => l.state !== "active").reduce((n,l) => n+l.seconds,0);
-    const heading = box("heading",make("h2","Worker pool " + (i+1) + (pool.loopback ? " · Loopback test" : "")),
+    const study = pool.scale ? "E7 · Physical scaling" : pool.sustained ? "E6 · Sustained run" : "";
+    const heading = box("heading",make("h2",(study ? study+" · " : "")+"Worker pool " + (i+1) + (pool.loopback ? " · Loopback test" : "")),
       text(queued+" queued · "+held+" held · "+(paused ? paused+" paused · " : "")+active.length+" active · "+losses.length+" excluded","badge"));
     const cards = box("worker-list");
     for (const w of workers) {

@@ -30,6 +30,17 @@ async page => {
       await page.goto(page.url());
       const view = page.locator(".sustained").filter({hasText:"Physical scaling"}).first();
       await view.getByText("Marginal gain").first().waitFor();
+      expect((await page.title()).includes("E7") && (await page.locator("h1").innerText()).includes("E7"),"E7 identity");
+      if (real.scale.finished) {
+        await view.getByText("Drained · offline audit separate",{exact:true}).waitFor();
+        const rows = view.locator("table").nth(2).locator("tbody tr");
+        const workers = real.scale.windows.flatMap(w => w.workers);
+        expect(await rows.count() === workers.length,"window worker count");
+        const groups = new Set(workers.map(w => w.machine));
+        expect(groups.size === 3,"three physical workers");
+        const visible = await rows.allTextContents();
+        for (const name of groups) expect(visible.some(r=>r.includes(name)),"missing worker "+name);
+      }
       if (real.scale.campaigns.length) {
         await view.getByLabel("Study metric").selectOption("A_p99_ns");
         expect(await view.locator(".series-key").isVisible(),"missing E7 comparison");
@@ -38,8 +49,10 @@ async page => {
       }
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"E7 overflow");
     }
-    const broken = JSON.parse(JSON.stringify(actual));
-    broken.pools[scale].tasks.push({state:"failed",name:"test-interruption",total:13});
+    // Test failure reporting without routing the entire multi-MiB study through the browser driver.
+    const broken = {version:1,campaigns:[],pools:[{...real,log:[],leases:[],
+      tasks:[{state:"failed",name:"test-interruption",total:13}],
+      scale:{finished:false,blocks:[],windows:[],campaigns:[]}}]};
     await page.route("**/progress.json",route=>route.fulfill({json:broken,headers:{"X-Fresh":"1"}}));
     try {
       await page.goto(page.url());
@@ -57,6 +70,7 @@ async page => {
       await page.goto(page.url());
       const view = page.locator(".sustained").filter({hasText:"Queue drained"}).first();
       await view.getByLabel("Study metric").selectOption("A_p99_ns");
+      expect((await page.title()).includes("E6") && (await page.locator("h1").innerText()).includes("E6"),"E6 identity");
       expect(await view.locator(".series-key").isVisible(),"no series legend");
       await page.locator("#coverage-"+completed+" summary").click();
       expect(await page.locator("#coverage-"+completed+" tbody tr").count()===real.campaigns.length,"receipt history");

@@ -229,6 +229,12 @@ offline exports rebuild from scratch and write the file.
 
 ## Physical scaling
 
+Check the tab title, page title and pool heading before interpreting
+worker status. E6 and E7 can be served at the same time on different
+local ports. Each describes its own journal. A stopped worker has left
+that study. This tells us nothing about the computer's availability in
+another study. A drained queue still needs separate offline verification.
+
 For the [three-host experiment](../experiments/scale-run.md), select the
 coordinator root as the journal. Capacity cards show the worker's local
 compiler version and resource group. Distinct input counts use a fixed
