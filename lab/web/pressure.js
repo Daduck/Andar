@@ -31,16 +31,41 @@ function showPressure(study) {
       small(host.at ? stamp(host.at)+" UTC · "+host.platform : "Awaiting worker")));
   }
   section.append(cards);
-  const recent = study.hosts.flatMap(h=>h.rows).filter(r=>["primary","confirm","ram","buffers","serial_io","continuous"].includes(r.stage));
-  const latest = recent.map(r=>r.at).sort().at(-1);
+  const findings = study.hosts.flatMap(host=>host.comparisons.map(c=>{
+    const last=host.rows.filter(r=>r.stage===c.stage && r.target===c.condition && r.clients===c.clients).at(-1);
+    return {...c,at:last.at};
+  }));
+  const latest = findings.map(r=>r.at).sort().at(-1);
   const progress = small("");
   progress.onTick = () => {
-    progress.textContent = latest ? "Last research receipt "+duration(Math.max(0,(Date.now()-Date.parse(latest))/1000))+
-      " ago. New receipts may repeat previous findings." : "Waiting for the first research receipt. Controls and preflight are excluded.";
+    progress.textContent = latest ? "Last complete comparison "+duration(Math.max(0,(Date.now()-Date.parse(latest))/1000))+
+      " ago. A completed comparison can be inconclusive." : "Awaiting a complete comparison. Controls and preflight are excluded.";
   };
   progress.onTick();
   section.append(box("heading",make("h2","Memory pressure"),text(sqlStage(study.phase),"badge")),
     make("p",study.note),progress);
+  const primary=findings.filter(c=>c.stage==="primary");
+  if(primary.length) {
+    const verdicts=[];
+    for (const condition of ["resident","cached","pressure"]) {
+      for (const clients of [1,8]) {
+        const cells=primary.filter(c=>c.condition===condition && c.clients===clients);
+        const verdict=key=>{
+          const outcomes=cells.map(c=>c[key]);
+          if (!outcomes.length) return "Pending";
+          if (outcomes.some(s=>s.outcome==="inconclusive")) return "Unresolved";
+          const losses=outcomes.filter(s=>s.material && s.outcome==="regressed").length;
+          if (cells.length===1) return losses ? "Local loss" : "No local material loss";
+          if (losses===cells.length) return text("Loss on all hosts","bad");
+          return losses ? "Divergent" : "No material loss observed";
+        };
+        verdicts.push([title(condition),fmt(clients),fmt(cells.length),verdict("p99"),verdict("rate")]);
+      }
+    }
+    section.append(make("h3","Fixed scans · provisional evidence"),
+      table(["Start state","Clients","Hosts","Lookup p99","Completion rate"],verdicts),
+      small("A material loss requires a resolved median of at least 10% for p99 or 5% for completion rate. Local outcomes still need independent replication."));
+  }
   for (const host of study.hosts) {
     if (host.exclusions.length) section.append(make("h3",host.label+" · Exclusions"),
       table(["Attempt","Reason"],host.exclusions.map(([n,s])=>[fmt(n),s])));

@@ -23,6 +23,12 @@ short functional control cannot estimate an engine benefit or host disk reads.
 
 ## Planned pressure control
 
+The [5a protocol](../../experiments/pressure-study.md) now has a
+[separate operator procedure](../../experiments/pressure-run.md).
+The original command above remains a short regression check. The
+pressure runner creates a new cluster for each member and replays
+compressed pgbench logs offline. Keep the two series separate.
+
 Milestone 5a asks whether the interference measured in the Rust lab also
 occurs on unmodified PostgreSQL 19. Run this before committing to an
 adapter. The [first control](../../experiments/first-results.md#correctness-and-sql)

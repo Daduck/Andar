@@ -272,6 +272,30 @@ for displayed metrics and the scan gate are compared. An unresolved comparison o
 Compiler versions and ordinal groups may be shown locally. Keep binary
 digests, host identities, raw orders and inputs private.
 
+## PostgreSQL pressure study
+
+The [5a monitor](../experiments/pressure-run.md#review-and-monitor)
+serves independent local journals in a fixed order. The first is the
+primary reference. A pending card means the monitor has no journal for
+that slot. It does not imply the machine is online. A trial lasting
+longer than its reservation prompts a contact check. A disconnected
+browser keeps its last snapshot and shows stale data.
+
+Select a receipt to inspect the synchronized timeline. The slider
+selects a second of scheduled lookups, completions, memory and charged
+block reads. Orange shading marks each actual report interval. The
+reported p99 includes schedule lag. Probe residency describes the
+starting state even in the lookup-only control. High memory usage alone
+cannot establish harmful interference.
+
+The fixed-scan summary counts complete local comparisons. A conflicting
+or unresolved peer prevents a claim of a replicated loss. Each local
+table keeps the signed median improvement, uncertainty and A/A band.
+Read the recovery columns in seconds and retain censored cases.
+Use the independent replay for qualification. For browser verification
+run the same CLI as in [AGENTS.md](../AGENTS.md) with the 5a URL and
+`lab/pressure-browser.js` after at least one instrumented mixed receipt.
+
 ## Publication boundary
 
 The local coordinator exports only versioned, validated fields needed by
