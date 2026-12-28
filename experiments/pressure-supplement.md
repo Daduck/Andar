@@ -32,10 +32,10 @@ a primary verdict or select a default.
 python -u -m lab.pressure run runs/extra --diagnostics
 python -m lab.pressure verify runs/extra
 python -m lab.sql_monitor export runs/extra > runs/extra.json
-python -X utf8 -m lab.sql_report runs/extra.json
 ```
 
 Supply `--diagnostics` again when resuming. For a separate panel
 on the same status page, append `--supplement runs/extra` to the primary
 monitor command. It checks the original host and keeps the comparisons
-separate. Export the supplemental root on its own for the table formatter.
+separate. The table formatter requires a finished schedule. For a stopped
+supplement inspect the completed comparisons and exclusions in the JSON.

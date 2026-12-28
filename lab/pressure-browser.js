@@ -16,6 +16,9 @@ async page => {
     const picker = page.getByLabel(host.label+" receipt");
     await picker.selectOption(String(index));
     if(actual.pressure.supplement) await page.getByText("Supplemental checks",{exact:true}).waitFor();
+    if(actual.pressure.supplement?.state==="Review") {
+      await page.getByText("Stopped for review",{exact:true}).first().waitFor();
+    }
     expect((await page.title()).includes("5a"),"study identity");
     const first = page.locator(".sql").first();
     expect(await first.locator("svg").count()>=3,"time series");

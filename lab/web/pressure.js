@@ -15,7 +15,9 @@ function showPressure(study) {
   const journals = study.supplement ? [...study.hosts,study.supplement] : study.hosts;
   const cards = box("worker-list");
   for (const host of journals) {
-    const state = text(host.state,"badge");
+    const stopped=host.state==="Review";
+    const state = text(stopped ? "Stopped for review" : host.state,"badge");
+    const detail=stopped ? sqlStage(host.stage)+" · "+host.exclusions.at(-1)[1] : host.detail;
     const count = host.rows.length;
     state.onTick = () => {
       if (["In progress","Between trials"].includes(host.state) && Date.now()-Date.parse(host.at)>180000) {
@@ -28,7 +30,7 @@ function showPressure(study) {
     bar.value=count;
     bar.setAttribute("aria-label",host.label+" members recorded");
     cards.append(box("worker",box("line",make("strong",host.label),state),small(host.role),
-      make("p",host.detail),bar,small(count+" / "+host.planned+" recorded · "+host.exclusions.length+" excluded"),
+      make("p",detail),bar,small(count+" / "+host.planned+" recorded · "+host.exclusions.length+" excluded"),
       small(host.at ? stamp(host.at)+" UTC · "+host.platform : "No measurements")));
   }
   section.append(cards);
@@ -44,10 +46,20 @@ function showPressure(study) {
       " ago. A completed comparison can be inconclusive." : "Awaiting a complete comparison. Controls and preflight are excluded.";
   };
   progress.onTick();
-  section.append(box("heading",make("h2","Memory pressure"),text(sqlStage(study.phase),"badge")),
+  const participants=study.hosts.filter(h=>h.state!=="Unavailable");
+  const done=participants.length && participants.every(h=>h.state==="Finished");
+  const phase=done ? "Main schedule finished" : sqlStage(study.phase);
+  section.append(box("heading",make("h2","Memory pressure"),text(phase,"badge")),
     make("p",study.note),progress);
   const primary=findings.filter(c=>c.stage==="primary");
   if(primary.length) {
+    if(done && participants.length>=2) {
+      const losses=primary.filter(c=>[c.p99,c.rate].some(s=>s.material && s.outcome==="regressed"));
+      const unresolved=primary.filter(c=>c.p99.outcome==="inconclusive").length;
+      section.append(make("p",fmt(participants.length)+" completed hosts · "+
+        fmt(losses.length)+" of "+fmt(primary.length)+" local fixed-scan comparisons show a material loss. "+
+        fmt(unresolved)+" have unresolved p99. Check independent replay before drawing conclusions."));
+    }
     const verdicts=[];
     for (const condition of ["resident","cached","pressure"]) {
       for (const clients of [1,8]) {
