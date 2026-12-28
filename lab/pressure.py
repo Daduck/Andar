@@ -238,9 +238,14 @@ def main():
     elif args.action == "wake":
         args.root.joinpath("paused").unlink(missing_ok=True)
     else:
-        status = dict(accepted=0, exclusions=0, planned=len(list(schedule())))
-        for _, task, _, end, count, elapsed, digest in records(args.root, replay=args.action == "verify"):
+        status = dict(accepted=0, exclusions=0, pending=0, planned=len(list(schedule())))
+        for _, task, begin, end, count, elapsed, digest in records(args.root, replay=args.action == "verify"):
             status.update(accepted=count, seconds=elapsed, digest=digest, stage=task["stage"])
+            if end is None:
+                age = (datetime.now(timezone.utc)-datetime.fromisoformat(begin["at"])).total_seconds()
+                if age < MAX_SECONDS:
+                    status["pending"] += 1
+                    continue
             status["exclusions"] += int(not end or end["state"] != "accepted")
         print(e.encode(status))
 
