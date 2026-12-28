@@ -200,3 +200,14 @@ footer{padding:35px 0}
  #searches .controls select{max-width:70%}
  #searches .detail{margin-inline:8px}
 }
+#workers progress,.sql input[type=range]{width:100%;accent-color:var(--teal)}
+#workers progress{height:8px;margin:12px 0}
+.sql select{min-width:0}
+.sql .timeline svg{height:48px;background:#f4f6f2;margin:0 0 10px}
+.sql .timeline .heading{gap:4px;margin:0 0 3px}
+.sql .timeline strong,.sql output{font:13px var(--mono)}
+.sql .timeline>small{margin-bottom:14px}
+.sql .timeline input{margin:8px 0}
+.sql h3{margin:10px 0}
+.sql td{vertical-align:top}
+.sql td small{font-size:12px}

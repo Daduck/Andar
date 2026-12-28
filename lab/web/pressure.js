@@ -1,5 +1,12 @@
 "use strict";
 
+const sqlChoice = new Map();
+const sqlLabels = {preflight:"Readiness checks",noise:"A/A control",primary:"Fixed scans",
+  confirm:"Reserved seeds","mixed-noise":"Mixed A/A",ram:"Double memory",buffers:"Double shared buffers",
+  serial_io:"I/O concurrency 1",light:"Without sampling",continuous:"Continuous scans",scan:"Scans alone"};
+const sqlStage = stage => sqlLabels[stage] || stage;
+const mib = v => v == null ? "Unknown" : fmt(v/1048576)+" MiB";
+
 function showPressure(study) {
   const section = $("workers");
   section.hidden = false;
@@ -7,18 +14,132 @@ function showPressure(study) {
   document.querySelector("#overview h1").textContent = "5a · PostgreSQL 19";
   const cards = box("worker-list");
   for (const host of study.hosts) {
-    cards.append(box("worker",box("line",make("strong",host.label),text(host.state,"badge")),
-      small(host.role), make("p",host.detail)));
+    const state = text(host.state,"badge");
+    const count = host.rows.length;
+    state.onTick = () => {
+      if (host.state==="In progress" && Date.now()-Date.parse(host.at)>180000) {
+        state.textContent="Check contact";
+        state.className="badge bad";
+      }
+    };
+    const bar = make("progress");
+    bar.max=host.planned;
+    bar.value=count;
+    bar.setAttribute("aria-label",host.label+" members recorded");
+    cards.append(box("worker",box("line",make("strong",host.label),state),small(host.role),
+      make("p",host.detail),bar,small(count+" / "+host.planned+" recorded · "+host.exclusions.length+" excluded"),
+      small(host.at ? stamp(host.at)+" UTC · "+host.platform : "Awaiting worker")));
   }
   section.append(cards);
-  const panel = box("sustained");
-  panel.append(box("heading",make("h2","Memory pressure"),text(study.phase,"badge")),
-    make("p",study.note));
-  const rows = study.pilots;
-  if (rows.length) panel.append(make("h3","Sizing pilots"),
-    table(["Observed","History","Clients","Load","p99 before","p99 during","p99 after","Block reads"],
-      rows.map(r => [title(r.condition),fmt(r.size)+" MiB",fmt(r.clients),title(r.mode),
-        ...r.p99.map(v=>fmt(v)+" µs"),r.reads==null?"Unknown":fmt(r.reads)+" MiB"])),
-    small("Pilot data only. Block reads are charged inside the Linux VM. They cannot establish physical SSD traffic."));
-  section.append(panel);
+  const recent = study.hosts.flatMap(h=>h.rows).filter(r=>["primary","confirm","ram","buffers","serial_io","continuous"].includes(r.stage));
+  const latest = recent.map(r=>r.at).sort().at(-1);
+  const progress = small("");
+  progress.onTick = () => {
+    progress.textContent = latest ? "Last research receipt "+duration(Math.max(0,(Date.now()-Date.parse(latest))/1000))+
+      " ago. New receipts may repeat previous findings." : "Waiting for the first research receipt. Controls and preflight are excluded.";
+  };
+  progress.onTick();
+  section.append(box("heading",make("h2","Memory pressure"),text(sqlStage(study.phase),"badge")),
+    make("p",study.note),progress);
+  for (const host of study.hosts) {
+    if (host.exclusions.length) section.append(make("h3",host.label+" · Exclusions"),
+      table(["Attempt","Reason"],host.exclusions.map(([n,s])=>[fmt(n),s])));
+    if (!host.rows.length) continue;
+    const panel = box("sustained sql");
+    const choice=make("select");
+    choice.setAttribute("aria-label",host.label+" receipt");
+    choice.add(new Option("Latest receipt",""));
+    for (const [i,r] of [...host.rows.entries()].reverse()) {
+      choice.add(new Option((i+1)+" · "+sqlStage(r.stage)+" · "+r.target+" · "+r.clients+" clients · "+r.mode+" · "+r.variant,i));
+    }
+    const detail=box("");
+    const draw=()=>{
+      const index=choice.value==="" ? host.rows.length-1 : Number(choice.value);
+      detail.replaceChildren(sqlReceipt(host.rows[index],index+1));
+    };
+    choice.value = sqlChoice.get(host.label) || "";
+    choice.onchange=()=>{sqlChoice.set(host.label,choice.value);draw();};
+    draw();
+    panel.append(box("heading",make("h3",host.label+" · "+host.revision),choice),detail);
+    if (host.comparisons.length) {
+      panel.append(make("h3","Local comparisons"),small("Positive changes favor the second workload. Each row uses five pairs. IQR is the middle half of the changes. A wide A/A band can leave a large effect unresolved."),
+        table(["Panel","Target","Clients","Lookup p99","Completions / s","Report cost","Recovery"],
+          host.comparisons.map(c=>[sqlStage(c.stage),title(c.condition),fmt(c.clients),sqlScore(c.p99),sqlScore(c.rate),
+            c.scan_seconds ? sqlScore(c.scan_seconds) : "—",
+            box("",title(c.recovery.outcome),small("A / B in seconds"),small([c.recovery.left,c.recovery.right]
+              .map(v=>v.map(t=>t==null?"?":t).join(", ")).join(" / ")))])),
+        small("Recovery needs three consecutive seconds in band. ? marks a censored observation. Check the independent replay before qualification."));
+    } else panel.append(small("No complete five-pair comparison yet."));
+    section.append(panel);
+  }
+  section.append(small("Block reads are attributed to the Linux cgroup. The VM may cache physical device traffic. High memory use alone does not establish pressure."));
+}
+
+function sqlScore(score) {
+  const color=score.material ? (score.outcome==="improved"?"good":"bad") : "";
+  return box("",text(signed(score.median),color),small(title(score.outcome)),
+    small("IQR "+signed(score.low)+" to "+signed(score.high)),small("A/A ±"+fmt(score.tolerance)+"%"));
+}
+
+function sqlReceipt(row,index) {
+  const section=box("");
+  section.append(make("p","#"+index+" · "+sqlStage(row.stage)+" · "+row.mode+" · "+row.variant+
+    " · "+row.clients+" clients · "+stamp(row.at)+" UTC"),
+    small("Target "+row.target+" · Observed "+row.observed+" · "+fmt(row.size)+" MiB history · "+
+      fmt(row.cap)+" MiB cap · "+row.scans.length+" scans · "+(row.seconds==null?"No timed scan":fmt(row.seconds*1000,1)+" ms median")),
+    box("worker-list",
+      box("worker",small("History heap · hits / reads"),make("strong",fmt(row.sql.history_hits)+" / "+fmt(row.sql.history_reads))),
+      box("worker",small("Active heap and index · hits / reads"),make("strong",fmt(row.sql.hot_hits)+" / "+fmt(row.sql.hot_reads))),
+      box("worker",small("Linux block reads · file refaults"),make("strong",mib(row.kernel.rbytes)+" · "+fmt(row.kernel.workingset_refault_file)))));
+  if (row.timeline) {
+    section.append(sqlTimeline(row),table(["Lookups","Offered / s","Done / s","p50 µs","p95 µs","p99 µs","p99.9 µs","Queue p99 µs"],
+      [["Before",row.before,4],["Exposure",row.during,12],["After",row.after,10]].map(([name,s,t])=>
+        [name,fmt(s.offered/t),fmt(s.rate),fmt(s.p50),fmt(s.p95),fmt(s.p99),fmt(s.p999),fmt(s.wait99)])));
+  }
+  return section;
+}
+
+function sqlTimeline(row) {
+  const chart=box("timeline");
+  const marker=make("input");
+  marker.type="range"; marker.min=0; marker.max=row.timeline.length-1; marker.value=5;
+  marker.setAttribute("aria-label","Inspect second");
+  const cursor=[];
+  const bands=[["Lookup p99",row.timeline.map(r=>r.p99),"µs"],
+    ["Completed lookups",row.timeline.map(r=>r.done),"/ s"]];
+  if (row.samples.length===row.timeline.length+1) {
+    bands.push(["Memory in use",row.samples.slice(1).map(s=>s.current/1048576),"MiB"],
+      ["Block reads",row.samples.slice(1).map(s=>s.rbytes==null?null:s.rbytes/1048576),"MiB"]);
+  }
+  chart.append(small("0–27 seconds · Shading shows actual scan intervals. Use the slider to inspect each second."));
+  const svg=(tag,attrs)=>{
+    const el=document.createElementNS("http://www.w3.org/2000/svg",tag);
+    for(const [k,v] of Object.entries(attrs)) el.setAttribute(k,v);
+    return el;
+  };
+  for (const [label,values,unit] of bands) {
+    if(values.some(v=>v==null))continue;
+    const max=Math.max(1,...values), step=810/values.length;
+    const line=svg("svg",{viewBox:"0 0 810 60",preserveAspectRatio:"none",role:"img","aria-label":label});
+    for(const [a,b] of row.scans) line.append(svg("rect",{x:a*step,width:Math.max(1,(b-a)*step),height:60,fill:"#f8dab1"}));
+    line.append(svg("polyline",{points:values.map((v,i)=>((i+.5)*step)+","+(57-54*v/max)).join(" "),
+      fill:"none",stroke:"#026959","stroke-width":2,"vector-effect":"non-scaling-stroke"}));
+    const guide=svg("line",{y1:0,y2:60,stroke:"#172f30","stroke-width":2});
+    const readout=make("strong");
+    line.append(guide);
+    chart.append(box("heading",small(label),readout),line);
+    cursor.push(i=>{
+      for(const attr of ["x1","x2"]) guide.setAttribute(attr,(i+.5)*step);
+      readout.textContent=fmt(values[i])+" "+unit;
+    });
+  }
+  const time=make("output");
+  marker.oninput=()=>{
+    const i=Number(marker.value);
+    for(const update of cursor)update(i);
+    time.textContent=i+"–"+(i+1)+" s · "+(i<5?"Before":i<17?"Exposure":"After");
+  };
+  marker.oninput();
+  chart.append(marker,time);
+  return chart;
 }
