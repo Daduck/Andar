@@ -1,5 +1,10 @@
 # E7 operator guide
 
+The [completed study](scale-results.md) used the procedure below.
+Keep its journal intact. For another authorized run use fresh roots,
+a new resource budget and new worker approvals. Check the study name
+in the monitor tab. Older journals can be open at the same time.
+
 The [recovery pilot](scale-pilot.md) pins the worker revision. Use
 20dd1117f0ca44d82e6306ee809f4a05683734b7 for that campaign, including
 late enrollments. Use a separate current checkout for analysis.
@@ -10,6 +15,11 @@ per host at the same reviewed revision. Run all checks before the window.
 Keep development in another tree. Never transfer private roots. The assistant
 can exit once foreground processes are running under a persistent operator
 session. No language model participates in claiming or scoring work.
+
+Enroll under the account that will actually supervise the worker. On a
+laptop keep power connected and prevent sleep during the wait for work
+as well as during the run. Confirm a recent poll from every worker
+before dispatch. Enrollment alone does not establish availability.
 
 ## Prepare
 

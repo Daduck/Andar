@@ -1,6 +1,7 @@
 # E7 | Physical recovery before scaling
 
-**Recovery verified. Scaling pending.** Two physical Windows x86-64
+**Recovery verified before the [scaling study](scale-results.md).**
+Two physical Windows x86-64
 workers used native locked Rust 1.101.0 builds of
 `20dd1117f0ca44d82e6306ee809f4a05683734b7`.
 Each used one physical group. Both have 16 logical processors.
@@ -31,8 +32,7 @@ delivery across two machines.
 The private monitor displayed the real recovery and [native reader
 results](blood/results.md). Desktop and mobile checks covered 1366
 and 375 CSS pixels, signed changes, stale data and recovery. The third
-physical group still requires enrollment at the pinned revision.
+physical group enrolled later at the pinned revision.
 At this checkpoint all 108 matched jobs and 480 possible long-window
-jobs remained held. No marginal throughput, load balance or sustained
-three-machine reliability can be inferred until the [registered
-windows](scale-language.md#e7) run and the offline audit passes.
+jobs remained held. The [registered windows](scale-language.md#e7)
+and offline audit then measured scaling independently of this pilot.
