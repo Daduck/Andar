@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from . import pressure as p
+from . import pressure as p, sql_monitor
 
 
 class JournalTests(unittest.TestCase):
@@ -52,3 +52,23 @@ class JournalTests(unittest.TestCase):
             self.assertEqual(record[4:6], (0, p.MAX_SECONDS))
             with self.assertRaises(ValueError):
                 p.save(folder/"start.json", {})
+
+    def test_monitor_separates_availability_and_validates_display_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            view = lambda: sql_monitor.project([root])["pressure"]
+            self.assertEqual(view()["phase"], "Pending")
+            (root/"unavailable").write_text("private details")
+            self.assertEqual(view()["phase"], "Unavailable")
+            self.assertNotIn("private details", str(view()))
+            meta = dict(host="private", os="Windows", platform="linux/amd64", revision="a"*40,
+                        image=p.IMAGE, source=p.e.digest(p.source()), schedule=p.e.digest(list(p.schedule())))
+            p.save(root/"study.json", meta)
+            self.assertEqual(view()["hosts"][0]["state"], "Ready")
+            self.assertNotIn("private", str(view()))
+            with self.assertRaisesRegex(ValueError, "duplicate worker"):
+                sql_monitor.project([root, root])
+            (root/"study.json").write_text(p.e.encode(dict(meta, os="private details")))
+            with self.assertRaisesRegex(ValueError, "metadata"):
+                view()
+            self.assertEqual(sql_monitor.exclusion_reason("/private/path"), "Review private receipt")

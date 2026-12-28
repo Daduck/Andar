@@ -306,7 +306,7 @@ function render() {
 
 function health() {
   document.querySelectorAll("#searches .status").forEach(s => s.onTick?.());
-  document.querySelectorAll("#workers .badge").forEach(s => s.onTick?.());
+  document.querySelectorAll("#workers .badge, #workers .comparison-age").forEach(s => s.onTick?.());
   const stale = failures >= 2 || (refreshed && Date.now()-refreshed > 10500);
   $("health").textContent = stale ? "Stale data" : refreshed ? "Connected" : "Connecting";
   $("health").classList.toggle("stale", Boolean(stale));

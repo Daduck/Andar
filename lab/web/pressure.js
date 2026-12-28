@@ -17,7 +17,7 @@ function showPressure(study) {
     const state = text(host.state,"badge");
     const count = host.rows.length;
     state.onTick = () => {
-      if (host.state==="In progress" && Date.now()-Date.parse(host.at)>180000) {
+      if (["In progress","Between trials"].includes(host.state) && Date.now()-Date.parse(host.at)>180000) {
         state.textContent="Check contact";
         state.className="badge bad";
       }
@@ -28,7 +28,7 @@ function showPressure(study) {
     bar.setAttribute("aria-label",host.label+" members recorded");
     cards.append(box("worker",box("line",make("strong",host.label),state),small(host.role),
       make("p",host.detail),bar,small(count+" / "+host.planned+" recorded · "+host.exclusions.length+" excluded"),
-      small(host.at ? stamp(host.at)+" UTC · "+host.platform : "Awaiting worker")));
+      small(host.at ? stamp(host.at)+" UTC · "+host.platform : "No measurements")));
   }
   section.append(cards);
   const findings = study.hosts.flatMap(host=>host.comparisons.map(c=>{
@@ -37,6 +37,7 @@ function showPressure(study) {
   }));
   const latest = findings.map(r=>r.at).sort().at(-1);
   const progress = small("");
+  progress.className="comparison-age";
   progress.onTick = () => {
     progress.textContent = latest ? "Last complete comparison "+duration(Math.max(0,(Date.now()-Date.parse(latest))/1000))+
       " ago. A completed comparison can be inconclusive." : "Awaiting a complete comparison. Controls and preflight are excluded.";
@@ -65,6 +66,9 @@ function showPressure(study) {
     section.append(make("h3","Fixed scans · provisional evidence"),
       table(["Start state","Clients","Hosts","Lookup p99","Completion rate"],verdicts),
       small("A material loss requires a resolved median of at least 10% for p99 or 5% for completion rate. Local outcomes still need independent replication."));
+    section.append(make("h3","What the evidence supports"),
+      table(["Hypothesis",...study.hosts.map(h=>h.label)],sqlHypotheses(study.hosts)),
+      small("Fixed scans use eight clients here. Check both client counts above. An unclear result cannot establish protection. A setting needs a resolved gain and a check of reporting cost."));
   }
   for (const host of study.hosts) {
     if (host.exclusions.length) section.append(make("h3",host.label+" · Exclusions"),
@@ -73,13 +77,14 @@ function showPressure(study) {
     const panel = box("sustained sql");
     const choice=make("select");
     choice.setAttribute("aria-label",host.label+" receipt");
-    choice.add(new Option("Latest receipt",""));
+    choice.add(new Option(host.state==="Finished" ? "Last mixed workload" : "Latest receipt",""));
     for (const [i,r] of [...host.rows.entries()].reverse()) {
       choice.add(new Option((i+1)+" · "+sqlStage(r.stage)+" · "+r.target+" · "+r.clients+" clients · "+r.mode+" · "+r.variant,i));
     }
     const detail=box("");
     const draw=()=>{
-      const index=choice.value==="" ? host.rows.length-1 : Number(choice.value);
+      const lastMixed=host.rows.findLastIndex(r=>r.timeline && r.scans.length);
+      const index=choice.value==="" ? (host.state==="Finished" && lastMixed>=0 ? lastMixed : host.rows.length-1) : Number(choice.value);
       detail.replaceChildren(sqlReceipt(host.rows[index],index+1));
     };
     choice.value = sqlChoice.get(host.label) || "";
@@ -98,6 +103,33 @@ function showPressure(study) {
     section.append(panel);
   }
   section.append(small("Block reads are attributed to the Linux cgroup. The VM may cache physical device traffic. High memory use alone does not establish pressure."));
+}
+
+function sqlHypotheses(hosts) {
+  const primary=(h,target)=>h.comparisons.find(c=>c.stage==="primary" && c.condition===target && c.clients===8);
+  const outcome=s=>!s || s.outcome==="inconclusive" ? "Unresolved" :
+    s.material ? title(s.outcome) : "Within practical limit";
+  const questions=[
+    ["H1 · Resident lookup p99",h=>outcome(primary(h,"resident")?.p99)],
+    ["H2 · Cache absorbs reads",h=>{
+      const scans=h.rows.filter(r=>r.stage==="primary" && r.target==="cached" && r.clients===8 && r.mode==="fixed");
+      if(scans.length!==5) return "Unresolved";
+      return scans.every(r=>r.sql.history_reads*8192>=r.bytes*.2 && r.kernel.rbytes!=null &&
+        r.kernel.rbytes<=r.bytes*.05) ? "Consistent with cache" : "Check block reads";
+    }],
+    ["H3 · Pressure p99 and rate",h=>{
+      const c=primary(h,"pressure");
+      return c ? outcome(c.p99)+" / "+outcome(c.rate) : "Unresolved";
+    }],
+    ["H4 · Active pages under pressure",h=>{
+      const scans=h.rows.filter(r=>r.stage==="primary" && r.target==="pressure" && r.clients===8 && r.mode==="fixed");
+      return scans.length===5 && scans.every(r=>r.sql.hot_reads!=null) ?
+        fmt(scans.reduce((sum,r)=>sum+r.sql.hot_reads,0))+" active reads over five runs" : "Unresolved";
+    }],
+    ["H5 · Recovery under pressure",h=>title(primary(h,"pressure")?.recovery.outcome || "unresolved")],
+    ["H6 · p99 with more RAM",h=>outcome(h.comparisons.find(c=>c.stage==="ram")?.p99)]
+  ];
+  return questions.map(([label,review])=>[label,...hosts.map(h=>h.rows.length ? review(h) : "No data")]);
 }
 
 function sqlScore(score) {

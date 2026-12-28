@@ -1,6 +1,8 @@
 """Private, read-only projection of independent physical SQL journals."""
 import argparse
+from datetime import datetime
 from pathlib import Path
+import re
 
 from . import evidence as e, pressure, server, sql_analysis, sql_trial
 
@@ -19,7 +21,11 @@ def project_observation(task, obs, at):
                scans=obs["scans"], seconds=obs["scan_seconds"], bytes=obs["scan_bytes"],
                sql={k: sql.get(k) for k in saved}, kernel={k: kernel.get(k) for k in resources})
     if "during" in obs:
-        row.update({name: obs[name] for name in ("before", "during", "after", "timeline", "overlap")})
+        def interval(s):
+            return {k: s[k] for k in ("offered", "rate", "p50", "p95", "p99", "p999", "wait99")}
+        row.update({name: interval(obs[name]) for name in ("before", "during", "after")})
+        row.update(timeline=[dict(p99=s["p99"], done=s["done"]) for s in obs["timeline"]],
+                   overlap=obs["overlap"])
     data = []
     prev = None
     for sample in obs["samples"]:
@@ -31,6 +37,17 @@ def project_observation(task, obs, at):
                          sessions=s["sessions"], running=s["running"], waiting=s["waiting"],
                          parallel=s["parallel"], wait_io=s["wait_io"]))
         prev = sample
+
+    def numeric(value):
+        if isinstance(value, dict):
+            return all(type(v) in (float, int, type(None)) for v in value.values())
+        if isinstance(value, list):
+            return all(map(numeric, value))
+        return value is None or type(value) in (float, int)
+
+    e.require(obs["condition"] in sql_trial.PAGES, "invalid observation")
+    e.require(numeric(data) and all(numeric(v) for k, v in row.items()
+              if k not in {"stage", "mode", "variant", "target", "observed", "at"}), "invalid counter")
     return dict(row, samples=data)
 
 
@@ -38,30 +55,43 @@ def host_view(root, label, role, replay=False):
     host = dict(label=label, role=role, state="Pending", detail="No journal received",
                 planned=len(list(pressure.schedule())), exclusions=[], rows=[], comparisons=[])
     if not (root/"study.json").is_file():
+        if (root/"unavailable").is_file():
+            host.update(state="Unavailable", detail="Host checks incomplete")
         return host
     meta = pressure.read(root/"study.json")
     host.update(state="Ready", revision=meta["revision"][:12], platform=meta["platform"])
     accepted = []
     for index, task, begin, end, _, _, _ in pressure.records(root, replay=replay):
-        host.update(at=begin["at"], stage=task["stage"])
+        host.update(at=datetime.fromisoformat(begin["at"]).isoformat(), stage=task["stage"])
+        if end:
+            host["at"] = datetime.fromisoformat(end["at"]).isoformat()
         if not end:
             host.update(state="In progress", detail=task["stage"]+" · "+task["mode"])
             if (root/f"trial-{index+1:04d}"/"start.json").is_file():
                 host["exclusions"].append([index, "interrupted"])
         elif end["state"] == "excluded":
-            host.update(at=end["at"], state="Review", detail="Excluded member")
-            host["exclusions"].append([index, end["reason"]])
+            host.update(state="Review", detail="Excluded member")
+            host["exclusions"].append([index, exclusion_reason(end["reason"])])
         else:
             obs = end["result"]
             accepted.append((task, obs))
-            host["rows"].append(project_observation(task, obs, end["at"]))
-            host.update(at=end["at"], state="Between trials", detail=task["stage"])
+            host["rows"].append(project_observation(task, obs, host["at"]))
+            host.update(state="Between trials", detail=task["stage"])
     host["comparisons"] = sql_analysis.comparisons(accepted)
     if len(accepted) == host["planned"]:
         host.update(state="Finished", detail="All members recorded")
     elif (root/"paused").exists() and host["state"] == "Between trials":
         host.update(state="Paused", detail="No new dispatch")
     return host
+
+
+def exclusion_reason(reason):
+    if reason in {"container failure", "memory violation", "unverified residency", "insufficient headroom",
+                  "incomplete offered load", "missing overlap", "scan cadence", "incomplete lookup stream",
+                  "failed or missing transactions", "transaction log", "report plan", "lookup plan",
+                  "scan answer or clock", "partial trial", "telemetry gap", "late telemetry"}:
+        return reason
+    return "Review private receipt"
 
 
 def project(roots, cache=None, replay=False):
@@ -71,6 +101,9 @@ def project(roots, cache=None, replay=False):
         label = "Worker "+str(i+1)
         if (root/"study.json").is_file():
             meta = pressure.read(root/"study.json")
+            e.require(meta["os"] in {"Windows", "Darwin", "Linux"} and
+                      meta["platform"] in {"linux/amd64", "linux/arm64"} and
+                      re.fullmatch("[a-f0-9]{40}", meta["revision"]), "invalid worker metadata")
             e.require(meta["host"] not in ids, "duplicate worker")
             ids.add(meta["host"])
             builds.add(meta["revision"])
@@ -78,9 +111,12 @@ def project(roots, cache=None, replay=False):
         hosts.append(host_view(root, label, role, replay))
     e.require(len(builds) <= 1, "different worker revisions")
     latest = max((h["at"] for h in hosts if "at" in h), default=None)
-    phase = hosts[0].get("stage", "Pending")
-    if all(h["state"] == "Finished" for h in hosts):
-        phase = "Finished"
+    available = [h for h in hosts if h["state"] != "Unavailable"]
+    phase = "Finished" if available else "Unavailable"
+    for host in available:
+        if host["state"] != "Finished":
+            phase = host.get("stage", host["state"])
+            break
     return dict(version=1, campaigns=[], pressure=dict(hosts=hosts, latest=latest, phase=phase, pilots=[],
         note="One independent journal per machine. A complete comparison needs five local pairs and five controls."))
 

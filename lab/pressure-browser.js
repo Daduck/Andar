@@ -27,15 +27,16 @@ async page => {
   const fixture = {...host, rows:[{...host.rows[index],stage:"primary",target:"pressure",clients:8}],
     exclusions:[[2,"incomplete lookup stream"]], comparisons:[{stage:"primary",condition:"pressure",clients:8,
       p99:score(-22,"regressed"),rate:score(8,"improved"),recovery:{left:[0],right:[null],outcome:"censored"}}]};
-  const peer = {...fixture,label:"Worker 2", comparisons:[{...fixture.comparisons[0],p99:score(-22,"inconclusive")}]};
+  const peer = {...fixture,label:"Worker 2",state:"In progress",at:"2000-01-01T00:00:00Z", comparisons:[{...fixture.comparisons[0],p99:score(-22,"inconclusive")}]};
   const sample = {...actual,pressure:{...actual.pressure,hosts:[fixture,peer]}};
   let fresh = true;
   await page.route("**/progress.json",route=>route.fulfill({json:sample,headers:{"X-Fresh":fresh?"1":"0"}}));
   try {
     await page.goto(origin+"/");
     await page.getByText("Unresolved",{exact:true}).first().waitFor();
+    await page.getByText("Check contact",{exact:true}).first().waitFor();
     const body = await page.locator("#workers").innerText();
-    for(const label of ["incomplete lookup stream","−22%","+8%","Censored"])
+    for(const label of ["incomplete lookup stream","−22%","+8%","Censored","H5 · Recovery"])
       expect(body.includes(label),"fixture "+label);
     await checkWidth();
     fresh=false;
