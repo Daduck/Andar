@@ -8,6 +8,7 @@ from . import evidence, public
 
 ASSETS = Path(__file__).with_name("web")
 ROUTES = {"/sustained.js": ("sustained.js", "text/javascript"),
+          "/pressure.js": ("pressure.js", "text/javascript"),
           "/reuse.js": ("reuse.js", "text/javascript"),
           "/search.js": ("search.js", "text/javascript"),
           "/overview.js": ("overview.js", "text/javascript"),
@@ -46,7 +47,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-def serve(root, includes, port):
+def serve(root, includes, port, *, project=public.snapshot):
     with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
         server.snapshot = None, False
         stop = threading.Event()
@@ -57,7 +58,7 @@ def serve(root, includes, port):
                 try:
                     # Avoid writing heartbeat-only changes to disk. Explicit
                     # offline exports still rebuild and persist the projection.
-                    payload = public.snapshot([root, *includes], cache)
+                    payload = project([root, *includes], cache)
                     server.snapshot = evidence.encode(payload).encode(), True
                 except Exception as exc:
                     # An invalid record or full disk must never expose an incomplete export.

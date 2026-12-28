@@ -320,6 +320,7 @@ async function refresh() {
       const snapshot = JSON.parse(raw);
       if (snapshot.version !== 1) throw Error();
       showPools(snapshot.pools || []);
+      if (snapshot.pressure) showPressure(snapshot.pressure);
       const native = snapshot.native || [];
       if (native.length) {
         $("workers").hidden = false;
@@ -328,7 +329,7 @@ async function refresh() {
       data = snapshot.campaigns;
       const searches = snapshot.searches || [];
       showSearches(searches);
-      const compact = !data.length && (native.length > 0 || (snapshot.pools || []).some(p => p.sustained || p.scale));
+      const compact = !data.length && (snapshot.pressure || native.length > 0 || (snapshot.pools || []).some(p => p.sustained || p.scale));
       for (const id of ["activity","progress","log"]) $(id).hidden = Boolean(compact || (searches.length && !data.length));
       const links = document.querySelectorAll("nav a");
       links[1].href = compact ? "#workers" : "#progress";
@@ -336,7 +337,8 @@ async function refresh() {
       filters();
       render();
       const latest = data.map(c => c.updated).concat(native.flatMap(n => n.completed.map(c => new Date(c.at*1000).toISOString())),searches.map(c => new Date(c.utc*1000).toISOString()), (snapshot.pools || []).flatMap(p => p.log.map(r => r.time))).sort().at(-1);
-      $("recorded").textContent = latest ? "Last event " + stamp(latest) + " UTC" : "No events";
+      const event = snapshot.pressure?.latest || latest;
+      $("recorded").textContent = event ? "Last event " + stamp(event) + " UTC" : "No events";
       last = raw;
     }
     if (response.headers.get("X-Fresh") !== "1") throw Error();
