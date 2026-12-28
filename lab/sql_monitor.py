@@ -1,6 +1,7 @@
 """Private, read-only projection of independent physical SQL journals."""
 import argparse
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 import re
 
@@ -96,7 +97,7 @@ def exclusion_reason(reason):
     return "Review private receipt"
 
 
-def project(roots, cache=None, replay=False):
+def project(roots, cache=None, replay=False, supplement=None):
     hosts, ids, builds = [], set(), set()
     for i, root in enumerate(roots):
         role = ("Primary SQL control", "Independent replication", "Architecture check")[i]
@@ -112,14 +113,24 @@ def project(roots, cache=None, replay=False):
             label = meta["os"]+" "+str(i+1)
         hosts.append(host_view(root, label, role, replay))
     e.require(len(builds) <= 1, "different worker revisions")
-    latest = max((h["at"] for h in hosts if "at" in h), default=None)
-    available = [h for h in hosts if h["state"] != "Unavailable"]
+    extra = None
+    if supplement:
+        primary = pressure.read(roots[0]/"study.json")
+        side = pressure.read(supplement/"study.json")
+        e.require(primary["host"] == side["host"] and primary["platform"] == side["platform"]
+                  and not pressure.is_diagnostic(primary) and pressure.is_diagnostic(side),
+                  "supplement requires its primary")
+        extra = project([supplement], replay=replay)["pressure"]["hosts"][0]
+        extra["label"] = hosts[0]["label"]+" supplement"
+    journals = hosts + ([extra] if extra else [])
+    latest = max((h["at"] for h in journals if "at" in h), default=None)
+    available = [h for h in journals if h["state"] != "Unavailable"]
     phase = "Finished" if available else "Unavailable"
     for host in available:
         if host["state"] != "Finished":
             phase = host.get("stage", host["state"])
             break
-    return dict(version=1, campaigns=[], pressure=dict(hosts=hosts, latest=latest, phase=phase, pilots=[],
+    return dict(version=1, campaigns=[], pressure=dict(hosts=hosts, latest=latest, phase=phase, supplement=extra,
         note="One independent journal per machine. A complete comparison needs five local pairs and five controls."))
 
 
@@ -128,13 +139,15 @@ def main():
     parser.add_argument("action", choices=["serve", "export"])
     parser.add_argument("roots", type=Path, nargs="+")
     parser.add_argument("--port", type=int, default=8789)
+    parser.add_argument("--supplement", type=Path)
     args = parser.parse_args()
     e.require(1 <= len(args.roots) <= 3, "one to three journals")
     if args.action == "serve":
-        server.serve(args.roots[0], args.roots[1:], args.port, project=project)
+        server.serve(args.roots[0], args.roots[1:], args.port,
+                     project=partial(project, supplement=args.supplement))
     else:
         e.require(all((p/"study.json").is_file() for p in args.roots), "missing journal")
-        print(e.encode(project(args.roots, replay=True)))
+        print(e.encode(project(args.roots, replay=True, supplement=args.supplement)))
 
 
 if __name__ == "__main__":

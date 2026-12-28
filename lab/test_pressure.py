@@ -78,6 +78,14 @@ class JournalTests(unittest.TestCase):
             self.assertNotIn("private", str(view()))
             with self.assertRaisesRegex(ValueError, "duplicate worker"):
                 sql_monitor.project([root, root])
+            extra = root/"extra"
+            extra.mkdir()
+            p.save(extra/"study.json", dict(meta, schedule=p.e.digest(list(p.diagnostics()))))
+            study = sql_monitor.project([root], supplement=extra)["pressure"]
+            self.assertEqual(len(study["hosts"]), 1)
+            self.assertEqual(study["supplement"]["planned"], 42)
+            with self.assertRaisesRegex(ValueError, "requires its primary"):
+                sql_monitor.project([root], supplement=root)
             (root/"study.json").write_text(p.e.encode(dict(meta, os="private details")))
             with self.assertRaisesRegex(ValueError, "metadata"):
                 view()

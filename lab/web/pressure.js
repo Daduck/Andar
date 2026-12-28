@@ -12,8 +12,9 @@ function showPressure(study) {
   section.hidden = false;
   document.title = "5a · PostgreSQL 19 · AndarDB";
   document.querySelector("#overview h1").textContent = "5a · PostgreSQL 19";
+  const journals = study.supplement ? [...study.hosts,study.supplement] : study.hosts;
   const cards = box("worker-list");
-  for (const host of study.hosts) {
+  for (const host of journals) {
     const state = text(host.state,"badge");
     const count = host.rows.length;
     state.onTick = () => {
@@ -31,7 +32,7 @@ function showPressure(study) {
       small(host.at ? stamp(host.at)+" UTC · "+host.platform : "No measurements")));
   }
   section.append(cards);
-  const findings = study.hosts.flatMap(host=>host.comparisons.map(c=>{
+  const findings = journals.flatMap(host=>host.comparisons.map(c=>{
     const last=host.rows.filter(r=>r.stage===c.stage && r.target===c.condition && r.clients===c.clients).at(-1);
     return {...c,at:last.at};
   }));
@@ -70,7 +71,9 @@ function showPressure(study) {
       table(["Hypothesis",...study.hosts.map(h=>h.label)],sqlHypotheses(study.hosts)),
       small("Fixed scans use eight clients here. Check both client counts above. An unclear result cannot establish protection. A setting needs a resolved gain and a check of reporting cost."));
   }
-  for (const host of study.hosts) {
+  for (const host of journals) {
+    if (host===study.supplement) section.append(make("h2","Supplemental checks"),
+      small("Same primary host, separate controls. These observations cannot establish replication."));
     if (host.exclusions.length) section.append(make("h3",host.label+" · Exclusions"),
       table(["Attempt","Reason"],host.exclusions.map(([n,s])=>[fmt(n),s])));
     if (!host.rows.length) continue;

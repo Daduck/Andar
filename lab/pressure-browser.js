@@ -15,6 +15,7 @@ async page => {
     await page.goto(origin+"/");
     const picker = page.getByLabel(host.label+" receipt");
     await picker.selectOption(String(index));
+    if(actual.pressure.supplement) await page.getByText("Supplemental checks",{exact:true}).waitFor();
     expect((await page.title()).includes("5a"),"study identity");
     const first = page.locator(".sql").first();
     expect(await first.locator("svg").count()>=3,"time series");
@@ -28,7 +29,7 @@ async page => {
     exclusions:[[2,"incomplete lookup stream"]], comparisons:[{stage:"primary",condition:"pressure",clients:8,
       p99:score(-22,"regressed"),rate:score(8,"improved"),recovery:{left:[0],right:[null],outcome:"censored"}}]};
   const peer = {...fixture,label:"Worker 2",state:"In progress",at:"2000-01-01T00:00:00Z", comparisons:[{...fixture.comparisons[0],p99:score(-22,"inconclusive")}]};
-  const sample = {...actual,pressure:{...actual.pressure,hosts:[fixture,peer]}};
+  const sample = {...actual,pressure:{...actual.pressure,supplement:null,hosts:[fixture,peer]}};
   let fresh = true;
   await page.route("**/progress.json",route=>route.fulfill({json:sample,headers:{"X-Fresh":fresh?"1":"0"}}));
   try {
