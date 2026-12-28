@@ -140,14 +140,17 @@ and diagnosis. The performance target remains unresolved across depths.
 ### E7 and 4g · [Scaling and implementation cost](experiments/scale-language.md)
 
 - [x] Verify [physical failover and late delivery](experiments/scale-pilot.md) between Windows groups.
-- [ ] Verify the third native setup and the three physical groups together.
-- [ ] Replay matched panels and six-hour windows with local calibration.
+- [x] Verify the third native setup and the three physical groups together.
+- [x] Replay 108 matched campaigns and 191 long probes including drain with local calibration.
 - [x] Review Blood tooling and run [serial differential checks](experiments/blood/README.md) on Windows.
 - [x] Independently reproduce serial decisions and concurrent order checks on two Windows hosts.
 - [x] Replay [paired file comparisons](experiments/blood/matrix.md) and [retain Rust](experiments/blood/results.md).
 - [x] Verify recovery and native comparisons in the private desktop and mobile monitor.
-- [ ] Verify all three live groups, actual progress and exclusions in the browser.
-- [ ] Report marginal capacity and utilization before 5a.
+- [x] Verify live group contacts in the journal and all three groups, progress and exclusions in the browser.
+- [x] Report [marginal capacity, utilization and coverage](experiments/scale-results.md) before 5a.
+- [ ] Revisit fixed batch assignment only if short turnaround matters.
+      Compare equal counts with a pull queue on identical short inputs.
+      Keep duration prediction out until idle time justifies it.
 - [ ] After the SQL control, revisit independent Windows handles only if relevant.
       Require calibrated longer epochs, CPU accounting and a second resolved host.
       Avoid repeating the fixed-capacity link experiment without new evidence.

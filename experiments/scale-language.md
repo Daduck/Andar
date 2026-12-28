@@ -6,6 +6,9 @@ Apply the [paired rules](README.md#comparison-protocol) and
 Only synthetic inputs. Preserve losses, unsupported configurations,
 invalid runs and inconclusive outcomes.
 
+The original design follows. See the [E7 findings](scale-results.md)
+and [4g findings](blood/results.md) for outcomes and limitations.
+
 ## E7
 
 Does a third independent worker add useful throughput after coordination,

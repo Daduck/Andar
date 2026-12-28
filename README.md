@@ -14,8 +14,10 @@ pages and a separate PostgreSQL control.
 | Bounded campaigns | Offline runner and [private worker pool](docs/private-pool.md). [Windows and macOS pilot verified](experiments/physical-pilot.md) |
 | Progress website across runs | Read-only loopback monitor with worker activity, local comparisons and a rebuildable history |
 
-The [three-worker study](experiments/scale-language.md) has verified
-[physical recovery](experiments/scale-pilot.md). Scaling is still pending.
+In the [three-worker study](experiments/scale-results.md), three machines
+finished 91 probes in six hours versus 70 on two (+30%). With fixed
+short batches the third worker reduced throughput by 7.78%. The
+[recovery pilot](experiments/scale-pilot.md) verified reassignment.
 The separate [Rust and Blood comparison](experiments/blood/results.md)
 reproduced file answers on two Windows hosts. Rust remains the reference.
 See the [previous two-host results](experiments/sustained-results.md).

@@ -29,7 +29,15 @@ expand admission search, switch engines or deploy a service.
 ## Evidence and disposition
 
 The [recovery rehearsal](../../experiments/scale-pilot.md) passed across
-physical Windows groups. The three-host scaling claim remains open.
+physical Windows groups. [E7](../../experiments/scale-results.md)
+qualified three physical groups for a six-hour window. Retain the simple
+pull queue. A third worker added 30% throughput for long probes at a
+13.33% reduction in completions per machine-hour. Use it when capacity
+is spare and earlier completion matters. For the short fixed batches use
+two workers. The last receipt came from the third worker in every triple
+batch and aggregate throughput fell by 7.78%. A future scheduler study
+would need identical inputs and assignments varied independently.
+
 The [4g comparison](../../experiments/blood/results.md) closes the
 bounded language study with option A. Keep Rust. Equal serial decisions
 did not produce the required joint gains. Separate Windows handles were

@@ -1,6 +1,9 @@
 # Private worker pilot
 
 For three physical groups see the [E7 operator guide](../experiments/scale-run.md).
+The [E7 results](../experiments/scale-results.md) cover three verified
+machines. A worker stops when its last eligible window drains. Its status
+belongs to that journal, even if the machine remains available elsewhere.
 
 Use [E1](../experiments/campaigns.md#run-locally) for one standalone
 machine. The optional [pull service](decisions/0007-private-pull.md)

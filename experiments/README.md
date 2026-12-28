@@ -28,7 +28,8 @@ See the [completed study](sustained-results.md) and [local contrasts](protection
 
 The [E7 and 4g protocol](scale-language.md) separates [worker scaling](scale-run.md)
 from [native reader comparisons](blood/file-protocol.md). See the
-[physical recovery pilot](scale-pilot.md) and the [4g decision](blood/results.md).
+[physical recovery pilot](scale-pilot.md), [E7 scaling results](scale-results.md)
+and the [4g decision](blood/results.md).
 
 ## Simulation
 

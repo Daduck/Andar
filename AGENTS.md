@@ -66,6 +66,9 @@ Use separate clean measurement trees. Keep the release and local
 allowlists unchanged across restarts. Replay the private journal offline.
 
 For E7 follow the [three-host runbook](experiments/scale-run.md).
+Preserve the [audited run](experiments/scale-results.md). Keep completed
+receipts, distinct inputs and post-cutoff drains separate. Verify the
+study label and worker groups when testing multiple monitor instances.
 Keep [4g](experiments/scale-language.md#4g) local and isolated. Do not mix
 language experiments with worker scaling or change the measured checkout.
 For Blood changes follow the [native checklist](experiments/blood/README.md).

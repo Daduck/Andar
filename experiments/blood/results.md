@@ -152,6 +152,6 @@ verification burden weigh against adoption.
 Keep these programs isolated. A follow-up Windows test should compare
 one shared handle with independent handles over longer, calibrated
 epochs, charging CPU and kernel resources. Preserve the existing
-reference. After [E7](../scale-run.md), prioritize the [PostgreSQL
+reference. With [E7 complete](../scale-results.md), prioritize the [PostgreSQL
 pressure control](../../bench/postgres/README.md#planned-pressure-control).
 First establish whether the same workload actually harms SQL lookups.

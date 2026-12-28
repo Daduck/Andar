@@ -44,7 +44,7 @@ diagnosis. E3 added a separate ARM64 worker.
 | E4 · Iterative search | Use previous verified results to propose further trials within approved limits. | A bounded search competes with a fixed sweep on equal resources. An independent rerun and reserved workloads test the finalist. Scheduled rounds resume without resetting limits. A campaign can end with no winner. |
 | E5 · Sustained experiments | Compare fixed, random and adaptive choices at equal effort on one host. | Calibrate duration, run independent searches with recovery, track costs, uncertainty, negative results and progress over time in the monitor. |
 | E6 · Sustained two-host experiments | Distribute distinct work and reproduce the same controls independently. | Measure a matched solo control and at least six hours of [two-host availability](experiments/protection-study.md), including recovery tests outside the window. |
-| E7 · Physical scaling | Measure the marginal return on a third worker. | [Replay recovery and matched controls](experiments/scale-language.md#e7) and sustain three physical groups for six hours. |
+| E7 · Physical scaling | Measure the marginal return on a third worker. | [Verified three six-hour windows](experiments/scale-results.md) and six matched orders. Use three workers for a long queue and two for these fixed short batches. |
 
 [E4 and 4c](experiments/local-results.md) run on a single physical
 computer. A deterministic sweep and a bounded adaptive search selected
@@ -85,9 +85,10 @@ The [4f screen](experiments/protection-screening.md) selected shield-4,
 pace-8 and weigh-3. The [sustained run](experiments/sustained-results.md) verified 100
 campaigns and rejected shared calibration for qualification. Weigh-3
 saved repeat bytes but failed to protect lookup p99 against Q2.
-The [4g comparison](experiments/blood/results.md) retained Rust. Complete
-[E7 scaling after recovery](experiments/scale-pilot.md)
-before the isolated [5a control](bench/postgres/README.md#separate-buffer-residency-from-memory-pressure)
+The [4g comparison](experiments/blood/results.md) retained Rust.
+[E7](experiments/scale-results.md) measured a 30% gain from the third
+worker on sustained work with fewer completions per machine-hour.
+Next run the isolated [5a control](bench/postgres/README.md#separate-buffer-residency-from-memory-pressure)
 separating buffer hits, OS-cache service and memory pressure.
 
 5b needs neither a new file format nor a remote account. Use 5a–5c to decide
