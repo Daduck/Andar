@@ -59,6 +59,8 @@ def host_view(root, label, role, replay=False):
             host.update(state="Unavailable", detail="Host checks incomplete")
         return host
     meta = pressure.read(root/"study.json")
+    if pressure.is_diagnostic(meta):
+        host.update(planned=len(list(pressure.diagnostics())), role="Supplemental diagnostics")
     host.update(state="Ready", revision=meta["revision"][:12], platform=meta["platform"])
     accepted = []
     for index, task, begin, end, _, _, _ in pressure.records(root, replay=replay):
@@ -106,7 +108,7 @@ def project(roots, cache=None, replay=False):
                       re.fullmatch("[a-f0-9]{40}", meta["revision"]), "invalid worker metadata")
             e.require(meta["host"] not in ids, "duplicate worker")
             ids.add(meta["host"])
-            builds.add(meta["revision"])
+            builds.add((meta["revision"], meta["schedule"]))
             label = meta["os"]+" "+str(i+1)
         hosts.append(host_view(root, label, role, replay))
     e.require(len(builds) <= 1, "different worker revisions")

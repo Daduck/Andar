@@ -1,7 +1,7 @@
 "use strict";
 
 const sqlChoice = new Map();
-const sqlLabels = {preflight:"Readiness checks",noise:"A/A control",primary:"Fixed scans",
+const sqlLabels = {parallel:"Parallel scans",load:"8,000 lookups/s",preflight:"Readiness checks",noise:"A/A control",primary:"Fixed scans",
   confirm:"Reserved seeds","mixed-noise":"Mixed A/A",ram:"Double memory",buffers:"Double shared buffers",
   serial_io:"I/O concurrency 1",light:"Without sampling",continuous:"Continuous scans",scan:"Scans alone"};
 const sqlStage = stage => sqlLabels[stage] || stage;

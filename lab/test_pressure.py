@@ -18,6 +18,16 @@ class JournalTests(unittest.TestCase):
             if a["stage"] in ("noise", "mixed-noise"):
                 self.assertEqual(p.params(a), p.params(b))
 
+    def test_supplement_is_disjoint_and_matches_its_own_rate(self):
+        plan = list(p.diagnostics())
+        self.assertEqual(len(plan), 42)
+        self.assertFalse({t["seed"] for t in plan} & {t["seed"] for t in p.schedule()})
+        self.assertEqual(sum(p.params(t)["PARALLEL"] == 2 for t in plan), 5)
+        self.assertEqual(sum(p.params(t)["RATE"] == 8000 for t in plan), 22)
+        obs = dict(condition="pressure", logged=216000, during=dict(rate=2000, wait99=1))
+        with self.assertRaisesRegex(ValueError, "headroom"):
+            p.verify_result(plan[20], obs)
+
     def test_pause_resume_and_corrupt_raw(self):
         def execute(folder, env):
             with p.gzip.open(folder/"raw.gz", "xb") as f:

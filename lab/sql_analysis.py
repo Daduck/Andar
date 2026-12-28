@@ -103,7 +103,7 @@ def comparisons(accepted):
     for (stage, condition, clients), group in groups.items():
         if stage in ("noise", "mixed-noise"):
             continue
-        calibration = "noise" if stage in ("primary", "confirm", "continuous") else "mixed-noise"
+        calibration = "noise" if stage in ("primary", "confirm", "continuous", "load") else "mixed-noise"
         control = groups[(calibration, condition, clients)]
         rows.append(dict(stage=stage, condition=condition, clients=clients, **analyze(group, control)))
     return rows

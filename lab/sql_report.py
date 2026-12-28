@@ -46,7 +46,7 @@ def delays(groups):
 
 
 def counters(rows):
-    for stage in ("primary", "confirm", "ram", "buffers", "serial_io", "light", "continuous", "scan"):
+    for stage in ("primary", "confirm", "ram", "buffers", "serial_io", "light", "continuous", "scan", "load", "parallel"):
         for target in ("resident", "cached", "pressure"):
             for clients in (0, 1, 8):
                 selected = [r for r in rows if (r["stage"], r["target"], r["clients"]) ==

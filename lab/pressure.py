@@ -49,8 +49,28 @@ def schedule():
                    mode="scan", variant="stock", seed=61000+j)
 
 
+def diagnostics():
+    # Exploratory panels after the primary study. No shared controls.
+    for stage, base, n, clients, left, right in (
+            ("mixed-noise", 62000, 5, 8, "fixed", "fixed"),
+            ("parallel", 62100, 5, 8, "fixed", "fixed"),
+            ("preflight", 62200, 1, 1, "alone", "fixed"),
+            ("noise", 62300, 5, 1, "alone", "alone"),
+            ("load", 62400, 5, 1, "alone", "fixed")):
+        for i in range(n):
+            for side in (i % 2, 1 - i % 2):
+                yield dict(stage=stage, condition="pressure", clients=clients, pair=i, side=side,
+                           mode=(left, right)[side], variant="parallel" if stage=="parallel" and side else "stock",
+                           seed=base+i, rate=8000 if clients==1 else trial.RATE)
+
+
+def is_diagnostic(meta):
+    return meta["schedule"] == e.digest(list(diagnostics()))
+
+
 def params(task):
-    return trial.parameters(*(task[k] for k in ("condition", "clients", "seed", "mode", "variant")))
+    env = trial.parameters(*(task[k] for k in ("condition", "clients", "seed", "mode", "variant")))
+    return dict(env, RATE=task.get("rate", trial.RATE))
 
 
 def utc():
@@ -133,19 +153,21 @@ def execute(folder, env):
 
 
 def verify_result(task, obs):
+    rate = task.get("rate", trial.RATE)
     expected = "cached" if task["variant"] == "ram" else task["condition"]
     e.require(obs["condition"] == expected, "unverified residency")
     if task["stage"] == "preflight":
-        e.require(obs["during"]["rate"] >= .90*trial.RATE and obs["during"]["wait99"] < 10000,
+        e.require(obs["during"]["rate"] >= .90*rate and obs["during"]["wait99"] < 10000,
                   "insufficient headroom")
     if task["mode"] != "scan":
-        e.require(obs["logged"] >= .95*trial.RATE*(trial.PRE+trial.SPAN+trial.POST),
+        e.require(obs["logged"] >= .95*rate*(trial.PRE+trial.SPAN+trial.POST),
                   "incomplete offered load")
 
 
 def records(root, *, replay=False):
     meta = read(root/"study.json")
-    jobs = list(schedule())
+    extra = is_diagnostic(meta)
+    jobs = list(diagnostics() if extra else schedule())
     e.require(meta["schedule"] == e.digest(jobs) and meta["image"] == IMAGE and
               meta["source"] == e.digest(source()), "study changed")
     pending, spent, chain = 0, 0, e.digest(meta)
@@ -173,19 +195,21 @@ def records(root, *, replay=False):
         else:
             chain = e.digest(begin)
         spent += end["seconds"] if end else MAX_SECONDS
-        e.require(spent <= 22*3600, "time budget")
+        e.require(spent <= (3 if extra else 22)*3600, "time budget")
         yield number, task, begin, end, pending, spent, chain
 
 
-def run(root, limit, retry):
+def run(root, limit, retry, extra=False):
     root.mkdir(exist_ok=True, parents=True)
     with history.single_worker(root), slot.exclusive():
         identity = identify()
+        jobs = list(diagnostics() if extra else schedule())
+        if extra:
+            identity["schedule"] = e.digest(jobs)
         path = root/"study.json"
         if not path.exists():
             save(path, identity)
         e.require(read(path) == identity, "resume on original environment")
-        jobs = list(schedule())
         pending, spent, number, chain = 0, 0, 0, e.digest(identity)
         for index, _, begin, end, pending, spent, chain in records(root):
             number = index+1
@@ -199,7 +223,10 @@ def run(root, limit, retry):
                 print("Paused before next trial")
                 return
             resources(root)
-            e.require(spent+MAX_SECONDS <= 22*3600, "time budget")
+            e.require(spent+MAX_SECONDS <= (3 if extra else 22)*3600, "time budget")
+            if extra:
+                e.require(sum(p.stat().st_size for p in root.rglob("*") if p.is_file()) < 496*2**20,
+                          "diagnostic storage")
             task = jobs[pending]
             folder = root/f"trial-{number:04d}"
             folder.mkdir()
@@ -230,15 +257,17 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--retry", type=int)
+    parser.add_argument("--diagnostics", action="store_true")
     args = parser.parse_args()
     if args.action == "run":
-        run(args.root, args.limit, args.retry)
+        run(args.root, args.limit, args.retry, args.diagnostics)
     elif args.action == "rest":
         args.root.joinpath("paused").touch()
     elif args.action == "wake":
         args.root.joinpath("paused").unlink(missing_ok=True)
     else:
-        status = dict(accepted=0, exclusions=0, pending=0, planned=len(list(schedule())))
+        plan = diagnostics if is_diagnostic(read(args.root/"study.json")) else schedule
+        status = dict(accepted=0, exclusions=0, pending=0, planned=len(list(plan())))
         for _, task, begin, end, count, elapsed, digest in records(args.root, replay=args.action == "verify"):
             status.update(accepted=count, seconds=elapsed, digest=digest, stage=task["stage"])
             if end is None:

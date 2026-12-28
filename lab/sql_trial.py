@@ -16,7 +16,7 @@ def parameters(condition, clients, seed, mode, variant="stock"):
                CONCURRENCY=16, OBSERVE=1, PRE=PRE, SPAN=SPAN, POST=POST,
                STEP=STEP, CLIENTS=clients, SEED=seed, RATE=RATE, MODE=mode)
     env.update({"stock": {}, "ram": {"CAP": 2048}, "buffers": {"BUFFERS": 256},
-                "serial_io": {"CONCURRENCY": 1}, "light": {"OBSERVE": 0}}[variant])
+                "parallel": {"PARALLEL": 2}, "serial_io": {"CONCURRENCY": 1}, "light": {"OBSERVE": 0}}[variant])
     return env
 
 
@@ -83,9 +83,17 @@ def verify_setup(setup, plans, env):
     require(point["Node Type"] == "Index Scan" and point["Index Name"] == "active_pkey"
             and point["Actual Rows"] == 1, "lookup plan")
     seq = report["Plans"][0]
+    if env["PARALLEL"]:
+        require(seq["Node Type"] == "Gather" and seq["Workers Launched"] == env["PARALLEL"],
+                "parallel workers")
+        seq = seq["Plans"][0]["Plans"][0]
+        require(seq["Parallel Aware"] and seq["Actual Loops"] >= env["PARALLEL"], "parallel scan")
+    else:
+        require(seq["Actual Loops"] == 1, "serial scan")
+    loops = seq["Actual Loops"]
     require(report["Node Type"] == "Aggregate" and seq["Node Type"] == "Seq Scan"
-            and seq["Relation Name"] == "history" and seq["Actual Rows"] == env["ROWS"]
-            and seq["Actual Loops"] == 1 and seq["Shared Hit Blocks"]+seq["Shared Read Blocks"]
+            and seq["Relation Name"] == "history" and abs(seq["Actual Rows"]*loops-env["ROWS"]) <= loops/2
+            and seq["Shared Hit Blocks"]+seq["Shared Read Blocks"]
             >= env["ROWS"]//7, "report plan")
 
 
