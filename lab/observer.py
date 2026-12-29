@@ -54,6 +54,7 @@ def evaluate(path, method, width, smoke=False):
         report["observations"] = len(indices)
         frozen.oracle(scratch, report, "pack")
         frozen.oracle(scratch, report, "verify")
+        frozen.challenge(scratch, report)
         result.update(replayed=len(indices), unique=len(set(indices)), generation=report["generation"],
                       trace=e.digest(indices))
         return result
@@ -66,6 +67,7 @@ def analyze(data, mapping, heap, method, width, smoke):
               all(re.fullmatch(r"[a-f0-9]{64}  local/bin/"+name, line)
                   for name, line in zip(("postgres", "observed"), builds)), "build pair")
     result = dict(method=method, width=width, builds=builds)
+    metapage = next(offset for key, (offset, _) in mapping.items() if key[2] != heap)
     indices, all_events = [], []
 
     def events(name):
@@ -81,6 +83,7 @@ def analyze(data, mapping, heap, method, width, smoke):
     for work, expected, answer in (("point", 3, 294), ("scan", 222, 8750175000)):
         groups = events(work)
         e.require(list(groups) == ["prepare", "cold", "warm", "answer"], "coverage phases")
+        e.require(ev.blocks(groups["prepare"], mapping) == [metapage], "planning metapage")
         plans, total = ev.explain(data.pop(work+".sql"), work)
         cold = groups["cold"]
         returned = ev.blocks(cold, mapping)
@@ -135,9 +138,15 @@ def analyze(data, mapping, heap, method, width, smoke):
                           "timed phases")
                 e.require(total == 8750175000 and len(plans) == 9, "timed answers")
                 observed = i != 0 and side == i % 2
+                e.require(not groups["prepare"] and (observed or not any(groups.values())),
+                          "unexpected preparation or stock events")
                 for j, (reads, hits, _) in enumerate(plans):
                     group = groups[f"pass{j}"]
                     pages = ev.blocks(group, mapping)
+                    if observed and j == 0:
+                        # The first EXECUTE also plans. Its metapage precedes the heap.
+                        e.require(pages[:1] == [metapage], "warmup metapage")
+                        pages = pages[1:]
                     e.require(reads+hits == 222 and len(pages) == len(set(pages)) ==
                               (reads if observed else 0) and all(j < 222 for j in pages),
                               "unobserved timed blocks")
