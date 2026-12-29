@@ -4,6 +4,22 @@ The [plan](PLAN.md) defines outcomes. This file tracks implementation work.
 Unchecked items are pending. Ready items can start independently unless a
 dependency is named. Link the evidence and decision when closing an item.
 
+## E8 · Private dashboard
+
+Follow the [operator guide](docs/private-dashboard.md) and
+[hosting decision](docs/decisions/0017-private-dashboard.md).
+
+- [x] Generate separate storage and platform tracks from the plan.
+      Preserve signed results, exclusions and exact historical projections.
+- [x] Sample three hosts with read-only probes. Distinguish stale status,
+      explicit offline evidence, activity and historical guest checks.
+- [x] Exercise loss and recovery in a local browser. Compare a static
+      dry run and local object round trip. Model 3, 10 and 100 hosts.
+- [ ] Confirm the DNS record, Access organization, identity provider,
+      account-wide costs and remaining capacity before private activation.
+- [ ] Prove owner-only HTTPS on every route, including the status object.
+      Verify a full controller outage, recovery and rollback from another host.
+
 ## Verified locally
 
 See the [local journal decision](docs/decisions/0005-local-journal.md),

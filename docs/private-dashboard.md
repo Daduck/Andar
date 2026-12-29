@@ -1,0 +1,171 @@
+# E8 · Private dashboard operator guide
+
+[Decision](decisions/0017-private-dashboard.md) · [Publication boundary](progress-website.md#publication-boundary)
+· [Milestones](../PLAN.md#dashboard-milestones) · [Open checks](../BACKLOG.md#e8--private-dashboard)
+
+## Local acceptance
+
+The three physical probes returned CPU, memory, availability and tool
+signals. The first reviewed edition contains eight studies, 21 findings,
+37 readable paths and a response header file. The local browser checks
+covered mobile and desktop, both signs, ambiguous results, offline and
+unknown hosts, clock skew, suspended collection, recovery and reading
+history without status. The static dry run reproduced the files and a
+local R2 round trip preserved the combined status bytes. This establishes
+local behavior only. Private HTTPS and operation during a full controller
+outage remain unverified.
+
+## Review and rebuild
+
+Use a private working directory outside the checkout for configuration,
+releases and samples. In the PowerShell examples `$private` is its absolute
+path and `$source` is an existing directory of [reviewed projections](progress-website.md#research-dashboard).
+Always start from the repository root. Read every nested value before
+pinning. Keep the originals and prior review records.
+
+Create `dates.json` with an array of objects, one per source directory in
+oldest to newest order. For one edition use the following shape. Dates
+record when the results entered the research record, in UTC.
+
+```json
+[{"e6":"2026-12-27","e7":"2026-12-28","4g":"2026-12-28","5a":"2026-12-29","5b":"2026-12-29","5c":"2026-12-29","7a":"2026-12-29","7b":"2026-12-29"}]
+```
+
+```powershell
+python -m lab.edition --candidate "$private/dates.json" "$private/draft.json" "$source"
+```
+
+Compare the draft's raw SHA-256 pins, dates and projected field shapes
+with the reviewed inputs. Shape hashes cover nested paths and types.
+A hash cannot authorize its own input. After independent review, save
+the approved array separately as `review.json`. Append the same sequence
+of source directories to both commands for a multi-edition rebuild.
+The latest edition provides the study pages. The timeline keeps each
+distinct projection once and links its exact historical JSON. A changed
+reference or workload gets its own comparison. Never average across hosts.
+
+```powershell
+$site = python -m lab.edition "$private/review.json" "$private/releases" "$source"
+if ($LASTEXITCODE) { throw 'Edition rejected' }
+python -m lab.preview "$site" "$private/status.json" --port 8791
+```
+
+Open [the loopback preview](http://127.0.0.1:8791/). Without a collector,
+the archive remains readable and the signal is stale. Use the browser
+procedure in [AGENTS.md](../AGENTS.md#verification) on this port with
+`lab/dashboard-browser.js` and `lab/edition-browser.js` during collection.
+Both intentionally interrupt the status request inside the browser.
+
+## Read-only collection
+
+Run the following on the Windows controller in another terminal. Use
+`--once` for one sample, or leave it running for one sample per minute.
+
+```powershell
+python -m lab.telemetry "$private/probes.json" "$private/status.json" --once
+```
+
+The private settings object contains `west` and `south` SSH aliases and
+absolute paths `windows_probe` and `mac_probe` to the approved read-only
+activity inspectors. The Windows inspector takes the alias before
+`--require-idle`. The Mac inspector targets its pinned host. Both must
+recognize the expected identity. Verify host keys separately. Optional
+`rust_home` points to the Windows worker's tool root containing
+`cargo/bin`. Optional `tailscale` and `peers` point to the local executable
+and a private JSON array of two node IDs in west, south order.
+
+Optional `jobs` maps aliases to private local report paths. Each report
+contains a study key in `study`, integer `done` and `total`, Unix seconds
+in `at` and a `state` of running, paused, waiting, failed or finished.
+Missing or invalid configured reports withhold readiness. Only a fresh
+sample can describe current capacity. A failed probe retains its old
+timestamp. Only explicit network evidence can mark a host offline.
+Samples expire at 180 seconds. The browser polls every 30 seconds when
+visible and backs off on errors. No dashboard state admits a job.
+
+Host Docker reflects the probe account. An optional `vm_check` records
+the last independently verified guest test on west. It requires Unix
+seconds in `at`, a numeric three-part `version` and `powered_off` set to
+true. Check the guest result, shutdown log, process exit and closed port
+before recording it. Collection never boots a VM.
+
+## Local cloud rehearsal
+
+Use the official [Cloudflare CLI](https://github.com/cloudflare/cf)
+1.4.0, MIT or Apache-2.0, installed separately from the project. Set
+`$cf` to its absolute executable path. Use a dedicated, empty CLI working
+directory with no inherited application settings. Keep its output outside
+the release. A valid status sample must be less than two minutes old.
+
+```powershell
+python -m lab.cloud_budget
+python -m lab.relay "$private/status.json" --cf "$cf" --once
+& $cf r2 objects get status.json --bucket-name andar-research-status --local --persist-to "$private/r2-local"
+Copy-Item bench/dashboard/cloudflare.config.ts "$private/cli/cloudflare.config.ts"
+Push-Location "$private/cli"
+try { & $cf deploy "$site" --dry-run } finally { Pop-Location }
+```
+
+Compare the returned object with the canonical, sorted compact JSON.
+Confirm the build output has exactly the release files, no script or
+bindings, name `andar-research`, trailing slashes, no fallback page,
+and development and preview URLs disabled. A dry run changes no traffic.
+
+## Cost gate
+
+[Static assets](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)
+have no per-request charge when no script runs. Verify the existing
+[Standard storage allowance](https://developers.cloudflare.com/r2/pricing/)
+across the whole account. The model uses a 31-day month, one combined
+replacement per minute and one continuously visible tab.
+
+| Hosts | Maximum modeled bytes | Combined writes | Separate writes | Reads |
+|---:|---:|---:|---:|---:|
+| 3 | 4,096 | 44,640 | 133,920 | 89,280 |
+| 10 | 11,264 | 44,640 | 446,400 | 89,280 |
+| 100 | 103,424 | 44,640 | 4,464,000 | 89,280 |
+
+Only three hosts are implemented. The relay enforces 4 KiB. Forecast
+all other usage through the end of the billing period. Allow for tabs,
+restarts, retries, object metadata and operator checks. Require the
+forecast plus twice the modeled contribution to stay within 80% of
+10 GB-month, one million Class A and ten million Class B operations.
+The check is a forecast, never a hard spending cap. Expiry stops new
+writes. Existing readers could still incur reads. Disable the status
+route at the access layer if the margin disappears. If the account
+cannot support zero incremental spend, keep the deployment local.
+
+## Private activation and rollback
+
+1. Confirm account, plan, billing headroom, existing DNS, wildcard
+   behavior and ownership. Stop on any conflict or missing permission.
+   Require a dedicated hostname and existing free Access capacity.
+2. Protect the entire hostname with [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/).
+   Allow only the approved owner's exact email. Verify the identity
+   provider. No domain-wide grants, bypass rules or alternate endpoints.
+3. Before uploading data, test with empty resources. Use a dedicated
+   [Standard bucket](https://developers.cloudflare.com/r2/buckets/public-buckets/)
+   named `andar-research-status` with its development URL disabled.
+   Check the proxied custom domain. Use [specific routes](https://developers.cloudflare.com/workers/configuration/routing/routes/)
+   for the assets-only Worker on `/*` and a more specific route with no
+   Worker on `/status.json*`. Only that object belongs in the bucket.
+   Require cache bypass and private no-store headers on status. Do not
+   assume the assets header file applies to R2.
+4. Reject anonymous access to the root, scripts, archived JSON and status.
+   Check a denied identity and the sole allowed identity. Verify redirects,
+   status freshness, MIME types and route precedence. Review the exact
+   dry-run bytes before releasing them. Keep deployment credentials
+   separate from the bucket-scoped writer on the controller.
+5. The relay uses local simulation unless explicitly given `--live-review`
+   with a private JSON path. Its keys are `host`, the full Access `team`
+   hostname, verified booleans `access`, `no_cache`, `private_routes` and
+   `budget`. The budget holds Unix seconds `checked` and `until` at most
+   24 hours apart, integer `tabs`, booleans `standard` and `static_only`,
+   plus `other` with forecast `storage` in bytes, `writes` and `reads`.
+   Both paths must challenge anonymous requests before each write.
+6. Reconcile all served bytes and two successive samples. Stop collection,
+   wait for stale status, then verify the archive from another machine
+   with the controller offline. Restore collection and confirm recovery.
+   If a gate fails, stop the relay, deny access, detach only the dedicated
+   routes as needed and return to the last reviewed local edition.
+   Never fall through to an unprotected origin or remove unrelated routes.

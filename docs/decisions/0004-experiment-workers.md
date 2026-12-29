@@ -72,6 +72,10 @@ Stop a campaign without affecting the storage engine. Keep the last reviewed
 baseline available. New results can nominate a candidate for review. They
 cannot merge code, deploy changes or replace the baseline automatically.
 
+The [private dashboard](0017-private-dashboard.md) can retain reviewed
+results independently. The controller remains the only source of new
+machine observations. Cloud availability has no role in job admission.
+
 ## Why this scope
 
 A manual collection of run folders cannot reliably recover interrupted work

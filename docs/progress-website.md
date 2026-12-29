@@ -13,6 +13,10 @@ from per-study monitors. The milestone strip records decisions. It is
 maintained with the plan, with no inferred percentage or delivery date.
 The old `/#workers` bookmark opens the saved 5a study when installed.
 
+The [E8 operator guide](private-dashboard.md) covers immutable editions,
+the historical timeline and live readings. The instructions below also
+support a subset of studies in a standalone local reader.
+
 1. Follow the [5b replay](../experiments/object-results.md#reproduce).
    Inspect the exported `5b.json` against the publication boundary below.
    Never pin the private CSV, raw evidence or a worker configuration.
@@ -64,13 +68,14 @@ Every device on that subnet with network access can read the selected
 results. Keep it off public interfaces. No worker control, credentials,
 directory browsing or firewall changes are required.
 
-The dashboard refreshes status every 30 seconds. A local launcher can
+The visible dashboard refreshes status every 30 seconds. A legacy launcher can
 supply the sample time and two network presence flags in west, south
 order. Unknown, stale and unavailable signals stay distinct from online
 presence. No signal grants permission to run. The standalone command
 shows unknown peers. For a stable user-session deployment, install a
-reviewed copy of dashboard.py, web assets and pinned exports separately
-from a mutable checkout. Update that copy with each reviewed milestone.
+reviewed edition separately from a mutable checkout. Rebuild it with each
+reviewed milestone. The standalone reader also needs the repository layout
+with PLAN.md for its milestone table.
 
 For browser verification run the Playwright CLI procedure in
 [AGENTS.md](../AGENTS.md) on port 8789 with `lab/dashboard-browser.js`
