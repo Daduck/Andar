@@ -53,6 +53,60 @@ def private_lan(value):
     return interface
 
 
+def require(valid):
+    if not valid:
+        raise ValueError("invalid fleet signal")
+
+
+def validate_sample(row):
+    require(type(row) is dict and set(row) == {"at", "cpu", "total", "free", "reason",
+                                               "gate", "tools", "job"})
+    require(type(row["at"]) is int and 0 < row["at"] < 10**10)
+    require(row["cpu"] is None or type(row["cpu"]) in (int, float) and 0 <= row["cpu"] <= 100)
+    require(type(row["free"]) is type(row["total"]) is int and
+            0 <= row["free"] <= row["total"] <= 2**24 and row["total"] > 0)
+    require(row["reason"] in ("power", "memory", "disk", "cpu", "display", "activity", "busy",
+                              "controller", "unknown", "idle"))
+    require((row["gate"] is None or type(row["gate"]) is bool)
+            and (row["gate"] is True) == (row["reason"] == "idle"))
+    tools = row["tools"]
+    require(type(tools) is dict and set(tools) == {"python", "rust", "docker"})
+    require(all(v in ("unknown", "available", "missing", "denied", "unavailable") for v in tools.values()))
+    job = row["job"]
+    if job is not None:
+        require(type(job) is dict and set(job) == {"study", "done", "total", "state", "at"})
+        require(job["study"] in STUDIES and job["state"] in
+                ("running", "paused", "waiting", "failed", "finished"))
+        require(type(job["done"]) is type(job["total"]) is int and
+                0 <= job["done"] <= job["total"] <= 10**7 and job["total"] > 0)
+        require(type(job["at"]) is int and 0 < job["at"] <= row["at"])
+        require(job["state"] != "finished" or job["done"] == job["total"])
+        require(job["state"] in ("finished", "failed") or row["gate"] is not True)
+
+
+def validate_status(data):
+    require(type(data) is dict and set(data) == {"version", "checked", "machines", "studies"})
+    require(type(data["version"]) is int and data["version"] == 1 and
+            type(data["checked"]) is int and 0 < data["checked"] < 10**10)
+    require(data["studies"] == list(STUDIES))
+    require(type(data["machines"]) is dict and set(data["machines"]) == {"north", "west", "south"})
+    for details in data["machines"].values():
+        require(type(details) is dict and set(details) == {"sample", "reachable"})
+        require(details["reachable"] is None or type(details["reachable"]) is bool)
+        row = details["sample"]
+        if row is not None:
+            validate_sample(row)
+            require(row["at"] <= data["checked"])
+        else:
+            require(details["reachable"] is not True)
+    return data
+
+
+def read_status(path):
+    require(path.stat().st_size <= 4096)
+    return validate_status(json.loads(path.read_bytes()))
+
+
 def status(studies, sample):
     at, west, south = sample
     fresh = 0 <= time.time()-at < 180
@@ -71,7 +125,11 @@ class Reader(BaseHTTPRequestHandler):
             return self.send_error(403)
         mime = "application/json"
         if self.path == "/status.json":
-            data = status(srv.studies, srv.sample())
+            sample = srv.sample()
+            if isinstance(sample, dict):
+                data = json.dumps(validate_status(sample), allow_nan=False).encode()
+            else:
+                data = status(srv.studies, sample)
         elif self.path in srv.studies:
             data = srv.studies[self.path]
         else:

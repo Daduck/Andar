@@ -1,0 +1,64 @@
+import unittest
+from unittest.mock import patch
+
+from . import cloud_budget as budget, dashboard, telemetry as t
+
+
+class TelemetryTests(unittest.TestCase):
+    def row(self):
+        return t.project("west", dict(cpu_pct=22.3, ram_total_bytes=2**34,
+                         ram_free_bytes=2**32, idle_gate_passed=True,
+                         hostname="private", activity="idle"), dict(busy=False), 100)
+
+    def test_exact_projection(self):
+        row = self.row()
+        self.assertNotIn("private", str(row))
+        self.assertEqual(row["free"], 4096)
+        self.assertTrue(row["gate"])
+        dashboard.validate_sample(row)
+        for change in (dict(at=True), dict(cpu=float("nan")), dict(free=-1),
+                       dict(unknown=0), dict(tools={"ip": 0}), dict(reason="busy"),
+                       dict(job={"password": "no"})):
+            with self.assertRaises(ValueError):
+                dashboard.validate_sample(dict(row, **change))
+        for bad in ("-oProxyCommand=test", "a b", "a\n"):
+            with self.assertRaises(ValueError):
+                t.alias(bad)
+
+    def test_work_and_unknown(self):
+        row = self.row()
+        row.update(reason="busy", gate=False, job=dict(study="5a", done=2, total=3,
+                                                     at=90, state="running"))
+        dashboard.validate_sample(row)
+        row["job"]["state"] = "finished"
+        with self.assertRaises(ValueError):
+            dashboard.validate_sample(row)
+        row["job"]["done"] = 3
+        dashboard.validate_sample(row)
+
+    def test_disconnect_and_recovery(self):
+        with patch.object(t, "probe", side_effect=lambda *a: self.row()):
+            good = t.collect({}, {}, 101)
+        with patch.object(t, "probe", side_effect=TimeoutError), \
+                patch.object(t, "presence", return_value={"south": False}):
+            stale = t.collect({}, good["machines"], 500)
+        dashboard.validate_status(stale)
+        self.assertFalse(stale["machines"]["south"]["reachable"])
+        self.assertIsNone(stale["machines"]["west"]["reachable"])
+        self.assertEqual(stale["machines"]["west"]["sample"]["at"], 100)
+        with patch.object(t, "probe", side_effect=lambda *a: dict(self.row(), at=510)):
+            new = t.collect({}, stale["machines"], 511)
+        self.assertTrue(dashboard.validate_status(new)["machines"]["south"]["reachable"])
+        with self.assertRaises(ValueError):
+            dashboard.validate_status(dict(new, checked=1))
+
+    def test_cost_gate(self):
+        other = dict(storage=0, reads=0, writes=0)
+        data = dict(checked=1, until=86401, tabs=1, standard=True, static_only=True, other=other)
+        self.assertEqual(budget.check(data, 500)["writes"], 44640)
+        self.assertEqual(budget.estimate(100)["reads"], 89280)
+        for change in (dict(other=dict(other, writes=730000)), dict(checked=600),
+                       dict(until=501000), dict(until=500), dict(tabs=50),
+                       dict(static_only=False), dict(standard=False), dict(other={})):
+            with self.assertRaises(ValueError):
+                budget.check(dict(data, **change), 500)
