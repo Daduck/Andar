@@ -3,10 +3,20 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from . import object_eval as ev, object_model as m, objects
+from . import object_bills, object_eval as ev, object_model as m, objects
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_bill_follower_timeout_retry_and_truncation(self):
+        sim = object_bills.Ledger(m.Profile(depth=1), 51001, m.RANGE)
+        lookups = [(0, (0, 0, 1))]*2
+        scans = [(0, (1, 1, i)) for i in range(16)]
+        with patch.object(m, "fault", side_effect=["delayed", "truncated", None, None]):
+            sim.run(lookups, scans)
+        self.assertEqual(sim.bills()[:2], [2080, 3920])
+        self.assertEqual((sim.gets, sim.followers, sim.retries), (4, 1, 2))
+        self.assertTrue(all(answer.ok for group in sim.answers for answer in group))
+
     def test_arrival_and_completion_boundaries(self):
         a = m.Answer
         rows = [a(m.START-1, m.START, 0, False, False, True),
