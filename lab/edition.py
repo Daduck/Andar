@@ -58,7 +58,7 @@ def fields(data):
     return digest(encode(sorted(keys)))
 
 
-def review(source, approvals, shapes):
+def projections(source, approvals):
     # A separate exact-byte approval binds every nested key and value.
     studies = d.read_studies(source)
     if set(approvals) != set(d.STUDIES) or len(studies) != len(d.STUDIES):
@@ -74,10 +74,20 @@ def review(source, approvals, shapes):
                 host["revision"] = "reviewed" if host.get("revision") else None
         if key == "5b":
             row.pop("digest")
-        if fields(row) != shapes[key]:
-            raise ValueError("unapproved field shape")
         results[key] = row
     return results
+
+
+def review(source, approvals, shapes):
+    results = projections(source, approvals)
+    if shapes != {key: fields(row) for key, row in results.items()}:
+        raise ValueError("unapproved field shape")
+    return results
+
+
+def asset(name):
+    # Git checkouts may use different line endings even on the same host.
+    return (d.WEB/name).read_text(encoding="utf-8").encode()
 
 
 def timeline(studies, dates):
@@ -133,12 +143,12 @@ def timeline(studies, dates):
 def package(roots, approval):
     if not roots or len(roots) != len(approval):
         raise ValueError("missing edition")
-    files = {path.lstrip("/"): (d.WEB/name).read_bytes() for path, name in d.ASSETS.items()}
+    files = {path.lstrip("/"): asset(name) for path, name in d.ASSETS.items()}
     files["_headers"] = HEADERS.encode()
     files["roadmap.json"] = d.roadmap()
-    home = (d.WEB/"home.html").read_bytes()
+    home = asset("home.html")
     files["index.html"] = home
-    archive = (d.WEB/"index.html").read_bytes()
+    archive = asset("index.html")
     events, known = [], set()
     for source, record in zip(roots, approval):
         if set(record) != {"pins", "dates", "shapes"} or set(record["dates"]) != set(d.STUDIES):
@@ -190,10 +200,26 @@ def install(files, out):
     return target
 
 
+def candidate(source, dates):
+    pins = strict((source/"pins.json").read_bytes())
+    rows = projections(source, pins)
+    if set(dates) != set(rows):
+        raise ValueError("review dates required for every projection")
+    return dict(pins=pins, dates=dates, shapes={k: fields(v) for k, v in rows.items()})
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--candidate", action="store_true",
+                     help="Read dates instead of approvals and write a new draft for review")
     cli.add_argument("review", type=Path)
     cli.add_argument("out", type=Path)
     cli.add_argument("sources", type=Path, nargs="+")
     args = cli.parse_args()
-    print(install(package(args.sources, strict(args.review.read_bytes())), args.out))
+    records = strict(args.review.read_bytes())
+    if args.candidate:
+        draft = [candidate(s, dates) for s, dates in zip(args.sources, records, strict=True)]
+        with args.out.open("xb") as file:
+            file.write(encode(draft))
+    else:
+        print(install(package(args.sources, records), args.out))

@@ -7,6 +7,12 @@ from . import edition as ed
 
 
 class EditionTests(unittest.TestCase):
+    def test_checkout_line_endings(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(ed.d, "WEB", Path(folder)):
+            for newline in (b"\n", b"\r\n"):
+                (Path(folder)/"page").write_bytes(b"test"+newline)
+                self.assertEqual(ed.asset("page"), b"test\n")
+
     def test_strict_input(self):
         for raw in (b'{"v":1,"v":2}', b'{"cpu":NaN}'):
             with self.assertRaises(ValueError):
