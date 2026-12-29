@@ -31,6 +31,11 @@ for width in 8 128; do
         {
             echo "SET stats_fetch_consistency=none;"
             echo "SELECT json_build_array(current_setting('io_method'),current_setting('io_combine_limit'),current_setting('block_size'),current_setting('effective_io_concurrency'),'$workload');"
+            if test "$prepared" = 1; then
+                echo "PREPARE probe AS $query;"
+                echo "EXPLAIN (FORMAT JSON) EXECUTE probe;"
+                query='EXECUTE probe'
+            fi
             echo "$sample"
             echo "$sample"
             echo "$sample"
