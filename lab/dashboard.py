@@ -32,6 +32,8 @@ def read_studies(root):
         fields = {"version", STUDIES[key]}
         if key == "5b":
             fields.update(("state", "recorded", "planned", "latest", "next", "digest"))
+        elif key == "7b":
+            fields.add("observer")
         elif STUDIES[key] != "cells":
             fields.update(("campaigns", "searches"))
         if (data.get("version") != 1 or not data.get(STUDIES[key]) or data.keys()-fields

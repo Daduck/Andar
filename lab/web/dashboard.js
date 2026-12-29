@@ -13,7 +13,7 @@ async function read(path) {
   return response.json();
 }
 const studies = [
-  ["7b","PostgreSQL read visibility","Cold and warm reads · Original and prepared queries"],
+  ["7b","PostgreSQL read visibility","Trace coverage, observer cost and offline cache reuse"],
   ["7a","Frozen PostgreSQL pages","Two independent exports · Byte-for-byte verification"],
   ["5c","Linux read accounting","Memory pressure, direct reads and alignment"],
   ["5b","Shared object reads","Cost, latency and fairness · 24 profiles × 5 seeds"],
@@ -154,7 +154,7 @@ function savedTable(headers, rows, host=$("records")) {
   table(box, headers, rows);
 }
 function ioResults(cells) {
-  $("context").textContent = "64 MiB payload · Same v1 pages · Five pairs per cell. Guest accounting only. Physical SSD traffic and ARM64 replication remain open.";
+  $("context").textContent = "The 64 MiB payload produced identical files on Windows, Linux and ARM64 macOS. The counters below cover the Linux guest only. Physical SSD traffic remains open.";
   const host = $("records");
   for (const [cap,narrow] of [[48,false],[160,false],[160,true]]) {
     const rows = cells.filter(c=>c.cap===cap && c.narrow===narrow);
@@ -194,9 +194,28 @@ function pageResults(cells) {
     }
   }
 }
-function visibilityResults(cells) {
-  $("context").textContent = "Read operations can cover multiple blocks. The prepared scan used 18 operations for 222 blocks at 128 KiB. No block-level tracing or timing claim.";
+function traceResults(rows, host) {
+  const sum = key => rows.reduce((total,row)=>total+row[key],0);
+  const label = r => r.method+" · "+r.width+" KiB";
+  $("context").textContent = fmt(sum("pairs"))+" paired operations · "+sum("unresolved")+" unresolved · "+fmt(sum("replayed"))+" completed pages replayed offline. Includes retries and repeated reads.";
+  host.append(el("h2","Coverage of a cold scan"),
+    el("p","All four scans covered 222 heap pages. The next scan hit all 222 in PostgreSQL’s shared buffers, invisible to the observer. Worker completions ran in another process."));
+  savedTable(["Method and limit","Operations","Multi-page","Worker completions","All replayed pages"],
+    rows.map(r=>[label(r),r.operations,r.vector,r.workers,fmt(r.replayed)]));
+  host.append(el("p",sum("faults")+" injected trials recovered, including "+sum("partial")+" partial reads with a retry. The other trials checked I/O errors and statement cancellation."),
+    el("h2","Observer cost"),
+    el("p","Negative means slower than the original server. A/A compares two unmodified runs. Variation above 5% makes the comparison inconclusive."));
+  savedTable(["Method and limit","Median","A/A","Decision","Pair 1","2","3","4","5"],
+    rows.map(r=>[label(r),pct(r.band[1]),pct(r.noise),r.verdict,...r.changes.map(pct)]));
+  host.append(el("h2","Would a second cache help?"),
+    el("p","Each column shows hits out of remaining page reads after warmup. Each restart begins with an empty cache. This tiny heap fits in 4 MiB. No speed or physical I/O savings were measured here."));
+  savedTable(["Method and limit","Offline LRU","Run 1","2","3","4","5"],
+    rows.flatMap(r=>[1,4].map((cap,k)=>[label(r),cap+" MiB",...r.cache.map((row,i)=>row[k]+" / "+r.reads[i])])));
+}
+function visibilityResults(cells, observer) {
+  $("context").textContent = "Read operations can cover multiple blocks. These counters lack block identities.";
   const host = $("records");
+  if (observer) traceResults(observer,host);
   for (const prepared of [false,true]) {
     const group = cells.filter(c=>c.prepared===prepared);
     const ok = group.filter(c=>c.passes[0].reconciled).length;
@@ -221,7 +240,7 @@ async function evidence(key) {
   $("studyName").textContent = title;
   document.title=title+" · AndarDB";
   const data = await read("./progress.json");
-  ({"5c":ioResults,"7a":pageResults,"7b":visibilityResults})[key](data.cells);
+  ({"5c":ioResults,"7a":pageResults,"7b":visibilityResults})[key](data.cells,data.observer);
 }
 if (["/5c/","/7a/","/7b/"].includes(location.pathname)) {
   evidence(location.pathname.slice(1,-1)).catch(()=>{$("context").textContent="Study unavailable. Reload to retry.";});

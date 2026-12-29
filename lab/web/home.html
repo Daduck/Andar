@@ -18,13 +18,13 @@
 <div id="home">
   <div class="line"><h1>Research overview</h1><span id="health" role="status">Connecting</span></div>
   <section id="plan" class="hero">
-    <div class="eyebrow">7a verified &nbsp; / &nbsp; 7b in progress</div>
-    <h2>Next up · Trace PostgreSQL reads</h2>
-    <p>AndarDB matched all 730 frozen pages from two test databases. PostgreSQL still serves every live query. The next check is to identify exactly which blocks each read returns.</p>
-    <p>5c remains open for ARM64 and physical device evidence. Smaller direct reads reduced Linux guest traffic by 29.17%.</p>
+    <div class="eyebrow">7b complete &nbsp; / &nbsp; 7c on hold</div>
+    <h2>Read traces verified. Timing still uncertain.</h2>
+    <p>AndarDB replayed 22,320 page completions offline. Recording each read slowed the one stable comparison by 10%. The other three were too noisy to judge.</p>
+    <p>Next, test a cheaper way to measure reads before connecting an adapter. PostgreSQL still serves every live query.</p>
     <ol class="track" aria-label="Research milestones">
       <li><b>1–3</b>Foundation</li><li><b>4</b>Reader</li><li><b>5a</b>SQL control</li><li><b>5b</b>Cost model</li>
-      <li class="next"><b>5c · Open</b>Physical I/O</li><li class="later"><b>6 · Optional</b>Storage tiers</li><li><b>7a</b>Frozen pages</li><li class="next"><b>7b · Next</b>Read traces</li>
+      <li class="next"><b>5c · Open</b>Physical I/O</li><li class="later"><b>6 · Optional</b>Storage tiers</li><li><b>7a</b>Frozen pages</li><li><b>7b</b>Read traces</li>
     </ol>
   </section>
   <section aria-labelledby="machines">
@@ -40,7 +40,7 @@
     <h2>From a test database to an app</h2>
     <div class="sheet path">
       <article><b>7a · Verified offline</b><p>AndarDB can read the exported test table and index pages. PostgreSQL owns all live reads and writes. AndarDB has no SQL endpoint.</p></article>
-      <article><b>7b · In progress</b><p>One scan read 222 blocks in 18 operations. We need the block identities, order, completion and cost of observing them before building an adapter.</p></article>
+      <article><b>7b · Diagnostic only</b><p>All 222 scan pages were traced in 18 or 222 operations. The cost of tracing failed the timing criteria.</p></article>
       <article><b>7c–d · Connect through PostgreSQL</b><p>An app could keep its usual PostgreSQL connection. Measure pass-through overhead and compare shadow reads while PostgreSQL serves the answers.</p></article>
       <article><b>7e · Decide on limited reads</b><p>Only a frozen subset would be eligible. A complete move still needs a separate design for writes, transactions, logging, crash recovery and restore.</p></article>
     </div>

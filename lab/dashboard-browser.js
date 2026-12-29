@@ -19,7 +19,12 @@ async page => {
         await page.locator("#records summary").last().click({timeout:5000});
         expect((await page.locator("#records details").last().innerText()).includes("+29.17%"),"width effect");
       }
-      if (key==="7b") expect((await page.locator("#records").innerText()).includes("8 of 8 cold"),"prepared control");
+      if (key==="7b") {
+        const text = await page.locator("#records").innerText();
+        for (const token of ["8 of 8 cold","-9.99%","inconclusive","110 / 710","710 / 710"])
+          expect(text.includes(token),token);
+        expect((await page.locator("#context").innerText()).includes("22,320"),"replayed blocks");
+      }
       if (key==="7a") expect(await page.getByText("Offline LRU",{exact:true}).count()===2,"cache controls");
       await widthOK();
     }

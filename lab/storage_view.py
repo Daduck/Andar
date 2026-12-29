@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 
-from . import evidence as e, frozen, io_study, pressure, slot, visibility
+from . import evidence as e, frozen, io_study, observer, pressure, slot, visibility
 
 
 def metrics(root, narrow=False):
@@ -15,7 +15,19 @@ def metrics(root, narrow=False):
     return results[0]["digest"], out
 
 
-def export(io, width, pages, original, prepared, directory):
+def diagnostic(row):
+    cost = row["cost"]
+    scan = row["scan"]
+    return dict(method=row["method"], width=row["width"], operations=scan["operations"],
+                workers=scan["workers"], vector=scan["vector"], pairs=row["pairs"],
+                unresolved=row["unresolved"], replayed=row["replayed"], partial=row["short"],
+                faults=len(row["faults"]), noise=cost["noise"], changes=cost["changes"],
+                band=cost["band"], verdict=cost["verdict"],
+                cache=[[entry["hits"] for entry in member] for member in row["reuse"]],
+                reads=[pair[i%2][1] for i, pair in enumerate(cost["samples"]) if i])
+
+
+def export(io, width, pages, original, prepared, directory, journal=None):
     digest, baseline = metrics(io)
     other, follow = metrics(width, True)
     e.require(digest == other, "different fixtures")
@@ -25,13 +37,20 @@ def export(io, width, pages, original, prepared, directory):
              for m, row in raw.items()]
     counters = [dict(prepared=flag, **row) for flag, source in ((False, original), (True, prepared))
                 for row in visibility.study(source, prepared=flag)]
+    extra = {}
+    if journal:
+        extra["observer"] = [diagnostic(r) for r in observer.study(journal, reuse=True)]
     directory.mkdir(exist_ok=False, parents=True)
     for name, cells in (("5c", baseline+follow), ("7a", forks), ("7b", counters)):
-        pressure.save(directory/(name+".json"), dict(version=1, cells=cells))
+        data = dict(version=1, cells=cells)
+        if name == "7b":
+            data.update(extra)
+        pressure.save(directory/(name+".json"), data)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--journal", type=Path, help="optional range observer study")
     for key in ("io", "width", "pages", "original", "prepared", "directory"):
         parser.add_argument(key, type=Path)
     with slot.exclusive():
