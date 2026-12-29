@@ -70,6 +70,14 @@ observations hit at 4 MiB. The trace is an ordered list of residency
 samples. It cannot estimate a real query hit rate or predict a useful
 cache budget for an application.
 
+A separate cross-check at `38b83c0` reopened both exports on native
+Windows and Linux under WSL2 on the same x86-64 host. All page and
+rejection checks passed again. The two JSON summaries matched except
+for the final CRLF versus LF. With LF termination their SHA-256 was
+`537945cdec8e19bf81e8dace609861e15a3fec0af612cd579f2bb9cff23f5f5e`.
+This verifies cross-OS interpretation of the same files. Independent
+ARM64 reproduction remains open.
+
 ## 7b · Partial evidence
 
 The [initial experiment](visibility-study.md) at `e6df475` and
