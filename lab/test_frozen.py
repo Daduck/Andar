@@ -8,6 +8,10 @@ from . import evidence, frozen
 
 
 class FrozenTests(unittest.TestCase):
+    def test_promotion_and_eviction(self):
+        self.assertEqual(frozen.lru([1, 2, 1, 3, 2, 1], 2), "MMHMMM")
+        self.assertEqual(frozen.lru([1, 2, 1, 3, 2, 1], 3), "MMHMHH")
+
     def test_bad_tar_member_or_duplicate(self):
         for names in (["../outside"], ["file", "file"], ["/path"]):
             with tempfile.TemporaryDirectory() as tmp:

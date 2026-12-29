@@ -21,7 +21,8 @@ def export(io, width, pages, original, prepared, directory):
     e.require(digest == other, "different fixtures")
     raw = frozen.study(pages)
     fields = ("heap", "index", "pages", "padding", "observations", "unique", "plans")
-    forks = [dict(method=m, **{k: row[k] for k in fields}) for m, row in raw.items()]
+    forks = [dict(method=m, cache=frozen.cached(pages/m, row), **{k: row[k] for k in fields})
+             for m, row in raw.items()]
     counters = [dict(prepared=flag, **row) for flag, source in ((False, original), (True, prepared))
                 for row in visibility.study(source, prepared=flag)]
     directory.mkdir(exist_ok=False, parents=True)

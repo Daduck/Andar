@@ -188,6 +188,10 @@ function pageResults(cells) {
       el("p",r.heap+" heap + "+r.index+" index + "+(r.pages-r.heap-r.index)+" auxiliary pages. "+r.padding+" padding slot excluded."));
     savedTable(["Query","State","Plan reads","Plan hits","Resident blocks"],r.plans.map(p=>[p.workload,p.phase,p.reads,p.hits,p.resident]));
     host.append(el("p",r.observations+" residency observations · "+r.unique+" distinct blocks. Residence cannot reconstruct the read sequence."));
+    if (r.cache) {
+      savedTable(["Offline LRU","Slots","Allocated bytes","Hits","Misses"],r.cache.map(c=>[c.cap+" MiB",c.slots,fmt(c.used),c.hits,c.misses]));
+      host.append(el("p","Offline residency replay only. Every cache decision matched an independent LRU after reopening."));
+    }
   }
 }
 function visibilityResults(cells) {

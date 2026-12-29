@@ -1,5 +1,6 @@
 """7a frozen synthetic pages and 7b residency evidence. No database URL input."""
 import argparse
+from collections import OrderedDict
 import hashlib
 import json
 import os
@@ -97,6 +98,34 @@ def oracle(path, report, action):
     e.require(result.strip() == " ".join(args), "reader output")
 
 
+def lru(indices, slots):
+    cache = OrderedDict()
+    history = []
+    for index in indices:
+        history.append("H" if index in cache else "M")
+        cache[index] = True
+        cache.move_to_end(index)
+        if len(cache) > slots:
+            cache.popitem(last=False)
+    return "".join(history)
+
+
+def cached(path, report):
+    indices = [int(i) for i in (path/"observed.txt").read_text().splitlines()]
+    args = [str(report[k]) for k in ("generation", "pages", "observations")]
+    results = []
+    for cap in (1, 4):
+        cmd = [BINARY, "cache"+str(cap), *args]
+        first, second = [subprocess.check_output(cmd, cwd=path, text=True, timeout=60) for _ in range(2)]
+        e.require(first == second, "cache replay")
+        used, slots, history = first.split()
+        e.require(0 < int(slots)*PAGE <= int(used) <= cap*1024**2, "allocation")
+        e.require(history == lru(indices, int(slots)), "hit history")
+        results.append(dict(cap=cap, slots=int(slots), used=int(used),
+                            hits=history.count("H"), misses=history.count("M")))
+    return results
+
+
 def challenge(path, report):
     """Damage disposable copies only. A crash is not a successful rejection."""
     snapshot = (path/"frozen.v1").read_bytes()
@@ -163,6 +192,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--run", action="store_true")
+    parser.add_argument("--cache", action="store_true")
     args = parser.parse_args()
     with slot.exclusive():
-        print(e.encode(study(args.root, args.run)))
+        records = study(args.root, args.run)
+        if args.cache:
+            records = {m: cached(args.root/m, r) for m, r in records.items()}
+        print(e.encode(records))

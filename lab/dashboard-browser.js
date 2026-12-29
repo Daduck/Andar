@@ -20,6 +20,7 @@ async page => {
         expect((await page.locator("#records details").last().innerText()).includes("+29.17%"),"width effect");
       }
       if (key==="7b") expect((await page.locator("#records").innerText()).includes("8 of 8 cold"),"prepared control");
+      if (key==="7a") expect(await page.getByText("Offline LRU",{exact:true}).count()===2,"cache controls");
       await widthOK();
     }
     await page.goto(base+"/");

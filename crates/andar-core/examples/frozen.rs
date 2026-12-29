@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 use andar_core::{
     Key, PAGE,
+    cache::Policy,
+    reader::{Access, Reader},
     store::{Layout, Page, Snapshot},
 };
 use std::{
@@ -19,9 +21,9 @@ fn compare(snapshot: &Snapshot, key: Key, expected: &Page) -> io::Result<()> {
 
 fn main() -> io::Result<()> {
     let args: Vec<_> = std::env::args().collect();
-    if args.len() != 5 || !matches!(args[1].as_str(), "pack" | "verify") {
+    if args.len() != 5 || !matches!(args[1].as_str(), "pack" | "verify" | "cache1" | "cache4") {
         return Err(Error::other(
-            "expected pack|verify generation pages observed",
+            "expected pack|verify|cache1|cache4 generation pages observed",
         ));
     }
     let generation: u64 = args[2].parse().map_err(|_| Error::other("generation"))?;
@@ -67,12 +69,40 @@ fn main() -> io::Result<()> {
     if trace.lines().count() != observed {
         return Err(Error::other("observation count"));
     }
+    let mut indices = Vec::new();
     for line in trace.lines() {
         let i: usize = line.parse().map_err(|_| Error::other("invalid index"))?;
         if i >= pages as usize {
             return Err(Error::other("outside export"));
         }
         check(i)?;
+        indices.push(i);
+    }
+    if matches!(args[1].as_str(), "cache1" | "cache4") {
+        let budget = if args[1] == "cache1" {
+            1 << 20
+        } else {
+            4 << 20
+        };
+        let reader = Reader::new(snapshot, Policy::Lru, budget)?;
+        let (bytes, slots) = reader.allocation();
+        if bytes > budget || Reader::capacity(budget)? != (bytes, slots) {
+            return Err(Error::other("cache accounting"));
+        }
+        let mut history = String::new();
+        for i in indices {
+            let (page, access) = reader.read(keys[i])?;
+            if page != raw[i * PAGE..(i + 1) * PAGE] {
+                return Err(Error::other("cached bytes differ"));
+            }
+            history.push(match access {
+                Access::Hit => 'H',
+                Access::Source => 'M',
+                Access::Shared => return Err(Error::other("unexpected follower")),
+            });
+        }
+        println!("{bytes} {slots} {history}");
+        return Ok(());
     }
     println!("{generation} {pages} {observed}");
     Ok(())
