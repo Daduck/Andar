@@ -25,7 +25,7 @@ section,#model h1,#model h2,details{margin-top:26px}
 .hero p{color:#ddede7;max-width:79ch}
 .hero p+p{margin-top:10px}
 .eyebrow{letter-spacing:.13em;font-size:12px;font-weight:700;text-transform:uppercase;color:#c0efa1}
-.track{display:grid;grid-template-columns:repeat(7,1fr);padding:0;gap:8px;margin-top:28px;list-style:none}
+.track{display:grid;grid-template-columns:repeat(8,1fr);padding:0;gap:8px;margin-top:28px;list-style:none}
 .track li{border-top:5px solid #bcf29d;padding-top:9px;font-size:13px;color:#d4e4de}
 .track b{display:block;color:white}
 .track .next{border-color:#ffca76}
@@ -49,6 +49,10 @@ footer{padding-top:22px}
 label,select,summary{font-size:14px;font-weight:620}
 select{display:block;width:100%;margin-top:6px;padding:10px;background:white;border-radius:8px;color:inherit;border:1px solid #93a6a0}
 #seed{max-width:160px}
+#evidence h1,#evidence h2{margin-top:22px}
+#evidence p{color:var(--muted);margin:12px 0}
+#records details p{padding:0 14px}
+#records .metric{padding:0 16px}
 #model p{margin:10px 0 18px}
 .detail{padding-bottom:22px}
 .metric{display:grid;grid-template-columns:1fr 2fr 1.4fr;align-items:center;gap:16px;margin:12px 0;font-size:15px}

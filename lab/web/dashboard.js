@@ -13,6 +13,9 @@ async function read(path) {
   return response.json();
 }
 const studies = [
+  ["7b","PostgreSQL read visibility","Cold and warm reads · Original and prepared queries"],
+  ["7a","Frozen PostgreSQL pages","Two independent exports · Byte-for-byte verification"],
+  ["5c","Linux read accounting","Memory pressure, direct reads and alignment"],
   ["5b","Shared object reads","Cost, latency and fairness · 24 profiles × 5 seeds"],
   ["5a","PostgreSQL 19 under pressure","Memory, hot lookups and concurrent scans"],
   ["4g","Rust and Blood","Rust retained · Blood on hold"],
@@ -75,7 +78,7 @@ function table(id, headers, rows) {
   head.append(...headers.map(label=>el("th",label)));
   const body = result.createTBody();
   for (const cells of rows) body.insertRow().append(...cells.map((v,i)=>el(i?"td":"th",v)));
-  $(id).replaceChildren(result);
+  (typeof id==="string" ? $(id) : id).replaceChildren(result);
 }
 function metric(label,[low,n,high]) {
   const row = el("div",undefined,"metric");
@@ -144,7 +147,81 @@ async function model() {
   options();
   $("results").hidden = false;
 }
-if (location.pathname==="/5b/") {
+function savedTable(headers, rows, host=$("records")) {
+  const box = el("div", undefined, "sheet scroll");
+  box.tabIndex = 0;
+  host.append(box);
+  table(box, headers, rows);
+}
+function ioResults(cells) {
+  $("context").textContent = "64 MiB payload · Same v1 pages · Five pairs per cell. Guest accounting only. Physical SSD traffic and ARM64 replication remain open.";
+  const host = $("records");
+  for (const [cap,narrow] of [[48,false],[160,false],[160,true]]) {
+    const rows = cells.filter(c=>c.cap===cap && c.narrow===narrow);
+    host.append(el("h2",cap+" MiB · "+(narrow?"Direct read width":"Buffered vs direct")));
+    host.append(el("p",narrow?"4 KiB vs 512-byte rounding. Positive values favor smaller requests.":
+      "Same 4 KiB rounding. Negative values mean direct reads cost more than buffered reads."));
+    for (const row of rows) {
+      const item = el("details");
+      const title = (row.stride===1?"Scan":"Permutation")+" · Depth "+row.depth;
+      item.append(el("summary",title+" · "+row.verdict));
+      const change = row.process.changes;
+      if (change && change.every(v=>v!=null)) {
+        const sorted = [...change].sort((a,b)=>a-b);
+        item.append(metric("Process bytes",[sorted[1],sorted[2],sorted[3]]));
+      }
+      item.append(el("p","Reference minus candidate in MiB. A zero baseline has no percentage. A/A shows absolute variation."));
+      host.append(item);
+      const numbers = [row.process,row.guest].map((r,i)=>{
+        const mib = n => n==null ? "—" : fmt(n/1048576,3);
+        return [i?"Cgroup":"Process",mib(r.noise),...(r.deltas||Array(5).fill(null)).map(mib),mib(r.band?.[1])];
+      });
+      savedTable(["Counter","A/A","Pair 1","2","3","4","5","Median"],numbers,item);
+    }
+  }
+}
+function pageResults(cells) {
+  $("context").textContent = "Two independent 50,000-row fixtures. All exported pages matched byte for byte after reopening the Rust snapshot. Each fixture also passed six rejection checks.";
+  const host = $("records");
+  for (const r of cells) {
+    host.append(el("h2",r.method+" · "+r.pages+" verified pages"),
+      el("p",r.heap+" heap + "+r.index+" index + "+(r.pages-r.heap-r.index)+" auxiliary pages. "+r.padding+" padding slot excluded."));
+    savedTable(["Query","State","Plan reads","Plan hits","Resident blocks"],r.plans.map(p=>[p.workload,p.phase,p.reads,p.hits,p.resident]));
+    host.append(el("p",r.observations+" residency observations · "+r.unique+" distinct blocks. Residence cannot reconstruct the read sequence."));
+  }
+}
+function visibilityResults(cells) {
+  $("context").textContent = "Read operations can cover multiple blocks. The prepared scan used 18 operations for 222 blocks at 128 KiB. No block-level tracing or timing claim.";
+  const host = $("records");
+  for (const prepared of [false,true]) {
+    const group = cells.filter(c=>c.prepared===prepared);
+    const ok = group.filter(c=>c.passes[0].reconciled).length;
+    host.append(el("h2",prepared?"With preparation":"Original intervals"),
+      el("p",ok+" of "+group.length+" cold intervals matched execution reads. Backend counters can include planning and other work."));
+    for (const phase of ["cold","warm","repeat"]) {
+      const item = el("details");
+      item.open = phase==="cold";
+      item.append(el("summary",phase+" · "+(phase==="cold"?"First execution":"Shared buffer control")));
+      host.append(item);
+      savedTable(["Query","Method","Limit KiB","Operations","Backend blocks","Plan reads","Plan hits","Read match"],group.map(c=>{
+        const r = c.passes.find(p=>p.phase===phase);
+        return [c.workload,c.method,c.width,r.operations,r.bytes/8192,r.plan_reads,r.plan_hits,r.reconciled?"Yes":"Unresolved"];
+      }),item);
+    }
+  }
+}
+async function evidence(key) {
+  $("home").hidden=true;
+  $("evidence").hidden=false;
+  const title = key+" · "+studies.find(s=>s[0]===key)[1];
+  $("studyName").textContent = title;
+  document.title=title+" · AndarDB";
+  const data = await read("./progress.json");
+  ({"5c":ioResults,"7a":pageResults,"7b":visibilityResults})[key](data.cells);
+}
+if (["/5c/","/7a/","/7b/"].includes(location.pathname)) {
+  evidence(location.pathname.slice(1,-1)).catch(()=>{$("context").textContent="Study unavailable. Reload to retry.";});
+} else if (location.pathname==="/5b/") {
   model().catch(()=>{$("receipt").textContent="Study unavailable. Reload to retry.";});
 } else {
   overview();

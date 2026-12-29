@@ -1,4 +1,4 @@
-// Run on a dashboard with all five reviewed projections.
+// Run on a dashboard with all eight reviewed projections.
 async page => {
   const expect = (ok, why) => {if (!ok) throw Error(why);};
   const base = new URL(page.url()).origin;
@@ -10,8 +10,19 @@ async page => {
     await page.goto(base+"/");
     await page.getByText("Connected",{exact:true}).waitFor();
     expect(await page.locator(".machine").count()===3,"machine count");
-    expect(await page.locator(".row").count()===5,"study count");
+    expect(await page.locator(".row").count()===8,"study count");
     await widthOK();
+    for (const [key,label] of [["5c","Direct read width"],["7a","365 verified"],["7b","0 of 8 cold"]]) {
+      await page.goto(base+"/"+key+"/");
+      await page.locator("#records").getByText(label,{exact:false}).first().waitFor({timeout:5000});
+      if (key==="5c") {
+        await page.locator("#records summary").last().click({timeout:5000});
+        expect((await page.locator("#records details").last().innerText()).includes("+29.17%"),"width effect");
+      }
+      if (key==="7b") expect((await page.locator("#records").innerText()).includes("8 of 8 cold"),"prepared control");
+      await widthOK();
+    }
+    await page.goto(base+"/");
     await page.locator('[href="/5b/"]').click();
     await page.locator("#results").waitFor();
     expect((await page.locator("#changes").innerText()).includes("+36.61%"),"cost");

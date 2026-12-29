@@ -10,7 +10,8 @@ import threading
 import time
 
 WEB = Path(__file__).with_name("web")
-STUDIES = {"5b": "panels", "5a": "pressure", "4g": "native", "e7": "pools", "e6": "pools"}
+STUDIES = {"5b": "panels", "5a": "pressure", "4g": "native", "e7": "pools", "e6": "pools",
+           "5c": "cells", "7a": "cells", "7b": "cells"}
 ASSETS = {"/"+name: name for name in (
     "app.js", "style.css", "mark.svg", "pressure.js", "overview.js", "search.js",
     "sustained.js", "reuse.js", "dashboard.css", "dashboard.js")}
@@ -31,7 +32,7 @@ def read_studies(root):
         fields = {"version", STUDIES[key]}
         if key == "5b":
             fields.update(("state", "recorded", "planned", "latest", "next", "digest"))
-        else:
+        elif STUDIES[key] != "cells":
             fields.update(("campaigns", "searches"))
         if (data.get("version") != 1 or not data.get(STUDIES[key]) or data.keys()-fields
                 or data.get("campaigns") or data.get("searches")):
@@ -73,10 +74,10 @@ class Reader(BaseHTTPRequestHandler):
             data = srv.studies[self.path]
         else:
             asset = ASSETS.get(self.path)
-            if self.path == "/" or self.path == "/5b/" and "/5b/progress.json" in srv.studies:
+            if self.path == "/":
                 asset = "home.html"
             elif self.path.endswith("/") and self.path+"progress.json" in srv.studies:
-                asset = "index.html"
+                asset = "home.html" if STUDIES[self.path.strip("/")] in {"panels", "cells"} else "index.html"
             if not asset:
                 return self.send_error(404)
             data = (WEB/asset).read_bytes()
