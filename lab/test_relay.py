@@ -37,3 +37,13 @@ class RelayTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 relay.relay(file, "cf")
         execute.assert_not_called()
+
+    @patch("lab.relay.time.sleep", side_effect=[None, None, KeyboardInterrupt])
+    @patch("lab.relay.time.monotonic", return_value=0)
+    @patch("lab.relay.dashboard.read_status", return_value={"checked": 100})
+    @patch("lab.relay.relay", side_effect=[TimeoutError, 100])
+    def test_backoff_recovery_and_deduplication(self, send, read, clock, sleep):
+        with patch("builtins.print"), self.assertRaises(KeyboardInterrupt):
+            relay.run("status", "cf", None, False)
+        self.assertEqual(send.call_count, 2)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [120, 60, 60])
