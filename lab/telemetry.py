@@ -29,7 +29,7 @@ if($docker){
  python=if(Get-Command python.exe -ErrorAction SilentlyContinue){'available'}else{'missing'}
  rust=if((Get-Command rustc.exe -ErrorAction SilentlyContinue) -or (Test-Path "$HOME\.cargo\bin\rustc.exe")){'available'}else{'missing'}
  docker=$engine
- busy=[bool](Get-Process 'andar-bench','Runner.Worker','cargo','rustc' -ErrorAction SilentlyContinue)
+ busy=[bool](Get-Process 'andar-bench','Runner.Worker','cargo','rustc','qemu-system-x86_64' -ErrorAction SilentlyContinue)
 } | ConvertTo-Json -Compress
 """
 LOCAL = r"""
@@ -141,12 +141,24 @@ def collect(settings, previous, now=None):
         for name, task in tasks.items():
             try:
                 row = task.result()
+                dashboard.validate_sample(row)
+                if name == "west" and "vm_check" in settings:
+                    check = dict(row, vm_check=settings["vm_check"])
+                    try:
+                        dashboard.validate_sample(check)
+                        row = check
+                    except ValueError:
+                        pass
                 job = settings.get("jobs", {}).get(name)
                 if job:
-                    row["job"] = json.loads(Path(job).read_bytes())
-                    if row["job"]["state"] in ("running", "waiting", "paused"):
-                        row.update(reason="busy", gate=False)
-                dashboard.validate_sample(row)
+                    try:
+                        report = dict(row, job=json.loads(Path(job).read_bytes()))
+                        if report["job"]["state"] in ("running", "waiting", "paused"):
+                            report.update(reason="busy", gate=False)
+                        dashboard.validate_sample(report)
+                        row = report
+                    except (ValueError, KeyError, TypeError, OSError):
+                        row.update(reason="unknown", gate=None)
                 rows[name] = dict(sample=row, reachable=True)
             except (ValueError, KeyError, OSError, TypeError, subprocess.SubprocessError):
                 old = previous.get(name, {})

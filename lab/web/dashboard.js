@@ -59,12 +59,14 @@ function machines(data, current) {
         if (value!=null) body.append(meter);
       }
       const list=el("div",undefined,"tools");
-      for(const [key,title] of [["rust","Rust"],["python","Python"],["docker","Docker"]]) {
+      for(const [key,title] of [["rust","Rust"],["python","Python"],["docker","Host Docker"]]) {
         const state=row.tools[key];
         list.append(el("small",title+" · "+state,state==="available"?"good":""));
       }
       body.append(list);
     }
+    const vm=row?.vm_check;
+    if (vm) body.append(el("small","Ubuntu VM · Docker "+vm.version+" · passed and shut down · "+when(vm.at)));
     const job=row?.job;
     if (job) {
       const ended=["failed","finished"].includes(job.state);

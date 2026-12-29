@@ -36,6 +36,21 @@ class TelemetryTests(unittest.TestCase):
         row["job"]["done"] = 3
         dashboard.validate_sample(row)
 
+    def test_vm_receipt_is_historical_and_job_failure_keeps_contact(self):
+        vm = dict(at=90, version="29.1.1", powered_off=True)
+        settings = dict(vm_check=vm, jobs={"west": "missing/report.json"})
+        with patch.object(t, "probe", side_effect=lambda *a: self.row()):
+            status = t.collect(settings, {}, 101)
+        fleet = dashboard.validate_status(status)["machines"]
+        self.assertNotIn("vm_check", fleet["north"]["sample"])
+        self.assertTrue(fleet["west"]["reachable"])
+        west = fleet["west"]["sample"]
+        self.assertIsNone(west["gate"])
+        self.assertEqual(west["vm_check"], vm)
+        for bad in (dict(at=102), dict(version="private"), dict(powered_off=False), dict(key=1)):
+            with self.assertRaises(ValueError):
+                dashboard.validate_sample(dict(west, vm_check=dict(vm, **bad)))
+
     def test_disconnect_and_recovery(self):
         with patch.object(t, "probe", side_effect=lambda *a: self.row()):
             good = t.collect({}, {}, 101)

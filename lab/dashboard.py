@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
 from pathlib import Path
+import re
 import socket
 import threading
 import time
@@ -74,9 +75,15 @@ def require(valid):
 
 
 def validate_sample(row):
-    require(type(row) is dict and set(row) == {"at", "cpu", "total", "free", "reason",
-                                               "gate", "tools", "job"})
+    require(type(row) is dict and set(row)-{"vm_check"} == {
+        "at", "cpu", "total", "free", "reason", "gate", "tools", "job"})
     require(type(row["at"]) is int and 0 < row["at"] < 10**10)
+    if "vm_check" in row:
+        vm = row["vm_check"]
+        require(type(vm) is dict and set(vm) == {"at", "version", "powered_off"})
+        require(type(vm["at"]) is int and 0 < vm["at"] <= row["at"])
+        require(vm["powered_off"] is True and type(vm["version"]) is str and
+                re.fullmatch(r"[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}", vm["version"]))
     require(row["cpu"] is None or type(row["cpu"]) in (int, float) and 0 <= row["cpu"] <= 100)
     require(type(row["free"]) is type(row["total"]) is int and
             0 <= row["free"] <= row["total"] <= 2**24 and row["total"] > 0)
