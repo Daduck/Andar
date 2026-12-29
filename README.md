@@ -9,10 +9,17 @@ pages and a separate PostgreSQL control.
 |---|---|
 | Trace simulator | Verified locally |
 | Local file reader | Verified locally on Windows, macOS and Linux under WSL2. Immutable snapshots only |
-| PostgreSQL 19 | Separate SQL control verified locally. Integration planned |
+| PostgreSQL 19 | [Stock pressure study](experiments/pressure-results.md) on two native hosts. Integration conditional |
 | Object storage | Planned |
 | Bounded campaigns | Offline runner and [private worker pool](docs/private-pool.md). [Windows and macOS pilot verified](experiments/physical-pilot.md) |
 | Progress website across runs | Read-only loopback monitor with worker activity, local comparisons and a rebuildable history |
+
+The [5a SQL study](experiments/pressure-results.md) completed 205
+members per host on Windows x86-64 and macOS ARM64. At 2,000 scheduled
+lookups/s, fixed reports caused verified Linux memory pressure without
+a replicated material lookup loss. Latency uncertainty remains. The next
+question is how much it costs to protect the worst affected database.
+See the [local SQL monitor](experiments/pressure-run.md#review-and-monitor).
 
 In the [three-worker study](experiments/scale-results.md), three machines
 finished 91 probes in six hours versus 70 on two (+30%). With fixed

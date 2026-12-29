@@ -23,8 +23,10 @@ short functional control cannot estimate an engine benefit or host disk reads.
 
 ## Pressure control
 
-The [5a protocol](../../experiments/pressure-study.md) now has a
-[separate operator procedure](../../experiments/pressure-run.md).
+Use the [5a protocol](../../experiments/pressure-study.md) and
+[operator procedure](../../experiments/pressure-run.md). The
+[two-host results](../../experiments/pressure-results.md) separate
+starting residency, report cost and active lookup effects.
 The original command above remains a short regression check. The
 pressure runner creates a new cluster for each member and replays
 compressed pgbench logs offline. Keep the two series separate.

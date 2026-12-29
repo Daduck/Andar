@@ -66,7 +66,7 @@ Keep each timed candidate and its reference on the same machine.
 | 4g · Implementation cost | Can Blood reproduce the Rust engine and improve local costs? | [Retain Rust](experiments/blood/results.md) after paired Windows comparisons. Qualify changes to file access separately. |
 | 5a · PostgreSQL pressure | Does the problem occur on stock PostgreSQL 19? | Compare lookups alone and with scans under controlled memory pressure, with SQL answers, plans and I/O evidence. |
 | 5b · Storage model and fairness | Which access patterns justify another tier? | Model range reads, request costs, faults and competition between databases. Report the worst affected database. |
-| 5c · Physical I/O and portability | Do logical improvements survive on independent hardware? | Separate buffered and direct I/O on isolated Linux storage. Cross-check deterministic outputs on ARM64 and repeat the SQL control on a second host. |
+| 5c · Physical I/O and portability | Do logical improvements survive on independent hardware? | Separate buffered and direct I/O on isolated Linux storage. Cross-check deterministic outputs on ARM64 and revisit SQL only for a new physical I/O question. |
 | 6a · Format and manifest | Does a new layout justify migration? | Compare segment sizes and read amplification against v1. Demonstrate exact generation lookup, damage detection and rollback before adopting a format. |
 | 6b · Optional storage tiers | Is a local SSD tier worth its space and complexity? | Compare direct, RAM-only and tiered reads under explicit resource limits. Verify fault recovery locally before considering an opt-in remote trial. |
 | 7 · PostgreSQL integration | Can a bounded subset be observed and served correctly? | Complete the [five integration checks](docs/decisions/0003-tiered-roadmap.md#postgresql-integration) and record a separate go/no-go decision. |
@@ -88,8 +88,11 @@ saved repeat bytes but failed to protect lookup p99 against Q2.
 The [4g comparison](experiments/blood/results.md) retained Rust.
 [E7](experiments/scale-results.md) measured a 30% gain from the third
 worker on sustained work with fewer completions per machine-hour.
-Next run the isolated [5a control](bench/postgres/README.md#separate-buffer-residency-from-memory-pressure)
-separating buffer hits, OS-cache service and memory pressure.
+The [5a control](experiments/pressure-results.md) verified all three
+memory states on two physical hosts. Fixed scans left hot pages resident
+under pressure. No material lookup loss replicated. The high-load gate
+failed on queueing and leaves saturation open. Next compare the cost of
+meeting the same service level across competing databases in 5b.
 
 5b needs neither a new file format nor a remote account. Use 5a–5c to decide
 whether 6a, 6b or a PostgreSQL adapter is justified. Offline page and trace

@@ -33,7 +33,9 @@ and the [4g decision](blood/results.md).
 
 The [5a protocol](pressure-study.md) measures PostgreSQL interference,
 residency and recovery. See the [operator guide](pressure-run.md)
-and [control decision](../docs/decisions/0013-sql-control.md).
+and [control decision](../docs/decisions/0013-sql-control.md). Read the
+[two-host results](pressure-results.md), [paired observations](pressure-matrix.md)
+and [supplemental design](pressure-supplement.md) separately.
 
 ## Simulation
 

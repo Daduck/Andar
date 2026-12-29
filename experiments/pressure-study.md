@@ -1,5 +1,8 @@
 # 5a | Stock PostgreSQL 19 under a fixed memory cap
 
+The [results](pressure-results.md) and [later diagnostic schedule](pressure-supplement.md)
+are separate from the following frozen primary rules.
+
 ## Development budget and hypotheses
 
 Freeze the primary protocol separately after instrument and sizing

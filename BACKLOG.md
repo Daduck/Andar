@@ -157,14 +157,19 @@ and diagnosis. The performance target remains unresolved across depths.
 
 ### 5a–5c · Establish where storage helps
 
-- [ ] 5a · Run the [PostgreSQL pressure control](bench/postgres/README.md#pressure-control).
-      Establish the [three residency conditions](bench/postgres/README.md#separate-buffer-residency-from-memory-pressure)
-      and track recovery as well as interference.
+- [x] 5a · Verify [residency, interference, recovery and settings](experiments/pressure-results.md)
+      on two native hosts and retain [inconclusive effects](experiments/pressure-matrix.md).
+- [ ] Before claiming high-load protection, isolate client scheduling
+      and server service time. Calibrate below saturation independently,
+      improve Windows A/A precision and extend the recovery window.
+      Preserve the [failed 8,000/s gate](experiments/pressure-results.md#supplement-and-limits).
 - [ ] 5b · Simulate remote latency, bandwidth, request pricing, range grouping,
       retries and failures. Run the multi-database fairness matrix.
+      Compare cost per database at equal aggregate RAM and offered work.
+      Report the worst affected database alongside total throughput.
 - [ ] 5c · Test an isolated memory cap and Linux direct I/O separately. Record
       alignment support, device counters and unavailable measurements. Verify
-      logical outputs on ARM64 and repeat the SQL control on another host.
+      logical outputs on ARM64. Keep guest traffic separate from device evidence.
 
 ## Conditional on evidence
 

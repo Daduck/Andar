@@ -1,6 +1,8 @@
 # 0013 | Test the stock server before changing storage
 
-Accepted for [5a](../../experiments/pressure-study.md).
+Accepted for [5a](../../experiments/pressure-study.md). The
+[two-host results](../../experiments/pressure-results.md) retain this
+boundary. Investigate multi-database cost before adapter work.
 
 ## Context
 

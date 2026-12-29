@@ -294,6 +294,8 @@ cannot establish harmful interference.
 The fixed-scan summary counts complete local comparisons. A conflicting
 or unresolved peer prevents a claim of a replicated loss. Each local
 table keeps the signed median improvement, uncertainty and A/A band.
+An optional supplemental panel shares its primary host and uses separate
+controls. A stopped preflight leaves its completed panels visible.
 The hypothesis table summarizes eight-client results and keeps measured
 hot reads separate from latency protection. The last mixed trial remains
 selected after completion, with scan-only controls in the selector.
