@@ -34,6 +34,22 @@ Separate native and pool arrays from a combined monitor before review.
 Restart after replacing reviewed files. Only listed study links appear.
 Saved pages load once. Their worker clocks refer to the captured study.
 
+For 5c, 7a and 7b follow the [guest](../experiments/io-results.md#reproduce)
+and [PostgreSQL](../experiments/frozen-results.md#reproduce) instructions.
+Build the frozen Rust example before offline review. Use a fresh output
+directory to reconcile guest counters, reopen pages, challenge damaged
+copies and regenerate the two SQL interval series.
+
+```sh
+python -m lab.storage_view runs/io runs/width runs/pages runs/original runs/prepared runs/views
+```
+
+Inspect the three exported JSON files. After review, copy them beside
+the other approved projections and pin their exact bytes under keys
+`5c`, `7a` and `7b`. Never serve the source archives, file maps,
+machine identities or SQL output. A guest counter is not a device sample.
+The visibility page reports failed and reconciled intervals separately.
+
 Loopback is the default. On an approved trusted private LAN the optional
 `--lan` argument takes a specific private host IPv4 address with a /24
 prefix. It adds a listener on that address and requires the same subnet
@@ -52,7 +68,7 @@ from a mutable checkout. Update that copy with each reviewed milestone.
 
 For browser verification run the Playwright CLI procedure in
 [AGENTS.md](../AGENTS.md) on port 8789 with `lab/dashboard-browser.js`
-and all five studies installed. It exercises mobile and desktop views,
+and all eight studies installed. It exercises mobile and desktop views,
 both comparison signs, incomplete work, saved links and a lost signal.
 
 ## Run locally

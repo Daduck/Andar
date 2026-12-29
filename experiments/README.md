@@ -41,6 +41,11 @@ The [5b protocol](object-study.md) freezes virtual resource sharing and
 prices. See the [paired matrix](object-matrix.md), [results and replay](object-results.md)
 and [decision](../docs/decisions/0014-object-model.md).
 
+The [5c protocol](io-study.md) and [width control](io-width.md) produced
+[Linux guest results](io-results.md). The same registration covers
+7a. See the [cache control](frozen-cache.md), [stock visibility study](visibility-study.md),
+[prepared follow-up](visibility-prepared.md) and [PostgreSQL results](frozen-results.md).
+
 ## Simulation
 
 The preselected comparison is [total source bytes](../docs/decisions/0001-lab.md).

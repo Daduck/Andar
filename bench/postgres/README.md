@@ -97,3 +97,11 @@ as exclusions. A lower RSS alone cannot qualify a policy.
 The [integration checks](../../docs/decisions/0003-tiered-roadmap.md#postgresql-integration)
 cover frozen exports, observation coverage and shadow reads. These are
 separate from the stock-server control.
+
+## Offline fixture checks
+
+The [7a and 7b instructions](../../experiments/frozen-results.md#reproduce)
+use the pinned local image in fresh network-disabled containers. Only
+the synthetic test relation and its index are exported after shutdown.
+The visibility study collects counters and plans. These checks are
+independent of the timing control above.

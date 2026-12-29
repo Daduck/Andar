@@ -168,9 +168,22 @@ and diagnosis. The performance target remains unresolved across depths.
       Keep the reader unchanged. No remote trial.
 - [x] Keep a [fixed dashboard](docs/progress-website.md#research-dashboard)
       with study pages, network status and the current integration boundary.
-- [ ] 5c · Test an isolated memory cap and Linux direct I/O separately. Record
-      alignment support, device counters and unavailable measurements. Verify
-      logical outputs on ARM64. Keep guest traffic separate from device evidence.
+- [x] 5c · Compare [Linux guest reads](experiments/io-results.md) at two
+      memory caps. Verify the alignment control and both counter families.
+- [ ] 5c · Reproduce the portable snapshot digest on native ARM64. Measure
+      device traffic only where independent attribution is available.
+      Keep this open alongside the offline PostgreSQL work.
+
+### PostgreSQL read coverage
+
+- [x] 7a · Verify [frozen synthetic pages](experiments/frozen-results.md)
+      and generation isolation across two independent PostgreSQL 19 exports.
+- [x] 7b · Record stock [visibility](experiments/visibility-study.md),
+      including failed cold attribution and [prepared controls](experiments/visibility-prepared.md).
+- [ ] 7b · Pin a reproducible disposable source build and register a paired
+      observer trial. Match synchronous and asynchronous ranges to terminal
+      outcomes, measure overhead and account for missing events, retries,
+      read-ahead, mutations and invisible hits. Require offline replay.
 
 ## Conditional on evidence
 
@@ -204,7 +217,6 @@ Any replacement still needs the [4g qualification criteria](experiments/scale-la
 - [ ] 6b · Compare optional RAM and NVMe tiers. Test expiry, partial responses,
       retries, coalescing, waiter release and restart locally. Define explicit
       cost limits and obtain authorization before external trials.
-- [ ] 7a–7b · Verify exported pages and trace coverage on pinned PostgreSQL 19.
 - [ ] 7c–7d · Measure pass-through overhead and test shadow reads with
       generation and mutation accounting.
 - [ ] 7e · Review the evidence for a frozen subset. Keep PostgreSQL authoritative

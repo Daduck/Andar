@@ -9,15 +9,23 @@ pages and a separate PostgreSQL control.
 |---|---|
 | Trace simulator | Verified locally |
 | Local file reader | Verified locally on Windows, macOS and Linux under WSL2. Immutable snapshots only |
-| PostgreSQL 19 | [Stock pressure study](experiments/pressure-results.md) on two native hosts. Integration conditional |
+| PostgreSQL 19 | [Stock pressure study](experiments/pressure-results.md) and [offline fixture pages](experiments/frozen-results.md). No live adapter |
+| Linux I/O | [Guest accounting](experiments/io-results.md) at two memory caps. Device attribution and ARM64 verification open |
 | Object storage | [Local cost and service model](experiments/object-results.md) verified. No remote client |
 | Bounded campaigns | Offline runner and [private worker pool](docs/private-pool.md). [Windows and macOS pilot verified](experiments/physical-pilot.md) |
 | Progress website across runs | [Read-only dashboard](docs/progress-website.md#research-dashboard), saved studies and separate live monitors |
 
+The [7a check](experiments/frozen-results.md) recovered all 730 exported
+pages from two disposable PostgreSQL 19 clusters through the Rust reader.
+The [7b diagnostic](experiments/visibility-study.md) found that one scan
+of 222 blocks could use 18 read operations. The next step is to identify
+the ranges and their completions before proposing a live adapter.
+
 The [5b model](experiments/object-results.md) compared 10, 100 and 1,000
 databases. At 100 databases one strategy saved 36.61% against point reads
 but increased the worst measurable database's p99 by 38.75% against
-no report. Keep the existing defaults. Next test physical I/O in 5c.
+no report. Keep the existing defaults. The Linux 5c probe reduced direct
+guest traffic by 29.17% with smaller alignment on one filesystem.
 An app still needs PostgreSQL to serve SQL and own the data. A possible
 [shadow reader](docs/decisions/0003-tiered-roadmap.md#postgresql-integration)
 requires its own evidence before even a frozen subset can be considered.
