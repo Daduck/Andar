@@ -1,0 +1,80 @@
+*{box-sizing:border-box}
+:root{color:#152f30;background:#f4f6f3;font:16px/1.5 system-ui,sans-serif;--muted:#526766;--line:#dbe3dd;--green:#006955;--loss:#a23a20}
+body,h1,h2,p,ol{margin:0}
+[hidden]{display:none!important}
+nav,main{width:min(94%,1060px);margin:auto}
+header{background:#102f30;color:white}
+nav,.brand,.line,.row{display:flex;align-items:center;gap:22px}
+nav{height:66px}
+nav a,.row{text-decoration:none;color:inherit}
+a{color:var(--green)}
+a:hover,summary:hover{text-decoration:underline}
+.brand{font-size:21px;font-weight:720;letter-spacing:-.7px;gap:9px;margin-right:auto}
+main{padding:30px 0}
+.line{justify-content:space-between;gap:8px;flex-wrap:wrap}
+h1,h2{line-height:1.2;letter-spacing:-.04em}
+h1{font-size:clamp(23px,3vw,34px)}
+h2{font-size:22px}
+#health,small,footer,#receipt,#model p{color:var(--muted);font-size:14px}
+#health,.status{font-size:13px;font-weight:600;white-space:nowrap}
+#health.good,.good{color:var(--green)}
+#health.bad,.bad{color:var(--loss)}
+section,#model h1,#model h2,details{margin-top:26px}
+.hero{background:#153e3d;color:white;border-radius:16px;padding:32px;margin-top:20px}
+.hero h2{font-size:clamp(25px,4vw,36px);margin:7px 0}
+.hero p{color:#ddede7;max-width:79ch}
+.hero p+p{margin-top:10px}
+.eyebrow{letter-spacing:.13em;font-size:12px;font-weight:700;text-transform:uppercase;color:#c0efa1}
+.track{display:grid;grid-template-columns:repeat(7,1fr);padding:0;gap:8px;margin-top:28px;list-style:none}
+.track li{border-top:5px solid #bcf29d;padding-top:9px;font-size:13px;color:#d4e4de}
+.track b{display:block;color:white}
+.track .next{border-color:#ffca76}
+.next b{color:#ffda8c}
+.track .later{border-color:#527573}
+.sheet,.machine,details{background:white;border:1px solid var(--line);border-radius:13px}
+.sheet,.cards{margin:13px 0}
+.cards,.controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.machine{padding:18px}
+.machine small,.machine span,.row small{display:block}
+.machine span{margin-top:12px}
+.status:before,#health:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:7px}
+.row{padding:16px 21px;gap:16px}
+.row+.row,article+article{border-top:1px solid var(--line)}
+.row strong{background:#edf4ed;color:var(--green);border-radius:8px;padding:9px;min-width:49px;text-align:center}
+.row:after{content:"↗";margin-left:auto;color:var(--green)}
+.path,.detail{padding:4px 22px}
+article{padding:17px 0}
+article p{font-size:15px;color:var(--muted);margin:4px 0 0}
+footer{padding-top:22px}
+label,select,summary{font-size:14px;font-weight:620}
+select{display:block;width:100%;margin-top:6px;padding:10px;background:white;border-radius:8px;color:inherit;border:1px solid #93a6a0}
+#seed{max-width:160px}
+#model p{margin:10px 0 18px}
+.detail{padding-bottom:22px}
+.metric{display:grid;grid-template-columns:1fr 2fr 1.4fr;align-items:center;gap:16px;margin:12px 0;font-size:15px}
+.metric svg{width:100%;height:14px;background:#eff3ef}
+.metric b{text-align:right;font-variant-numeric:tabular-nums}
+.metric small{display:block;font-weight:400}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+th,td{padding:11px 14px;border-bottom:1px solid var(--line)}
+th{color:var(--muted)}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:white}
+summary{padding:14px;cursor:pointer}
+@media(max-width:750px){
+ nav,main{width:91%}nav{gap:12px;font-size:13px;height:57px}.brand{font-size:17px;gap:3px}.brand img{width:25px}
+ main{padding-top:21px}.hero{padding:20px}.hero p{font-size:14px}
+ .track{grid-template-columns:repeat(4,1fr);gap:14px 6px;margin-top:19px}
+ .track li{font-size:11px;padding-top:5px;border-width:4px}
+ .cards,.controls{grid-template-columns:1fr;gap:7px}
+ .machine{display:grid;grid-template-columns:1fr auto;padding:10px 14px;font-size:14px}
+ .machine span{grid-row:1/3;grid-column:2;align-self:center;margin:0}
+ small,#health,.status,.machine small{font-size:12px}
+ .row{padding:14px 12px;gap:10px;font-size:14px}
+ .path,.detail{padding:0 15px 15px}
+ .metric{grid-template-columns:1fr 1fr;gap:3px;font-size:14px}
+ .metric svg{grid-row:2;grid-column:1/3;height:9px}
+ h2{font-size:20px}
+}
+@media(max-width:390px){nav{gap:9px}.track li{font-size:10px}.brand{font-size:16px}}
+@media(max-width:350px){.brand img{display:none}.track{grid-template-columns:repeat(3,1fr)}}

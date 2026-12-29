@@ -304,7 +304,12 @@ function render() {
   if (focus) $(focus)?.querySelector("summary").focus({preventScroll:true});
 }
 
+const archived = ["/e6/", "/e7/", "/4g/", "/5a/"].includes(location.pathname);
 function health() {
+  if (archived) {
+    $("health").textContent = failures ? "Unavailable" : refreshed ? "Saved study" : "Loading";
+    return;
+  }
   document.querySelectorAll("#searches .status").forEach(s => s.onTick?.());
   document.querySelectorAll("#workers .badge, #workers .comparison-age").forEach(s => s.onTick?.());
   const stale = failures >= 2 || (refreshed && Date.now()-refreshed > 10500);
@@ -313,7 +318,7 @@ function health() {
 }
 async function refresh() {
   try {
-    const response = await fetch("/progress.json", {cache:"no-store",signal:AbortSignal.timeout(4500)});
+    const response = await fetch("./progress.json", {cache:"no-store",signal:AbortSignal.timeout(archived ? 30000 : 4500)});
     if (!response.ok) throw Error();
     const raw = await response.text();
     if (last !== raw) {
@@ -332,6 +337,15 @@ async function refresh() {
       const compact = !data.length && (snapshot.pressure || native.length > 0 || (snapshot.pools || []).some(p => p.sustained || p.scale));
       for (const id of ["activity","progress","log"]) $(id).hidden = Boolean(compact || (searches.length && !data.length));
       const links = document.querySelectorAll("nav a");
+      if (archived) {
+        links[0].href = "/";
+        links[0].textContent = "Dashboard";
+        links[0].className = "homeLink";
+        if (native.length && !snapshot.pools?.length) {
+          document.querySelector("#overview h1").textContent = "4g · Rust and Blood";
+          document.title = "4g · AndarDB";
+        }
+      }
       links[1].href = compact ? "#workers" : "#progress";
       links[2].hidden = compact;
       filters();
@@ -344,7 +358,8 @@ async function refresh() {
     if (response.headers.get("X-Fresh") !== "1") throw Error();
     failures = 0;
     refreshed = Date.now();
-    $("refreshed").textContent = "Last refresh " + new Date().toISOString().slice(11,19) + " UTC";
+    $("refreshed").textContent = archived ? "Archived · Worker states are historical" :
+      "Last refresh " + new Date().toISOString().slice(11,19) + " UTC";
   } catch {
     failures++;
   }
@@ -364,5 +379,7 @@ $("reset").onclick = () => {
   render();
 };
 refresh();
-setInterval(refresh,5000);
-setInterval(health,500);
+if (!archived) {
+  setInterval(refresh,5000);
+  setInterval(health,500);
+}

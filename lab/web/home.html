@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Research overview · AndarDB</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/dashboard.css">
+  <script defer src="/dashboard.js"></script>
+</head>
+<body>
+<header><nav>
+  <a class="brand" href="/"><img src="/mark.svg" width="32" height="32" alt="">AndarDB</a>
+  <a href="/#plan">Plan</a><a href="/#studies">Studies</a><a href="/#postgres">Postgres</a>
+</nav></header>
+<main>
+<noscript>Enable JavaScript to see the study data and status.</noscript>
+<div id="home">
+  <div class="line"><h1>Research overview</h1><span id="health" role="status">Connecting</span></div>
+  <section id="plan" class="hero">
+    <div class="eyebrow">Storage engine &nbsp; / &nbsp; 5b complete</div>
+    <h2>Next up · Physical I/O</h2>
+    <p>At 100 databases, grouped reads with bypass and priority cut modeled cost by 36.6% versus a point report. The worst measured database still saw 38.75% higher p99 latency than without a report. Keep the Rust defaults.</p>
+    <p>In 5c, compare buffered and direct reads on isolated Linux storage and verify the answers on ARM64.</p>
+    <ol class="track" aria-label="Research milestones">
+      <li><b>1–3</b>Foundation</li><li><b>4</b>Reader</li><li><b>5a</b>SQL control</li><li><b>5b</b>Cost model</li>
+      <li class="next"><b>5c · Next</b>Physical I/O</li><li class="later"><b>6 · Optional</b>Storage tiers</li><li class="later"><b>7</b>PG adapter</li>
+    </ol>
+  </section>
+  <section aria-labelledby="machines">
+    <div class="line"><h2 id="machines">Machines</h2><small id="sample"></small></div>
+    <div id="fleet" class="cards"></div>
+    <small>Network presence only. Job activity and permission to run are separate checks.</small>
+  </section>
+  <section id="studies">
+    <div class="line"><h2>Experiments</h2><small>Saved results</small></div>
+    <div class="sheet" id="list"></div>
+  </section>
+  <section id="postgres">
+    <h2>From a test database to an app</h2>
+    <div class="sheet path">
+      <article><b>Now · Stock PostgreSQL 19</b><p>We ran synthetic SQL against PostgreSQL. It still owns every read and write. AndarDB has a snapshot reader and no SQL endpoint.</p></article>
+      <article><b>7a–b · Verify pages and coverage</b><p>Check frozen exports byte for byte and identify which reads the adapter could cover.</p></article>
+      <article><b>7c–d · Connect through PostgreSQL</b><p>An app could keep its usual PostgreSQL connection. Measure pass-through overhead and compare shadow reads while PostgreSQL serves the answers.</p></article>
+      <article><b>7e · Decide on limited reads</b><p>Only a frozen subset would be eligible. A complete move still needs a separate design for writes, transactions, logging, crash recovery and restore.</p></article>
+    </div>
+  </section>
+</div>
+<div id="model" hidden>
+  <a href="/">← Research overview</a>
+  <h1>5b · Shared object reads</h1>
+  <p id="receipt" role="status">Opening the saved study…</p>
+  <div id="results" hidden>
+    <div class="controls">
+      <label>Profile<select id="profile"></select></label>
+      <label>Strategy<select id="arm"></select></label>
+      <label>Compare with<select id="reference"><option value="paired">Point report</option><option value="interference">No report</option></select></label>
+    </div>
+    <p id="scenario"></p>
+    <section class="sheet detail" aria-live="polite">
+      <h2 id="verdict"></h2><p id="caution"></p>
+      <div id="changes"></div>
+      <small>Positive is better. Median of five paired changes with inclusive quartiles. Bars stop at ±100%. Incomplete comparisons are diagnostic only.</small>
+    </section>
+    <h2>Trace totals and service</h2>
+    <div class="sheet scroll" id="totals" tabindex="0"></div>
+    <p id="recovery"></p>
+    <h2>Who was affected?</h2>
+    <label>Seed<select id="seed"></select></label>
+    <p id="coverage"></p>
+    <div class="sheet scroll" id="tenant" tabindex="0"></div>
+    <p>Database IDs rotate. Worst p99 and rate are selected independently by relative change. A dash means insufficient data. A percentile needs 200 successful arrivals. Rates count finishes in the eight exposure seconds.</p>
+    <details><summary>All five pairs and price sensitivity</summary><div id="pairs" class="scroll" tabindex="0"></div></details>
+    <p>Virtual clock only. The model issues 43,000 lookups plus 4,096 report pages unless the report is off. Costs include failed attempts, warmup and drain. Prices are hypothetical units per GET plus 10 per KiB. No real cloud, disk or SQL timing.</p>
+  </div>
+</div>
+<footer>AndarDB &nbsp; / &nbsp; Local research lab · Read only</footer>
+</main>
+</body>
+</html>

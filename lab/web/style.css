@@ -117,6 +117,7 @@ footer{padding:35px 0}
  td:before{content:attr(data-label);font:12px system-ui;color:var(--muted);text-align:left}
 }
 @media(max-width:400px){nav a{display:none}}
+nav a.homeLink:first-of-type{display:block}
 
 .s6{stroke:#77582b}.s7{stroke:#264a97}
 .f6{fill:#77582b;background:#77582b}.f7{fill:#264a97;background:#264a97}
