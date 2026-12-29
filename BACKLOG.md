@@ -173,6 +173,21 @@ and diagnosis. The performance target remains unresolved across depths.
 
 ## Conditional on evidence
 
+### Blood review
+
+Keep Rust as the reference. Pause Blood development and benchmarks.
+Once a week, compare [upstream releases and fixes](https://github.com/anomalyco/blood)
+with the last review, starting from [4g on 0.0.25](experiments/blood/results.md).
+Check compiler stability, ownership and lifetime checks, error recovery,
+concurrent Windows reads and native macOS ARM64 support.
+
+If a documented fix or newly supported capability removes a concrete
+limitation, prioritize a focused retest. Record the version, evidence,
+hypothesis and smallest relevant test. Otherwise leave the queue unchanged.
+Any replacement still needs the [4g qualification criteria](experiments/scale-language.md#4g).
+
+### Other conditional work
+
 - [ ] Before generated code can run, demonstrate isolation, an independent
       evaluator and rejection of altered inputs, scores or resource limits.
       E4 and E5 accept only the compiled, reviewed parameter list.

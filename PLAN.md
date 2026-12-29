@@ -86,6 +86,9 @@ pace-8 and weigh-3. The [sustained run](experiments/sustained-results.md) verifi
 campaigns and rejected shared calibration for qualification. Weigh-3
 saved repeat bytes but failed to protect lookup p99 against Q2.
 The [4g comparison](experiments/blood/results.md) retained Rust.
+Blood is on hold. A [weekly review](BACKLOG.md#blood-review) can
+reopen a focused evaluation if upstream changes remove a specific
+blocker. The review does not delay 5b.
 [E7](experiments/scale-results.md) measured a 30% gain from the third
 worker on sustained work with fewer completions per machine-hour.
 The [5a control](experiments/pressure-results.md) verified all three
