@@ -1,0 +1,122 @@
+tar xf -
+sha256sum --check builds >&2
+export PATH="$PWD/local/bin:$PATH" LD_LIBRARY_PATH="$PWD/local/lib"
+export PGDATA="$PWD/frozen" PGHOST=/tmp
+test "$(command -v postgres)" = "$PWD/local/bin/postgres"
+mkdir results
+cp builds results/
+printf '%s %s %s\n' "$method" "$width" "$smoke" > results/cell
+(
+    bash fixture.sh
+) > results/export.tar
+export ANDAR_DB=$(awk -F'[/|]' 'NR==1 {print $3}' export/map)
+export ANDAR_HEAP=$(awk -F'[/|]' 'NR==1 {print $4}' export/map)
+export ANDAR_INDEX=$(awk -F'[/|]' 'NR==2 {print $4}' export/map)
+test -n "$ANDAR_DB" && test -n "$ANDAR_INDEX" && test -n "$ANDAR_HEAP"
+
+sql() { psql -X -v ON_ERROR_STOP=1 -Atq "$@"; }
+start() {
+    label=$1
+    log="$PWD/$label.log"
+    test ! -e "$log"
+    pg_ctl -s -w -l "$log" -p "$PWD/local/bin/$2" -o "-c listen_addresses='' -k /tmp -c shared_buffers=${3}MB -c autovacuum=off -c max_parallel_workers_per_gather=0 -c effective_io_concurrency=16 -c io_method=$method -c io_combine_limit=${width}kB" start
+    trap 'pg_ctl -s -m fast -w stop' EXIT
+    test "$(sql -c 'SHOW io_method')" = "$method"
+    test "$(sql -c 'SHOW io_combine_limit')" = "${width}kB"
+}
+stop() {
+    pg_ctl -s -m fast -w stop
+    trap - EXIT
+    awk '/^(ANDAR |STEP )/' "$log" > "results/$label.events"
+}
+step() { echo "STEP $1" >> "$log"; }
+start setup postgres 32
+sql -c "CREATE EXTENSION pg_prewarm"
+stop
+point="SELECT value FROM fixture WHERE id=42"
+scan="SELECT sum(value) FROM fixture"
+for work in point scan; do
+    query=${!work}
+    start "$work" observed 32
+    step prepare
+    {
+        echo "PREPARE probe AS $query;"
+        echo "EXPLAIN (FORMAT JSON) EXECUTE probe;"
+        for phase in cold warm; do
+            echo "\\! echo STEP $phase >> $log"
+            echo "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) EXECUTE probe;"
+        done
+        echo "\\! echo STEP answer >> $log"
+        echo "EXECUTE probe;"
+    } | sql > "results/$work.sql"
+    stop
+done
+start single observed 32
+step prefetch
+sql -c "SELECT pg_prewarm('fixture','prefetch','main',0,15)" > results/single.sql
+step read
+sql -c "SELECT pg_prewarm('fixture','read','main',0,15)" >> results/single.sql
+stop
+
+for fault in partial error cancel; do
+    if test "$fault" = partial && test "$width" = 8; then continue; fi
+    export ANDAR_FAULT="$fault" ANDAR_BLOCK=0
+    if test "$fault" = partial; then
+        ANDAR_BLOCK=$(awk -v heap="$ANDAR_HEAP" '$2=="B" && $10==heap && $13>1 {print $12; exit}' results/scan.events)
+        test -n "$ANDAR_BLOCK"
+    fi
+    start "$fault" observed 32
+    step inject
+    prefix=""
+    if test "$fault" = cancel; then prefix="SET statement_timeout='100ms';"; fi
+    if sql -v VERBOSITY=verbose -c "$prefix $scan" > "results/$fault.sql" 2> "$fault.err"; then
+        test "$fault" = partial
+    else
+        test "$fault" != partial
+        awk '/ERROR:/ {print $2}' "$fault.err" > "results/$fault.sql"
+    fi
+    stop
+    unset ANDAR_FAULT ANDAR_BLOCK
+    start "recover-$fault" observed 32
+    step recover
+    sql -c "$scan" > "results/recover-$fault.sql"
+    stop
+done
+
+if test "$smoke" = 0; then
+    for i in {0..5}; do
+        for side in 0 1; do
+            server=postgres
+            if test "$i" != 0 && test "$side" = "$((i%2))"; then server=observed; fi
+            start "time-$i-$side" "$server" 2
+            step prepare
+            {
+                echo "PREPARE probe AS $scan;"
+                for pass in {0..8}; do
+                    echo "\\! echo STEP pass$pass >> $log"
+                    echo "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) EXECUTE probe;"
+                done
+                echo "\\! echo STEP answer >> $log"
+                echo "EXECUTE probe;"
+            } | sql > "results/$label.sql"
+            stop
+        done
+    done
+fi
+pg_controldata "$PGDATA" | grep -Eq '^Database cluster state: +shut down$'
+pg_checksums --check -D "$PGDATA" >/dev/null
+while IFS='|' read -r name path bytes; do
+    for suffix in "" _fsm _vm _init; do
+        if test -f "export/$name$suffix.bin"; then
+            test -f "$PGDATA/$path$suffix"
+        fi
+    done
+    for src in "$PGDATA/$path" "$PGDATA/$path"_* "$PGDATA/$path".*; do
+        test -f "$src" || continue
+        suffix=${src#"$PGDATA/$path"}
+        cmp "$src" "export/$name$suffix.bin"
+    done
+done < export/map
+test "$(du -sb results | cut -f1)" -lt 134000000
+cd results
+tar -cf - -- *
