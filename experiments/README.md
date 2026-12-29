@@ -37,6 +37,10 @@ and [control decision](../docs/decisions/0013-sql-control.md). Read the
 [two-host results](pressure-results.md), [paired observations](pressure-matrix.md)
 and [supplemental design](pressure-supplement.md) separately.
 
+The [5b protocol](object-study.md) freezes virtual resource sharing and
+prices. See the [paired matrix](object-matrix.md), [results and replay](object-results.md)
+and [decision](../docs/decisions/0014-object-model.md).
+
 ## Simulation
 
 The preselected comparison is [total source bytes](../docs/decisions/0001-lab.md).

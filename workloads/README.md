@@ -87,7 +87,12 @@ fixed repeat, the relative cases scale with the control's capacity at
 larger tag table reduces usable slots. File comparisons use only 32 MiB.
 A gap counts B requests. It adds no artificial wall-clock sleep.
 
-## Planned workloads
+## Object model workloads
+
+The [5b protocol](../experiments/object-study.md) fixes the generator,
+prices, service windows and resource limits for these two questions.
+The [results](../experiments/object-results.md) retain sparse percentiles
+and censored recovery. Future longer windows require a new registration.
 
 ### Many databases
 

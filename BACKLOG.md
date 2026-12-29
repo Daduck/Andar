@@ -163,15 +163,23 @@ and diagnosis. The performance target remains unresolved across depths.
       and server service time. Calibrate below saturation independently,
       improve Windows A/A precision and extend the recovery window.
       Preserve the [failed 8,000/s gate](experiments/pressure-results.md#supplement-and-limits).
-- [ ] 5b · Simulate remote latency, bandwidth, request pricing, range grouping,
-      retries and failures. Run the multi-database fairness matrix.
-      Compare cost per database at equal aggregate RAM and offered work.
-      Report the worst affected database alongside total throughput.
+- [x] 5b · Reconcile the [multi-database matrix](experiments/object-matrix.md),
+      costs, failures and [worst service](experiments/object-results.md).
+      Keep the reader unchanged. No remote trial.
+- [x] Keep a [fixed dashboard](docs/progress-website.md#research-dashboard)
+      with study pages, network status and the current integration boundary.
 - [ ] 5c · Test an isolated memory cap and Linux direct I/O separately. Record
       alignment support, device counters and unavailable measurements. Verify
       logical outputs on ARM64. Keep guest traffic separate from device evidence.
 
 ## Conditional on evidence
+
+- [ ] Before claiming fairness, register longer windows for quiet tenants
+      and wakeups. Separate priority from admission. Require parity against
+      no report as well as a point report. Retain the sparse counterexample.
+- [ ] If testing larger caches, fix the offers, use a corpus larger than
+      16 GiB and compare 1, 2, 4, 8 and 16 GiB where capacity permits.
+      Report cache metadata, OS residency and cost per protected database.
 
 ### Blood review
 
