@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
 from pathlib import Path
+import socket
 import threading
 import time
 
@@ -95,8 +96,18 @@ class Reader(BaseHTTPRequestHandler):
         pass
 
 
+class DashboardServer(ThreadingHTTPServer):
+    # Windows otherwise allows two HTTP servers to receive the same address.
+    allow_reuse_address = not hasattr(socket, "SO_EXCLUSIVEADDRUSE")
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def listener(studies, port, lan=None, sample=lambda: (0, None, None)):
-    server = ThreadingHTTPServer((str(lan.ip) if lan else "127.0.0.1", port), Reader)
+    server = DashboardServer((str(lan.ip) if lan else "127.0.0.1", port), Reader)
     server.lan, server.studies, server.sample = lan, studies, sample
     return server
 

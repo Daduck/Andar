@@ -5,6 +5,56 @@ Which changes helped or hurt? Can the evidence be reproduced? It covers
 many campaigns over time. The existing per-run HTML report remains available
 offline for detailed simulation analysis.
 
+## Research dashboard
+
+Use one address for the reviewed plan, saved experiments and current
+machine signals. The [dashboard](http://127.0.0.1:8789/) stays separate
+from per-study monitors. The milestone strip records decisions. It is
+maintained with the plan, with no inferred percentage or delivery date.
+The old `/#workers` bookmark opens the saved 5a study when installed.
+
+1. Follow the [5b replay](../experiments/object-results.md#reproduce).
+   Inspect the exported `5b.json` against the publication boundary below.
+   Never pin the private CSV, raw evidence or a worker configuration.
+2. In the review directory create `pins.json` mapping each reviewed study
+   key to the lowercase SHA-256 of its exact JSON bytes. For a single
+   reviewed export run the following from the repository root.
+
+```sh
+python -c "from pathlib import Path; import hashlib,json; p=Path('runs/review'); (p/'pins.json').open('x').write(json.dumps({'5b':hashlib.sha256((p/'5b.json').read_bytes()).hexdigest()}))"
+python -m lab.dashboard runs/review
+```
+
+The reader checks the top-level shape and pins before serving. A pin binds
+an operator review. It cannot sanitize a nested field. Use only trusted
+local projections. Other optional keys are `5a` (pressure), `e6` and `e7`
+(pools), and `4g` (native). Each file uses the corresponding lowercase
+key and a .json suffix. Save version 1 projections with empty campaigns.
+Separate native and pool arrays from a combined monitor before review.
+Restart after replacing reviewed files. Only listed study links appear.
+Saved pages load once. Their worker clocks refer to the captured study.
+
+Loopback is the default. On an approved trusted private LAN the optional
+`--lan` argument takes a specific private host IPv4 address with a /24
+prefix. It adds a listener on that address and requires the same subnet
+and exact Host header. Plain HTTP provides no authentication or encryption.
+Every device on that subnet with network access can read the selected
+results. Keep it off public interfaces. No worker control, credentials,
+directory browsing or firewall changes are required.
+
+The dashboard refreshes status every 30 seconds. A local launcher can
+supply the sample time and two network presence flags in west, south
+order. Unknown, stale and unavailable signals stay distinct from online
+presence. No signal grants permission to run. The standalone command
+shows unknown peers. For a stable user-session deployment, install a
+reviewed copy of dashboard.py, web assets and pinned exports separately
+from a mutable checkout. Update that copy with each reviewed milestone.
+
+For browser verification run the Playwright CLI procedure in
+[AGENTS.md](../AGENTS.md) on port 8789 with `lab/dashboard-browser.js`
+and all five studies installed. It exercises mobile and desktop views,
+both comparison signs, incomplete work, saved links and a lost signal.
+
 ## Run locally
 
 Start `python -m lab serve` at the repository root and open

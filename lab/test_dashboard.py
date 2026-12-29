@@ -45,6 +45,8 @@ class DashboardTests(unittest.TestCase):
 
     def test_routes(self):
         with d.listener({"/5a/progress.json": b"{}"}, 0) as srv:
+            with self.assertRaises(OSError):
+                d.listener({}, srv.server_port)
             worker = threading.Thread(target=srv.serve_forever)
             worker.start()
 

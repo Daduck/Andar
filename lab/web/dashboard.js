@@ -40,6 +40,10 @@ async function overview() {
   async function check() {
     try {
       const data = await read("/status.json");
+      if (location.hash==="#workers" && data.studies.includes("5a")) {
+        location.replace("/5a/#workers");
+        return;
+      }
       const items = studies.filter(([id])=>data.studies.includes(id));
       $("list").replaceChildren(...items.map(([id,title,info])=>{
         const link = el("a",undefined,"row");
@@ -58,6 +62,7 @@ async function overview() {
   }
   await check();
   setInterval(check,30000);
+  window.addEventListener("hashchange",()=>{if (location.hash==="#workers") check();});
   setInterval(()=>{if (Date.now()-last>50000) stale();},5000);
   document.addEventListener("visibilitychange",()=>{if (!document.hidden) check();});
 }
@@ -141,11 +146,6 @@ async function model() {
 }
 if (location.pathname==="/5b/") {
   model().catch(()=>{$("receipt").textContent="Study unavailable. Reload to retry.";});
-} else if (location.hash==="#workers") {
-  location.replace("/5a/#workers");
 } else {
-  window.addEventListener("hashchange",()=>{
-    if (location.hash==="#workers") location.replace("/5a/#workers");
-  });
   overview();
 }
