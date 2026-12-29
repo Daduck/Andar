@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from . import edition, relay
 
@@ -10,7 +10,7 @@ class RelayTests(unittest.TestCase):
     def review(self):
         return dict(budget=dict(checked=1, until=800, tabs=1, standard=True,
                                static_only=True, other=dict(storage=0, reads=0, writes=0)),
-                    host="lab.example.org", team="example.cloudflareaccess.com",
+                    account="a"*32, host="lab.example.org", team="example.cloudflareaccess.com",
                     access=True, no_cache=True, private_routes=True)
 
     @patch("lab.relay.http.client.HTTPSConnection")
@@ -28,6 +28,51 @@ class RelayTests(unittest.TestCase):
             relay.guard(self.review(), 2)
         with self.assertRaises(ValueError):
             relay.guard(self.review(), 800)
+
+    @patch("lab.relay.access_check")
+    @patch("lab.relay.subprocess.run")
+    def test_only_send_to_reviewed_account_while_current(self, execute, access):
+        approval = self.review()
+        url = ("https://api.cloudflare.com/client/v4/accounts/" + approval["account"] +
+               "/r2/buckets/andar-research-status/objects/status.json")
+        sample = dict(version=1, checked=700, studies=list(relay.dashboard.STUDIES),
+                      machines={k: dict(reachable=None, sample=None) for k in ("west", "south", "north")})
+        plan = dict(method="PUT", url=url)
+        with tempfile.TemporaryDirectory() as tmp, patch("lab.relay.time.time") as clock:
+            review = Path(tmp)/"approval.json"
+            status = Path(tmp)/"status.json"
+            raw = edition.encode(sample)
+            status.write_bytes(raw)
+            review.write_bytes(edition.encode(approval))
+            for result, end in [(dict(plan, method="POST"), 710), (dict(plan, url=url+"/extra"), 710),
+                                (dict(plan, url=url.replace("a"*32, "b"*32)), 710), (plan, 800)]:
+                execute.reset_mock()
+                execute.return_value.stdout = edition.encode(result)
+                clock.side_effect = [705, end]
+                with self.assertRaises(ValueError):
+                    relay.relay(status, "cf", review)
+                self.assertEqual(execute.call_count, 1)
+                self.assertEqual(execute.call_args.args[0][-1], "--dry-run")
+            def revoke(*args, **kwargs):
+                review.write_bytes(edition.encode(dict(approval, access=False)))
+                return Mock(stdout=edition.encode(plan))
+
+            execute.reset_mock()
+            clock.side_effect = [705, 710]
+            execute.side_effect = revoke
+            with self.assertRaises(ValueError):
+                relay.relay(status, "cf", review)
+            self.assertEqual(execute.call_count, 1)
+            review.write_bytes(edition.encode(approval))
+            execute.reset_mock()
+            clock.side_effect = [705, 710]
+            execute.side_effect = [Mock(stdout=edition.encode(plan)),
+                                   Mock(stdout=edition.encode(dict(key="status.json", size=len(raw))))]
+            self.assertEqual(relay.relay(status, "cf", review), 700)
+            preview, upload = execute.call_args_list
+            self.assertEqual(preview.args[0], upload.args[0]+["--dry-run"])
+            for call in (preview, upload):
+                self.assertEqual(call.kwargs["env"]["CLOUDFLARE_ACCOUNT_ID"], approval["account"])
 
     @patch("lab.relay.subprocess.run")
     def test_fail_closed(self, execute):

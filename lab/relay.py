@@ -1,7 +1,7 @@
 """An outbound status writer. Uses cf's local R2 simulator unless explicitly activated."""
 import argparse
 import http.client
-import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -10,6 +10,8 @@ import time
 from urllib.parse import urlsplit
 
 from . import cloud_budget, dashboard, edition
+
+BUCKET = "andar-research-status"
 
 
 def access_check(host, team, path):
@@ -26,15 +28,29 @@ def access_check(host, team, path):
 
 
 def guard(review, now):
-    if set(review) != {"budget", "host", "team", "access", "no_cache", "private_routes"}:
+    if set(review) != {"account", "budget", "host", "team", "access", "no_cache", "private_routes"}:
         raise ValueError("cloud review missing")
     cloud_budget.check(review["budget"], now)
     if (not all(review[k] is True for k in ("access", "no_cache", "private_routes"))
+            or not re.fullmatch(r"[a-f0-9]{32}", review["account"])
             or not re.fullmatch(r"[a-z0-9-]+\.cloudflareaccess\.com", review["team"])
             or not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+){2,}", review["host"])):
         raise ValueError("access review missing")
     for path in ("/", "/status.json"):
         access_check(review["host"], review["team"], path)
+
+
+def destination(args, account):
+    """Resolve the same request without sending it. Never inherit another account."""
+    env = dict(os.environ, CLOUDFLARE_ACCOUNT_ID=account, CF_TELEMETRY_DISABLED="1")
+    plan = subprocess.run([*args, "--dry-run"], check=True, env=env,
+                          capture_output=True, timeout=10)
+    target = edition.strict(plan.stdout)
+    expected = (f"https://api.cloudflare.com/client/v4/accounts/{account}"
+                f"/r2/buckets/{BUCKET}/objects/status.json")
+    if not isinstance(target, dict) or target.get("method") != "PUT" or target.get("url") != expected:
+        raise ValueError("unapproved upload destination")
+    return env
 
 
 def relay(status, cli, review=None):
@@ -46,18 +62,27 @@ def relay(status, cli, review=None):
     if len(raw) > 4096:
         raise ValueError("size")
     args = [str(cli), "r2", "objects", "put", "status.json",
-            "--bucket-name", "andar-research-status", "--content-type", "application/json"]
+            "--bucket-name", BUCKET, "--content-type", "application/json"]
     if review is None:
         args.extend(["--local", "--persist-to", str(status.resolve().parent/"r2-local")])
     else:
-        guard(edition.strict(review.read_bytes()), now)
+        approval = edition.strict(review.read_bytes())
+        guard(approval, now)
     with tempfile.TemporaryDirectory() as folder:
         payload = Path(folder)/"status.json"
         payload.write_bytes(raw)
-        proc = subprocess.run([*args, "--file", str(payload)], check=True,
-                              capture_output=True, timeout=25)
-        receipt = json.loads(proc.stdout)
-        if receipt.get("key") != "status.json" or receipt.get("size") != len(raw):
+        args.extend(["--file", str(payload)])
+        env = None
+        if review is not None:
+            env = destination(args, approval["account"])
+            now = time.time()
+            cloud_budget.check(approval["budget"], now)
+            if not 0 <= now-data["checked"] < 120 or edition.strict(review.read_bytes()) != approval:
+                raise ValueError("sample expired or review changed")
+        proc = subprocess.run(args, check=True, env=env, capture_output=True, timeout=25)
+        receipt = edition.strict(proc.stdout)
+        if (not isinstance(receipt, dict) or receipt.get("key") != "status.json"
+                or receipt.get("size") != len(raw)):
             raise ValueError("invalid upload receipt")
     return data["checked"]
 

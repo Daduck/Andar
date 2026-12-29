@@ -157,12 +157,18 @@ cannot support zero incremental spend, keep the deployment local.
    dry-run bytes before releasing them. Keep deployment credentials
    separate from the bucket-scoped writer on the controller.
 5. The relay uses local simulation unless explicitly given `--live-review`
-   with a private JSON path. Its keys are `host`, the full Access `team`
+   with a private JSON path. Its keys are the reviewed 32-character
+   lowercase hexadecimal account ID in `account`, `host`, the full Access `team`
    hostname, verified booleans `access`, `no_cache`, `private_routes` and
    `budget`. The budget holds Unix seconds `checked` and `until` at most
    24 hours apart, integer `tabs`, booleans `standard` and `static_only`,
    plus `other` with forecast `storage` in bytes, `writes` and `reads`.
    Both paths must challenge anonymous requests before each write.
+   For each live sample the relay pins the CLI account in the child
+   environment and checks the dry-run method and exact object URL.
+   The same arguments and environment must be used for the PUT.
+   A changed review or expired sample or budget stops the upload.
+   The destination check cannot establish the bucket's access policy.
 6. Reconcile all served bytes and two successive samples. Stop collection,
    wait for stale status, then verify the archive from another machine
    with the controller offline. Restore collection and confirm recovery.
