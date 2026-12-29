@@ -10,16 +10,18 @@ pages and a separate PostgreSQL control.
 | Trace simulator | Verified locally |
 | Local file reader | Verified locally on Windows, macOS and Linux under WSL2. Immutable snapshots only |
 | PostgreSQL 19 | [Stock pressure study](experiments/pressure-results.md) and [offline fixture pages](experiments/frozen-results.md). No live adapter |
-| Linux I/O | [Guest accounting](experiments/io-results.md) at two memory caps. Device attribution and ARM64 verification open |
+| Linux I/O | [Guest accounting](experiments/io-results.md) at two memory caps. ARM64 file verified. Physical device attribution open |
 | Object storage | [Local cost and service model](experiments/object-results.md) verified. No remote client |
 | Bounded campaigns | Offline runner and [private worker pool](docs/private-pool.md). [Windows and macOS pilot verified](experiments/physical-pilot.md) |
 | Progress website across runs | [Read-only dashboard](docs/progress-website.md#research-dashboard), saved studies and separate live monitors |
 
 The [7a check](experiments/frozen-results.md) recovered all 730 exported
 pages from two disposable PostgreSQL 19 clusters through the Rust reader.
-The [7b diagnostic](experiments/visibility-study.md) found that one scan
-of 222 blocks could use 18 read operations. The next step is to identify
-the ranges and their completions before proposing a live adapter.
+The [7b observer](experiments/observer-results.md) matched all 222 scan
+pages across 18 or 222 operations and replayed 22,320 completed pages
+offline. Three timing controls were noisy. The remaining comparison
+showed a 9.99% median loss. A lower-cost measurement is needed before
+testing a live adapter.
 
 The [5b model](experiments/object-results.md) compared 10, 100 and 1,000
 databases. At 100 databases one strategy saved 36.61% against point reads

@@ -38,10 +38,13 @@ For 5c, 7a and 7b follow the [guest](../experiments/io-results.md#reproduce)
 and [PostgreSQL](../experiments/frozen-results.md#reproduce) instructions.
 Build the frozen Rust example before offline review. Use a fresh output
 directory to reconcile guest counters, reopen pages, challenge damaged
-copies and regenerate the two SQL interval series.
+copies and regenerate the two SQL interval series. To include the
+[range study](../experiments/observer-results.md#reproduce), supply
+its retained journal as shown. Omit the option for historical counters
+alone.
 
 ```sh
-python -m lab.storage_view runs/io runs/width runs/pages runs/original runs/prepared runs/views
+python -m lab.storage_view runs/io runs/width runs/pages runs/original runs/prepared runs/views --journal runs/journal
 ```
 
 Inspect the three exported JSON files. After review, copy them beside
@@ -49,6 +52,9 @@ the other approved projections and pin their exact bytes under keys
 `5c`, `7a` and `7b`. Never serve the source archives, file maps,
 machine identities or SQL output. A guest counter is not a device sample.
 The visibility page reports failed and reconciled intervals separately.
+Its range view adds aggregate operations, faults, signed timing changes
+and cache hits by member. Keep executable hashes, page sequences,
+identifiers, generations and process logs out of the web directory.
 
 Loopback is the default. On an approved trusted private LAN the optional
 `--lan` argument takes a specific private host IPv4 address with a /24

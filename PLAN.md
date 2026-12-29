@@ -66,12 +66,12 @@ Keep each timed candidate and its reference on the same machine.
 | 4g · Implementation cost | Can Blood reproduce the Rust engine and improve local costs? | [Retain Rust](experiments/blood/results.md) after paired Windows comparisons. Qualify changes to file access separately. |
 | 5a · PostgreSQL pressure | Does the problem occur on stock PostgreSQL 19? | Compare lookups alone and with scans under controlled memory pressure, with SQL answers, plans and I/O evidence. |
 | 5b · Storage model and fairness | Which access patterns justify another tier? | [Completed model](experiments/object-results.md). Dense batching saved units, sparse reads overfetched and service parity failed. |
-| 5c · Physical I/O and portability | Do logical improvements survive on independent hardware? | [Linux guest checks](experiments/io-results.md) complete. Verify on ARM64 and separate guest from independently attributed device bytes. |
+| 5c · Physical I/O and portability | Do logical improvements survive on independent hardware? | [Guest counters and ARM64 file](experiments/io-results.md) verified. Independent device attribution remains open. |
 | 6a · Format and manifest | Does a new layout justify migration? | Compare segment sizes and read amplification against v1. Demonstrate exact generation lookup, damage detection and rollback before adopting a format. |
 | 6b · Optional storage tiers | Is a local SSD tier worth its space and complexity? | Compare direct, RAM-only and tiered reads under explicit resource limits. Verify fault recovery locally before considering an opt-in remote trial. |
 | 7a · Frozen pages | Can v1 preserve an exported subset? | [Verified two synthetic fixtures](experiments/frozen-results.md). Keep PostgreSQL authoritative. |
-| 7b · Observed reads | Can the lab account for every relevant block? | Prepared counters match at aggregate level. Trace sync and asynchronous ranges and completions, check coverage and measure overhead. |
-| 7c–e · PostgreSQL integration | Can a bounded subset be observed and served correctly? | Complete the remaining [integration checks](docs/decisions/0003-tiered-roadmap.md#postgresql-integration) and record a separate go/no-go decision. |
+| 7b · Observed reads | Can the lab account for every relevant block? | [Complete on the fixture](experiments/observer-results.md). Replayed 22,320 page completions. Timing qualification failed. |
+| 7c–e · PostgreSQL integration | Can a bounded subset be observed and served correctly? | On hold pending a lower-cost observer. Complete the remaining [integration checks](docs/decisions/0003-tiered-roadmap.md#postgresql-integration) and record a separate go/no-go decision. |
 
 Schedule one study at a time per physical host. The
 [duration study](experiments/precision-results.md) found substantial
@@ -101,10 +101,11 @@ failed on queueing and leaves saturation open.
 The [5b decision](docs/decisions/0014-object-model.md) retains the reader.
 No strategy established equal service across the competing databases.
 The [5c guest result](experiments/io-results.md) isolated memory pressure
-and read width. Independent ARM64 and device checks remain open. The
-[7a and 7b evidence](experiments/frozen-results.md) supports a narrow
-observer study. A count of operations cannot identify the blocks read.
-Follow the [integration decision](docs/decisions/0015-offline-pages.md)
+and read width. The portable file matched on ARM64. Device evidence
+remains open. The [frozen controls](experiments/frozen-results.md)
+and [7b traces](experiments/observer-results.md) cover a limited
+synthetic workload. Three timing controls were noisy and one showed a
+9.99% median loss. Follow the [range decision](docs/decisions/0016-range-observer.md)
 before considering a pass-through adapter. Keep the [dashboard](docs/progress-website.md#research-dashboard)
 on one address and review its milestone text after each decision.
 Use 5a–5c to decide

@@ -170,9 +170,10 @@ and diagnosis. The performance target remains unresolved across depths.
       with study pages, network status and the current integration boundary.
 - [x] 5c · Compare [Linux guest reads](experiments/io-results.md) at two
       memory caps. Verify the alignment control and both counter families.
-- [ ] 5c · Reproduce the portable snapshot digest on native ARM64. Measure
-      device traffic only where independent attribution is available.
-      Keep this open alongside the offline PostgreSQL work.
+- [x] 5c · Verify the portable file on [native ARM64](experiments/io-results.md)
+      and compare the retrieved bytes with Windows.
+- [ ] 5c · Measure physical device traffic only where the test device is
+      isolated and its counters can be attributed independently.
 
 ### PostgreSQL read coverage
 
@@ -180,10 +181,15 @@ and diagnosis. The performance target remains unresolved across depths.
       and generation isolation across two independent PostgreSQL 19 exports.
 - [x] 7b · Record stock [visibility](experiments/visibility-study.md),
       including failed cold attribution and [prepared controls](experiments/visibility-prepared.md).
-- [ ] 7b · Pin a reproducible disposable source build and register a paired
-      observer trial. Match synchronous and asynchronous ranges to terminal
-      outcomes, measure overhead and account for missing events, retries,
-      read-ahead, mutations and invisible hits. Require offline replay.
+- [x] 7b · Match synchronous and asynchronous ranges to outcomes, check
+      recovery, reconcile offline and [measure observer cost](experiments/observer-results.md).
+      Timing qualification failed. Retain all comparisons.
+- [x] Replay the remaining heap reads with two bounded caches, resetting
+      between members. Keep [that control](experiments/observer-reuse.md)
+      separate from live service.
+- [ ] Before 7c, register a quieter stock control and a lower-cost observer.
+      Require complete coverage and the [same limits](experiments/observer-study.md).
+      Keep forwarding on hold under [0016](docs/decisions/0016-range-observer.md).
 
 ## Conditional on evidence
 
