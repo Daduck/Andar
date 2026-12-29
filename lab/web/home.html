@@ -18,19 +18,25 @@
 <div id="home">
   <div class="line"><h1>Research overview</h1><span id="health" role="status">Connecting</span></div>
   <section id="plan" class="hero">
-    <div class="eyebrow">7b complete &nbsp; / &nbsp; 7c on hold</div>
+    <div class="eyebrow">Storage · 7b verified &nbsp; / &nbsp; 7c on hold</div>
     <h2>Read traces verified. Timing still uncertain.</h2>
     <p>AndarDB replayed 22,320 page completions offline. Recording each read slowed the one stable comparison by 10%. The other three were too noisy to judge.</p>
     <p>Next, test a cheaper way to measure reads before connecting an adapter. PostgreSQL still serves every live query.</p>
-    <ol class="track" aria-label="Research milestones">
-      <li><b>1–3</b>Foundation</li><li><b>4</b>Reader</li><li><b>5a</b>SQL control</li><li><b>5b</b>Cost model</li>
-      <li class="next"><b>5c · Open</b>Physical I/O</li><li class="later"><b>6 · Optional</b>Storage tiers</li><li><b>7a</b>Frozen pages</li><li><b>7b</b>Read traces</li>
-    </ol>
+    <p id="milestone"></p>
+    <details class="roadmap">
+      <summary>Roadmap &amp; acceptance checks</summary>
+      <div id="tracks"></div>
+    </details>
   </section>
   <section aria-labelledby="machines">
     <div class="line"><h2 id="machines">Machines</h2><small id="sample"></small></div>
     <div id="fleet" class="cards"></div>
-    <small>Network presence only. Job activity and permission to run are separate checks.</small>
+    <small>A heartbeat confirms contact. Start a job only after a fresh capacity and activity check. Docker reflects the command environment, not a powered-off VM.</small>
+  </section>
+  <section id="history" hidden>
+    <div class="line"><h2>Evidence over time</h2><label>Layer <select id="layer"><option value="">All layers</option></select></label></div>
+    <p>Positive favors the candidate. Each row has its own reference. Ranges show the middle half of paired changes. Dates reflect study reviews.</p>
+    <div id="timeline" class="sheet"></div>
   </section>
   <section id="studies">
     <div class="line"><h2>Experiments</h2><small>Saved results</small></div>
@@ -80,7 +86,7 @@
     <p>Virtual clock only. The model issues 43,000 lookups plus 4,096 report pages unless the report is off. Costs include failed attempts, warmup and drain. Prices are hypothetical units per GET plus 10 per KiB. No real cloud, disk or SQL timing.</p>
   </div>
 </div>
-<footer>AndarDB &nbsp; / &nbsp; Local research lab · Read only</footer>
+<footer>AndarDB &nbsp; / &nbsp; Private research lab · Read only</footer>
 </main>
 </body>
 </html>

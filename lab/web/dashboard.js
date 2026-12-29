@@ -22,52 +22,153 @@ const studies = [
   ["e7","Scaling to three machines","Throughput and machine-hours"],
   ["e6","Sustained experiments","Protected lookups and replication"]
 ];
-function fleet(alive, peers) {
-  const names = [["North","Windows · Coordinator"],["West","Windows · Worker"],["South","macOS · ARM64 worker"]];
-  $("fleet").replaceChildren(...names.map(([name,role], i) => {
-    const card = el("div",undefined,"machine");
-    const state = i ? peers[i-1] : alive;
-    const label = state == null ? "Unknown" : state ? i ? "On tailnet" : "Serving" : "Offline";
-    card.append(el("b",name),el("small",role),el("span",label,"status "+(state ? "good" : state === false ? "bad" : "")));
+const roles = [["North","Windows · Coordinator"],["West","Windows · Worker"],["South","macOS · ARM64"]];
+const reasons = {activity:"Household activity",cpu:"CPU load",display:"Display in use",
+  disk:"Disk space",memory:"Memory pressure",power:"Power or lid",controller:"Serving",
+  unknown:"Activity unknown",busy:"Work detected",idle:"Idle check passed"};
+const age = at => Math.floor(Date.now()/1000)-at;
+const fresh = at => Number.isInteger(at) && age(at)>=-5 && age(at)<180;
+const when = at => new Date(at*1000).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",second:"2-digit"});
+
+function machines(data, current) {
+  $("fleet").replaceChildren(...roles.map(([name,role], i) => {
+    const card = el("article",undefined,"machine");
+    const detail = data?.machines?.[name.toLowerCase()], row = detail?.sample;
+    const signal = current ? detail?.reachable : null;
+    const live = signal===true && fresh(row?.at);
+    const legacy = current && data && !data.machines;
+    const online = legacy ? (i ? data.peers?.[i-1] : true) : signal;
+    const label = live ? "Online" : online===false ? "Offline" :
+      legacy && online ? (i?"On tailnet":"Serving") : row ? "Stale" : "Unknown";
+    card.append(el("b",name),el("small",role),
+      el("span",label,"status "+(live||legacy&&online?"good":online===false?"bad":"")));
+    const body = el("div",undefined,"sample");
+    if (row) body.append(el("small","Last contact · "+when(row.at)));
+    if (live) {
+      body.append(el("strong",reasons[row.reason]||"Unknown"));
+      for (const [title,note,value] of [
+        ["CPU",row.cpu==null?"Unknown":fmt(row.cpu)+"%",row.cpu],
+        [i===2?"Free + inactive":"Available",fmt(row.free/1024)+" / "+fmt(row.total/1024)+" GiB",100*row.free/row.total]]) {
+        const line=el("div",undefined,"gauge");
+        line.append(el("span",title),el("b",note));
+        const meter=el("meter");
+        meter.setAttribute("aria-label",title+" · "+name);
+        meter.max=100;
+        meter.value=value??0;
+        body.append(line);
+        if (value!=null) body.append(meter);
+      }
+      const list=el("div",undefined,"tools");
+      for(const [key,title] of [["rust","Rust"],["python","Python"],["docker","Docker"]]) {
+        const state=row.tools[key];
+        list.append(el("small",title+" · "+state,state==="available"?"good":""));
+      }
+      body.append(list);
+    }
+    const job=row?.job;
+    if (job) {
+      const ended=["failed","finished"].includes(job.state);
+      const state=ended||live&&fresh(job.at)?job.state:"last reported";
+      body.append(el("small",job.study.toUpperCase()+" · "+state+" · "+job.done+"/"+job.total+" · "+when(job.at)));
+    } else if (live) body.append(el("small","No task report"));
+    card.append(body);
     return card;
   }));
 }
+function catalog(ids) {
+  const items = studies.filter(([id])=>ids.includes(id));
+  $("list").replaceChildren(...items.map(([id,title,info])=>{
+    const link = el("a",undefined,"row");
+    link.href = "/"+id+"/";
+    const detail = el("div");
+    detail.append(el("b",title),el("small",info));
+    link.append(el("strong",id.startsWith("e") ? id.toUpperCase() : id), detail);
+    return link;
+  }));
+}
+async function milestones() {
+  const rows=await read("/roadmap.json");
+  $("milestone").textContent=rows.filter(r=>r[2]==="Active")
+    .map(([track,id,,detail])=>track+" · "+id+" · "+detail).join(" · ");
+  for (const track of ["Storage","Platform"]) {
+    const ul=el("ol",undefined,"track");
+    for(const [,id,state,detail] of rows.filter(r=>r[0]===track)) {
+      const li=el("li",undefined,state.toLowerCase());
+      li.append(el("b",id+" · "+state),el("span",detail));
+      ul.append(li);
+    }
+    $("tracks").append(el("h3",track),ul);
+  }
+}
+async function historyView() {
+  const events=await read("/history.json");
+  if (!events.length) return;
+  $("history").hidden=false;
+  const filter=$("layer");
+  for(const name of new Set(events.map(e=>e.layer))) filter.add(new Option(name,name));
+  const draw=()=>{
+    const rows=events.filter(e=>!filter.value||e.layer===filter.value);
+    $("timeline").replaceChildren(...rows.map(e=>{
+      const item=el("div",undefined,"finding");
+      const source=el("a",e.key.toUpperCase()+" · "+e.layer);
+      source.href="/"+e.key+"/";
+      const what=el("div");
+      what.append(source,el("small",e.day));
+      const info=el("div");
+      info.append(el("b",e.title),el("small",e.reference));
+      const result=el("div");
+      if(e.band) result.append(metric("",e.band));
+      result.append(el("small",[e.value,e.verdict].filter(Boolean).join(" · ")));
+      const archive=el("a","Snapshot");
+      archive.href="/history/"+e.key+"/"+e.source+".json";
+      archive.download=e.key+"-"+e.day+".json";
+      what.append(archive);
+      item.append(what,info,result);
+      return item;
+    }));
+  };
+  filter.onchange=draw;
+  draw();
+}
 async function overview() {
-  let last = 0;
-  function stale() {
-    $("health").textContent = "Status stale";
-    $("health").className = "bad";
-    $("sample").textContent = "No current signal";
-    fleet(null, []);
+  let latest=null, seen=0, busy=false, failures=0, timer;
+  function paint() {
+    const current=latest && Date.now()-seen<90000 && (!latest.machines || fresh(latest.checked));
+    $("health").textContent=current?"Connected":"Status stale";
+    $("health").className=current?"good":"bad";
+    $("sample").textContent=latest?.checked?"Checked "+when(latest.checked):"No current signal";
+    machines(latest,current);
   }
   async function check() {
+    if (busy||document.hidden) return;
+    busy=true;
+    clearTimeout(timer);
     try {
-      const data = await read("/status.json");
-      if (location.hash==="#workers" && data.studies.includes("5a")) {
-        location.replace("/5a/#workers");
-        return;
-      }
-      const items = studies.filter(([id])=>data.studies.includes(id));
-      $("list").replaceChildren(...items.map(([id,title,info])=>{
-        const link = el("a",undefined,"row");
-        link.href = "/"+id+"/";
-        const detail = el("div");
-        detail.append(el("b",title),el("small",info));
-        link.append(el("strong",id.startsWith("e") ? id.toUpperCase() : id), detail);
-        return link;
-      }));
-      last = Date.now();
-      $("health").textContent = "Connected";
-      $("health").className = "good";
-      $("sample").textContent = data.checked ? "Checked "+new Date(data.checked*1000).toLocaleTimeString() : "No peer signal";
-      fleet(true, data.peers);
-    } catch { stale(); }
+      const data=await read("/status.json");
+      if (!Array.isArray(data.studies)) throw Error();
+      latest=data;
+      seen=Date.now();
+      failures=0;
+      if (!data.machines) catalog(data.studies);
+    } catch {
+      seen=0;
+      failures++;
+    } finally {
+      busy=false;
+      paint();
+      timer=setTimeout(check,Math.min(300000,30000*2**Math.min(4,failures)));
+    }
   }
+  const route=()=>{if(location.hash==="#workers") location.replace("/5a/#workers");};
+  route();
+  window.addEventListener("hashchange",route);
+  catalog(studies.map(s=>s[0]));
+  milestones().catch(()=>$("tracks").textContent="Roadmap unavailable.");
+  historyView().catch(()=>{$("history").hidden=false;$("timeline").textContent="History unavailable.";});
+  machines(null,false);
+  setInterval(paint,15000);
+  document.addEventListener("visibilitychange",()=>{if (!document.hidden){paint();check();}});
   await check();
-  setInterval(check,30000);
-  window.addEventListener("hashchange",()=>{if (location.hash==="#workers") check();});
-  setInterval(()=>{if (Date.now()-last>50000) stale();},5000);
-  document.addEventListener("visibilitychange",()=>{if (!document.hidden) check();});
 }
 const fmt = (n, digits=1) => n == null ? "—" : n.toLocaleString("en-US",{maximumFractionDigits:digits});
 const pct = n => n == null ? "—" : (n>0?"+":"")+fmt(n,2)+"%";

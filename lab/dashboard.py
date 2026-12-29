@@ -10,6 +10,21 @@ import threading
 import time
 
 WEB = Path(__file__).with_name("web")
+
+
+def roadmap():
+    section = (WEB.parent.parent/"PLAN.md").read_text(encoding="utf-8").split(
+        "### Dashboard milestones\n", 1)[1].split("\n## ", 1)[0]
+    rows = []
+    for line in section.splitlines():
+        if line.startswith(("| Storage |", "| Platform |")):
+            track, step, state, detail = (s.strip() for s in line.strip("|").split("|"))
+            require(state in ("Verified", "Active", "Open", "Planned", "Blocked", "Optional", "Deferred"))
+            rows.append([track, step, state, detail])
+    require(len({(r[0], r[1]) for r in rows}) == len(rows) and len(rows) > 1)
+    return json.dumps(rows, ensure_ascii=False).encode()
+
+
 STUDIES = {"5b": "panels", "5a": "pressure", "4g": "native", "e7": "pools", "e6": "pools",
            "5c": "cells", "7a": "cells", "7b": "cells"}
 ASSETS = {"/"+name: name for name in (
@@ -132,6 +147,14 @@ class Reader(BaseHTTPRequestHandler):
                 data = status(srv.studies, sample)
         elif self.path in srv.studies:
             data = srv.studies[self.path]
+            suffix = ".html" if self.path.endswith("/") else Path(self.path).suffix
+            mime = MIME.get(suffix, mime)
+        elif "/history.json" in srv.studies:
+            return self.send_error(404)
+        elif self.path == "/roadmap.json":
+            data = roadmap()
+        elif self.path == "/history.json":
+            data = b"[]"
         else:
             asset = ASSETS.get(self.path)
             if self.path == "/":

@@ -11,6 +11,17 @@ async page => {
     await page.getByText("Connected",{exact:true}).waitFor();
     expect(await page.locator(".machine").count()===3,"machine count");
     expect(await page.locator(".row").count()===8,"study count");
+    await page.locator(".roadmap summary").click();
+    await page.locator("#tracks .blocked").first().waitFor({timeout:5000});
+    await widthOK();
+    await page.locator(".roadmap summary").click();
+    if (await page.locator("#history").isVisible()) {
+      await page.selectOption("#layer","Model");
+      const history=await page.locator("#timeline").innerText();
+      expect(history.includes("+36.61%")&&history.includes("-38.75%"),"history signs");
+      await page.selectOption("#layer","SQL");
+      expect((await page.locator("#timeline").innerText()).includes("inconclusive"),"ambiguity");
+    }
     await widthOK();
     for (const [key,label] of [["5c","Direct read width"],["7a","365 verified"],["7b","0 of 8 cold"]]) {
       await page.goto(base+"/"+key+"/");
@@ -29,7 +40,7 @@ async page => {
       await widthOK();
     }
     await page.goto(base+"/");
-    await page.locator('[href="/5b/"]').click();
+    await page.locator('#list [href="/5b/"]').click();
     await page.locator("#results").waitFor();
     expect((await page.locator("#changes").innerText()).includes("+36.61%"),"cost");
     await page.selectOption("#reference","interference");
@@ -40,7 +51,7 @@ async page => {
     await page.selectOption("#reference","paired");
     await page.selectOption("#arm","range-512");
     await page.selectOption("#seed","4");
-    await page.locator("summary").click();
+    await page.locator("#model summary").click();
     expect(await page.locator("#pairs tbody tr").count()===5,"five pairs");
     await widthOK();
   }

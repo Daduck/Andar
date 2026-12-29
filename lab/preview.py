@@ -1,0 +1,45 @@
+"""Serve only an integrity-checked edition and a separate, bounded status file."""
+import argparse
+from pathlib import Path
+import re
+
+from . import dashboard as d, edition
+
+
+def routes(root):
+    checks, result = {}, {}
+    allowed = {"index.html", "_headers", "history.json", "roadmap.json"}
+    allowed.update(s[1:] for s in d.ASSETS)
+    allowed.update(f"{s}/{name}" for s in d.STUDIES for name in ("progress.json", "index.html"))
+    for source in root.rglob("*"):
+        path = source.relative_to(root).as_posix()
+        d.require(not source.is_symlink())
+        if not source.is_file():
+            continue
+        d.require(path in allowed or re.fullmatch(r"history/[a-z0-9]+/[a-f0-9]{64}\.json", path))
+        data = source.read_bytes()
+        checks[path] = edition.digest(data)
+        if path != "_headers":
+            result["/"+path.removesuffix("index.html")] = data
+    d.require(allowed <= checks.keys() and root.name == edition.digest(edition.encode(checks)))
+    return result
+
+
+def signal(path):
+    try:
+        return d.read_status(path)
+    except (OSError, ValueError, TypeError):
+        return dict(version=1, checked=1, studies=list(d.STUDIES),
+                    machines={name:dict(sample=None, reachable=None)
+                              for name in ("north", "west", "south")})
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("edition", type=Path)
+    cli.add_argument("status", type=Path)
+    cli.add_argument("--port", type=int, default=8791)
+    args = cli.parse_args()
+    with d.listener(routes(args.edition), args.port, sample=lambda: signal(args.status)) as srv:
+        print("Serving edition on loopback", args.port, flush=True)
+        srv.serve_forever()

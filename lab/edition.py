@@ -135,6 +135,7 @@ def package(roots, approval):
         raise ValueError("missing edition")
     files = {path.lstrip("/"): (d.WEB/name).read_bytes() for path, name in d.ASSETS.items()}
     files["_headers"] = HEADERS.encode()
+    files["roadmap.json"] = d.roadmap()
     home = (d.WEB/"home.html").read_bytes()
     files["index.html"] = home
     archive = (d.WEB/"index.html").read_bytes()

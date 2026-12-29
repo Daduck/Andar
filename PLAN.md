@@ -45,6 +45,7 @@ diagnosis. E3 added a separate ARM64 worker.
 | E5 · Sustained experiments | Compare fixed, random and adaptive choices at equal effort on one host. | Calibrate duration, run independent searches with recovery, track costs, uncertainty, negative results and progress over time in the monitor. |
 | E6 · Sustained two-host experiments | Distribute distinct work and reproduce the same controls independently. | Measure a matched solo control and at least six hours of [two-host availability](experiments/protection-study.md), including recovery tests outside the window. |
 | E7 · Physical scaling | Measure the marginal return on a third worker. | [Verified three six-hour windows](experiments/scale-results.md) and six matched orders. Use three workers for a long queue and two for these fixed short batches. |
+| E8 · Research dashboard | Can the results outlive the controller? | [Private editions](docs/decisions/0017-private-dashboard.md), independent history and verified fleet signals. |
 
 [E4 and 4c](experiments/local-results.md) run on a single physical
 computer. A deterministic sweep and a bounded adaptive search selected
@@ -52,6 +53,30 @@ the same policy. It lost heavily on repeated scans. The engine fast path
 did not establish a robust benefit. Keep the existing defaults and test
 useful reuse and measurement stability before widening the search.
 Keep each timed candidate and its reference on the same machine.
+
+### Dashboard milestones
+
+This table is the source for the two dashboard tracks. Update the state
+and next check here when evidence changes.
+
+| Track | Step | State | Outcome or next check |
+|---|---|---|---|
+| Storage | 1–3 | Verified | Simulator and immutable file reader |
+| Storage | 4 | Verified | Policies compared on independent inputs |
+| Storage | 4g | Deferred | Blood replacement failed qualification |
+| Storage | 5a | Verified | PostgreSQL pressure trials |
+| Storage | 5b | Verified | Object cost and fairness model |
+| Storage | 5c | Open | Attribute physical device bytes |
+| Storage | 6 | Optional | Compare tiers only with evidence |
+| Storage | 7a | Verified | Read frozen pages byte for byte |
+| Storage | 7b | Verified | Trace coverage passed, timing failed |
+| Storage | 7c | Blocked | Qualify a cheaper observer before forwarding |
+| Storage | 7d–e | Planned | Shadow reads and review |
+| Platform | E1–3 | Verified | Local recovery and private pool |
+| Platform | E4–5 | Verified | Bounded search and replication |
+| Platform | E6 | Verified | Sustained campaigns |
+| Platform | E7 | Verified | Three physical machines |
+| Platform | E8 | Active | Verify private hosting, status and recovery |
 
 ## Storage research
 
