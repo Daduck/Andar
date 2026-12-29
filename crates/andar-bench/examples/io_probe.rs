@@ -53,17 +53,23 @@ mod linux {
         })
     }
 
-    fn envelope(index: usize) -> (usize, usize, usize) {
+    fn envelope(index: usize, width: usize) -> (usize, usize, usize) {
         let start = 32 + index * RECORD;
-        let delta = start % ALIGN;
+        let delta = start % width;
         (
             start - delta,
             delta,
-            (delta + RECORD).next_multiple_of(ALIGN),
+            (delta + RECORD).next_multiple_of(width),
         )
     }
 
-    fn pass(file: &File, depth: usize, seed: usize, stride: usize) -> io::Result<usize> {
+    fn pass(
+        file: &File,
+        depth: usize,
+        seed: usize,
+        stride: usize,
+        width: usize,
+    ) -> io::Result<usize> {
         thread::scope(|scope| {
             let jobs: Vec<_> = (0..depth)
                 .map(|lane| {
@@ -72,7 +78,7 @@ mod linux {
                         let mut requested = 0;
                         for i in (lane..COUNT).step_by(depth) {
                             let index = (seed + i * stride) % COUNT;
-                            let (offset, start, len) = envelope(index);
+                            let (offset, start, len) = envelope(index, width);
                             let n = file.read_at(&mut buf.0[..len], offset as u64)?;
                             assert_eq!(n, len.min(LAYOUT.file_bytes() as usize - offset));
                             let record = &buf.0[start..start + RECORD];
@@ -115,7 +121,7 @@ mod linux {
         [process, guest]
     }
 
-    pub fn run() -> io::Result<()> {
+    pub fn run(narrow: bool) -> io::Result<()> {
         let result = std::process::Command::new("./geometry").output()?;
         assert!(result.status.success());
         let meta = String::from_utf8(result.stdout).unwrap();
@@ -136,22 +142,28 @@ mod linux {
             "{}",
             json!({"dev":fields[0],"memory":fields[1],"offset":fields[2],"direct":direct.is_some()})
         );
+        if narrow && (direct.is_none() || fields[1..3] != ["4", "512"]) {
+            return Err(io::Error::other("unsupported direct width"));
+        }
+        let first = if narrow { 59100 } else { 59000 };
         for depth in [1, 16] {
             for stride in [1, 4051] {
-                for seed in 59000..=59005 {
-                    if seed != 59000 && direct.is_none() {
+                for seed in first..=first + 5 {
+                    if seed != first && direct.is_none() {
                         continue;
                     }
                     for side in 0..2 {
-                        let use_direct = seed != 59000 && side == seed % 2;
+                        let candidate = seed != first && side == seed % 2;
+                        let use_direct = narrow || candidate;
+                        let width = if narrow && candidate { 512 } else { ALIGN };
                         let source = if use_direct {
                             direct.as_ref().unwrap()
                         } else {
                             &reference
                         };
-                        pass(&reference, depth, seed, stride)?;
+                        pass(&reference, depth, seed, stride, ALIGN)?;
                         let before = counters(fields[0]);
-                        let requested = pass(source, depth, seed, stride)?;
+                        let requested = pass(source, depth, seed, stride, width)?;
                         let after = counters(fields[0]);
                         println!(
                             "{}",
@@ -167,23 +179,26 @@ mod linux {
 
     #[test]
     fn exact_geometry() {
-        let mut bytes = 0;
-        for i in 0..COUNT {
-            let (base, delta, len) = envelope(i);
-            assert_eq!(base + delta, 32 + i * RECORD);
-            assert_eq!((base % ALIGN, len % ALIGN), (0, 0));
-            assert!(len <= 4 * ALIGN && delta + RECORD <= len);
-            bytes += len;
+        for width in [ALIGN, 512] {
+            let mut bytes = 0;
+            for i in 0..COUNT {
+                let (base, delta, len) = envelope(i, width);
+                assert_eq!(base + delta, 32 + i * RECORD);
+                assert_eq!((base % width, len % width), (0, 0));
+                assert!(len <= 4 * ALIGN && delta + RECORD <= len);
+                bytes += len;
+            }
+            assert_eq!(bytes, COUNT * (PAGE + width));
         }
-        assert_eq!(bytes, COUNT * 3 * ALIGN);
     }
 }
 
 fn main() -> io::Result<()> {
     create()?;
-    if std::env::args().nth(1).as_deref() == Some("measure") {
+    let action = std::env::args().nth(1);
+    if matches!(action.as_deref(), Some("measure" | "width")) {
         #[cfg(target_os = "linux")]
-        return linux::run();
+        return linux::run(action.as_deref() == Some("width"));
         #[cfg(not(target_os = "linux"))]
         return Err(io::Error::other("Linux required"));
     }

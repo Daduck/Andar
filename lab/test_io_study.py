@@ -9,6 +9,16 @@ def rows():
 
 
 class GuestTests(unittest.TestCase):
+    def test_width_has_two_direct_arms(self):
+        obs = rows()
+        for r in obs:
+            length = (68 if r["direct"] else 96)*lab.MIB
+            r.update(direct=True, requested=length, after=[length])
+        self.assertEqual(lab.compare(obs, 0, True)["verdict"], "512 bytes")
+        for r in obs:
+            r["after"] = [96*lab.MIB]
+        self.assertEqual(lab.compare(obs, 0, True)["verdict"], "inconclusive")
+
     def test_order_and_zero_reference(self):
         cell = lab.compare(rows(), 0)
         self.assertEqual(cell["verdict"], "buffered")
