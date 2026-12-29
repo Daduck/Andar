@@ -75,3 +75,8 @@ class ObserverTest(unittest.TestCase):
                 observer.files(path)
         with self.assertRaises(e.Invalid):
             observer.analyze({"cell": b"worker 8 0\n"}, REL, 42, "sync", 8, False)
+
+    def test_incomplete_or_mixed_cache_inputs(self):
+        for pages in ([], [list(range(222))]*4, [[0]*222]*5, [list(range(223))]*5):
+            with self.assertRaises(e.Invalid):
+                observer.replay_cache(None, {}, pages)

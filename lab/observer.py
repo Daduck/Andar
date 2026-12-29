@@ -34,7 +34,23 @@ def files(path):
     return items
 
 
-def evaluate(path, method, width, smoke=False):
+def replay_cache(scratch, report, members):
+    results = []
+    e.require(len(members) == 5, "observed members")
+    for pages in members:
+        e.require(sorted(pages[:222]) == list(range(222)) and
+                  all(0 <= p < 222 for p in pages), "heap warmup")
+        (scratch/"observed.txt").write_text("".join(f"{i}\n" for i in pages))
+        rows = frozen.cached(scratch, dict(report, observations=len(pages)))
+        for row in rows:
+            row["misses"] -= 222
+            e.require(row["misses"] >= 0 and row["hits"]+row["misses"] == len(pages)-222,
+                      "cache coverage")
+        results.append(rows)
+    return results
+
+
+def evaluate(path, method, width, smoke=False, reuse=False):
     data = files(path)
     with tempfile.TemporaryDirectory(dir=path) as temp:
         scratch = Path(temp)
@@ -48,13 +64,15 @@ def evaluate(path, method, width, smoke=False):
             mapping[1663, int(db), int(rel), 0] = (catalog["offsets"][name+".bin"], size)
         heap = int(catalog["mapping"]["fixture"].split("/")[-1])
         e.require(report["heap"] == 222, "unexpected heap")
-        result, indices = analyze(data, mapping, heap, method, width, smoke)
+        result, indices, members = analyze(data, mapping, heap, method, width, smoke)
         (scratch/"pages.bin").write_bytes(raw)
         (scratch/"observed.txt").write_text("".join(f"{i}\n" for i in indices))
         report["observations"] = len(indices)
         frozen.oracle(scratch, report, "pack")
         frozen.oracle(scratch, report, "verify")
         frozen.challenge(scratch, report)
+        if reuse:
+            result["reuse"] = replay_cache(scratch, report, members)
         result.update(replayed=len(indices), unique=len(set(indices)), generation=report["generation"],
                       trace=e.digest(indices))
         return result
@@ -68,7 +86,7 @@ def analyze(data, mapping, heap, method, width, smoke):
                   for name, line in zip(("postgres", "observed"), builds)), "build pair")
     result = dict(method=method, width=width, builds=builds)
     metapage = next(offset for key, (offset, _) in mapping.items() if key[2] != heap)
-    indices, all_events = [], []
+    indices, all_events, members = [], [], []
 
     def events(name):
         groups = ev.parse(data.pop(name+".events"), mapping, width//8)
@@ -140,16 +158,20 @@ def analyze(data, mapping, heap, method, width, smoke):
                 observed = i != 0 and side == i % 2
                 e.require(not groups["prepare"] and (observed or not any(groups.values())),
                           "unexpected preparation or stock events")
+                member = []
                 for j, (reads, hits, _) in enumerate(plans):
                     group = groups[f"pass{j}"]
                     pages = ev.blocks(group, mapping)
                     if observed and j == 0:
                         # The first EXECUTE also plans. Its metapage precedes the heap.
-                        e.require(pages[:1] == [metapage], "warmup metapage")
+                        e.require(pages[:1] == [metapage] and reads == 222, "warmup metapage")
                         pages = pages[1:]
                     e.require(reads+hits == 222 and len(pages) == len(set(pages)) ==
                               (reads if observed else 0) and all(j < 222 for j in pages),
                               "unobserved timed blocks")
+                    member.extend(pages)
+                if observed:
+                    members.append(member)
                 elapsed = sum(p[2] for p in plans[1:])
                 pair.append([elapsed, sum(p[0] for p in plans[1:]), sum(p[1] for p in plans[1:])])
             samples.append(pair)
@@ -158,10 +180,10 @@ def analyze(data, mapping, heap, method, width, smoke):
     result.update(pairs=len(all_events), unresolved=0, prefetch=sum(r.kind == "P" for r, _, _ in all_events),
                   short=sum(r.status == 2 for r, _, _ in all_events),
                   errors=sum(r.status == 4 for r, _, _ in all_events))
-    return result, indices
+    return result, indices, members
 
 
-def study(root, archive=None):
+def study(root, archive=None, reuse=False):
     if archive:
         isolated.prepare(root)
         packet = archive.read_bytes()
@@ -171,7 +193,7 @@ def study(root, archive=None):
         path = root/f"{method}-{width}"
         if archive:
             launch(path, method, width, False, packet)
-        records.append(evaluate(path, method, width))
+        records.append(evaluate(path, method, width, reuse=reuse))
     e.require(len({r["generation"] for r in records}) == 4 and
               len({tuple(r["builds"]) for r in records}) == 1, "series mismatch")
     return records
@@ -181,6 +203,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--run", type=Path, help="reviewed stock and observer build tar")
+    parser.add_argument("--reuse", action="store_true", help="check the post-study LRU histories")
     args = parser.parse_args()
     with slot.exclusive():
-        print(e.encode(study(args.root, args.run)))
+        print(e.encode(study(args.root, args.run, args.reuse)))
