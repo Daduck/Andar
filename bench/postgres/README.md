@@ -105,3 +105,8 @@ use the pinned local image in fresh network-disabled containers. Only
 the synthetic test relation and its index are exported after shutdown.
 The visibility study collects counters and plans. These checks are
 independent of the timing control above.
+
+The [7b source build](../../experiments/observer-results.md#reproduce)
+uses the local image only as a runtime for a reviewed PostgreSQL 19.0
+build pair. Keep the fault injection binary confined to the synthetic
+no-network control. Never install it as a system service.

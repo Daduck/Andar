@@ -108,7 +108,7 @@ for relation I/O. Backend blocks are read bytes divided by 8,192.
   JSON documents. Keep the failed intervals. Preplanning is an explicit
   diagnostic control and cannot represent all application traffic.
 
-## Next observation boundary
+## Observation boundary
 
 The pinned [storage manager](https://github.com/postgres/postgres/blob/REL_19_0/src/backend/storage/smgr/smgr.c#L673-L722)
 dispatches synchronous ranges through smgrreadv and asynchronous ones
@@ -117,16 +117,10 @@ also has caller-side completion handling. An observer must map requests
 and completions separately. Recording only entry, counting operations
 or sampling residency fails the coverage requirement.
 
-Next register a disposable instrumented test build against the same
-source without instrumentation. Include sync and worker, both combining
-limits, short completion, retry, failure and cancellation. Record a
-local request ID, backend, database, tablespace, relation file number,
-fork, first block, requested length, completed length, outcome and
-generation. Account for dropped events separately. Compare the prepared
-cold and warm cases here and preserve original planning intervals.
-Replay eligible pages against a fixed generation. Measure observer
-overhead and establish coverage before 7c. No adapter is authorized by
-an aggregate match.
+The [source build study](observer-results.md) subsequently matched
+requests and completions, exercised all ten fault trials and replayed
+the observed pages offline. It failed the timing criteria. Keep the
+original and prepared controls here for independent comparison.
 
 ## Reproduce
 

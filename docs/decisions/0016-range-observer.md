@@ -1,0 +1,37 @@
+# 0016 · Keep PostgreSQL range tracing diagnostic
+
+Status: accepted for the synthetic 19.0 fixture. Updates the open 7b
+question in [0015](0015-offline-pages.md).
+
+## Decision
+
+Close 7b for the [declared workload](../../experiments/observer-study.md).
+Use storage manager calls for explicit synchronous reads and prefetch.
+For asynchronous handles record staging and the result after shared
+completion processing. A synchronous I/O method can still use the
+handle path. The completing process may differ from the requester.
+Reconcile block counts against the executor after separating planning.
+Keep the stock counter trials as independent controls.
+
+The [results](../../experiments/observer-results.md) explain all declared
+cold ranges and preserve zero-read warm passes. The observer did not
+meet the timing gate. Keep 7c on hold. Continue to let PostgreSQL own
+all live reads, writes, transaction visibility and recovery.
+
+## Alternatives and next decision
+
+* Backend counters and resident sets miss identities, ordering or
+  outcomes. One record at submission cannot distinguish a successful
+  read from a short completion, error or cancellation.
+* A diagnostic record per event is easy to audit. Logging overhead,
+  plan activity and scheduler noise make it unsuitable for ranking
+  implementations in this study. Do not subtract a fixed correction.
+* Next compare a lower-cost capture method against the same stock
+  server in a separately registered test. Keep explicit loss accounting,
+  fault controls and coverage. First require a stable stock comparison.
+  Retain the original thresholds. Do not use a partial trace to infer
+  complete coverage. If stability or cost still fails, defer forwarding.
+* Cache replay on a tiny heap establishes a correctness control.
+  Require a larger working set and equal total memory before proposing
+  a second cache. The [5c portable file check](../../experiments/io-results.md)
+  leaves physical device attribution open.

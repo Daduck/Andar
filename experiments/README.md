@@ -45,6 +45,9 @@ The [5c protocol](io-study.md) and [width control](io-width.md) produced
 [Linux guest results](io-results.md). The same registration covers
 7a. See the [cache control](frozen-cache.md), [stock visibility study](visibility-study.md),
 [prepared follow-up](visibility-prepared.md) and [PostgreSQL results](frozen-results.md).
+The [7b registration](observer-study.md), [range results](observer-results.md)
+and [offline follow-up](observer-reuse.md) cover completions, faults,
+observer cost and remaining cache opportunities.
 
 ## Simulation
 

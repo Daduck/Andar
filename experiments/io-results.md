@@ -3,8 +3,8 @@
 **Decision.** Keep the portable buffered reader. Smaller direct requests
 are a useful lead on this filesystem only. Do not select a new format or
 claim lower physical device traffic or latency. This is one Windows
-x86-64 host with a Linux guest. ARM64 and independent device evidence
-remain open.
+x86-64 host with a Linux guest for all counters. A second host verified
+the portable file on ARM64. Independent device evidence remains open.
 
 ## Buffered and direct
 
@@ -15,6 +15,14 @@ verified all 8,192 records, including the final short envelope at EOF.
 The ordinary v1 reader first checked the generated file. Linux and native
 Windows independently produced SHA-256
 `78783c9fa45f01a129397deb542337b8e5a78a6b0d5925cdb9cde34fd4dbf1ac`.
+
+The independent Apple Silicon run at `5337f52` built the same portable
+generator offline with Rust 1.101.0 for aarch64-apple-darwin. A CRLF
+in the archive checksum list stopped the first preflight before build.
+With LF the same source archive verified and the job exited successfully.
+The newly generated 67,174,432-byte file matched the digest above on
+the worker and after retrieval. Direct byte comparison with the Windows
+file also passed. No Linux direct I/O or timing claim extends to macOS.
 
 The inode reported 4-byte memory and 512-byte offset alignment. An
 unaligned offset returned EINVAL. Both initial arms requested 96 MiB

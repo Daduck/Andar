@@ -1,6 +1,7 @@
 # 0015 · Retain buffered v1 and require range observation
 
 Status: accepted for offline research.
+The [range decision](0016-range-observer.md) resolves the 7b question below.
 
 ## Decisions
 
