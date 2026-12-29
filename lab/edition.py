@@ -1,0 +1,198 @@
+"""Build an immutable private edition from reviewed projections. Never copy a directory."""
+import argparse
+from datetime import date
+import hashlib
+import json
+from pathlib import Path
+import re
+from statistics import quantiles
+import tempfile
+
+from . import dashboard as d
+
+HEADERS = """/*
+  X-Fresh: 1
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Cache-Control: private, no-store
+  X-Robots-Tag: noindex, nofollow
+  Content-Security-Policy: default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
+"""
+
+
+def encode(x):
+    return json.dumps(x, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+
+
+def digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def strict(raw):
+    def pairs(items):
+        data = dict(items)
+        if len(data) != len(items):
+            raise ValueError("duplicate key")
+        return data
+    data = json.loads(raw, object_pairs_hook=pairs)
+    encode(data)
+    return data
+
+
+def fields(data):
+    keys = set()
+
+    def scan(value, path):
+        if isinstance(value, dict):
+            for name, child in value.items():
+                scan(child, path+(name,))
+        elif isinstance(value, list):
+            for child in value:
+                scan(child, path+("[]",))
+        elif isinstance(value, str) and (len(value) > 160 or
+              re.search(r"@|\\|://|^/|\.\./|[0-9a-f]{24}|(?:\d+\.){3}|[\x00-\x1f]", value, re.I)):
+            raise ValueError("unexpected private text")
+        keys.add((path, type(value).__name__))
+
+    scan(data, ())
+    return digest(encode(sorted(keys)))
+
+
+def review(source, approvals, shapes):
+    # A separate exact-byte approval binds every nested key and value.
+    studies = d.read_studies(source)
+    if set(approvals) != set(d.STUDIES) or len(studies) != len(d.STUDIES):
+        raise ValueError("require all eight approved views")
+    results = {}
+    for key, pin in approvals.items():
+        raw = studies[f"/{key}/progress.json"]
+        if len(raw) >= 25*1024**2 or pin != digest(raw):
+            raise ValueError("unapproved study")
+        row = strict(raw)
+        if key == "5a":
+            for host in row["pressure"]["hosts"]:
+                host["revision"] = "reviewed" if host.get("revision") else None
+        if key == "5b":
+            row.pop("digest")
+        if fields(row) != shapes[key]:
+            raise ValueError("unapproved field shape")
+        results[key] = row
+    return results
+
+
+def timeline(studies, dates):
+    """Fixed labels and a separate comparison for each workload and reference."""
+    events = []
+
+    def add(key, layer, title, reference, value, band=None, verdict=None):
+        events.append(dict(key=key, day=dates[key], layer=layer, title=title,
+                           reference=reference, value=value, band=band, verdict=verdict))
+
+    sustained = studies["e6"]["pools"][0]["sustained"]
+    add("e6", "Fleet", "Two-host study", "Six-hour window",
+        f'{len(sustained["campaigns"])} campaigns')
+    for window in studies["e7"]["pools"][0]["scale"]["windows"]:
+        add("e7", "Fleet", "Fixed window", f'{window["size"]} machines · after-cutoff work excluded',
+            f'{window["completed"]} completed')
+    builds = studies["4g"]["native"]
+    add("4g", "File", "Blood vs Rust", "Development cells · two Windows machines",
+        f'{sum(len(b["completed"]) for b in builds if b["study"]=="development")} cells',
+        verdict="Rust retained")
+    for number, host in enumerate(studies["5a"]["pressure"]["hosts"], 1):
+        for row in host["comparisons"]:
+            if (row["stage"], row["condition"], row["clients"]) == ("primary", "pressure", 8):
+                for key, label in (("p99", "Lookup p99"), ("rate", "Throughput")):
+                    s = row[key]
+                    add("5a", "SQL", label, f'Host {number} · 8 clients · scan vs lookup only',
+                        "5 pairs", [s["low"], s["median"], s["high"]], s["outcome"])
+        if not host["rows"]:
+            add("5a", "SQL", f"Host {number}", "No accepted run", "Unavailable")
+    chosen = next(r for r in studies["5b"]["panels"]["db100-d16"] if r["arm"] == "prefer")
+    for metric, title, ref in (("cost", "Modeled cost", "paired"), ("worst", "Worst p99", "interference")):
+        add("5b", "Model", title, "100 databases · priority vs " +
+            ("point reads" if ref=="paired" else "no report"), "5 seeds",
+            chosen[ref]["bands"][metric], "Simulation")
+    cell = next(c for c in studies["5c"]["cells"] if c["narrow"] and c["depth"]==16 and c["stride"]==1)
+    add("5c", "Guest", "Direct bytes", "Scan · depth 16 · 512 B vs 4 KiB rounding",
+        "5 pairs", quantiles(cell["guest"]["changes"], n=4, method="inclusive"), "Guest only")
+    pages = studies["7a"]["cells"]
+    add("7a", "File", "Snapshot verification", "Two frozen exports",
+        f'{sum(c["pages"] for c in pages)} pages')
+    for cache in pages[0]["cache"]:
+        add("7a", "File", "LRU hits", f'{cache["cap"]} MiB · {pages[0]["method"]} residency replay',
+            f'{cache["hits"]} / {cache["hits"]+cache["misses"]}')
+    traces = studies["7b"]["observer"]
+    for row in traces:
+        add("7b", "SQL", "Observer cost", f'{row["method"]} · {row["width"]} KiB vs stock',
+            "5 pairs", row["band"], row["verdict"])
+    add("7b", "File", "Offline replay", "Completed pages · repeats included",
+        f'{sum(r["replayed"] for r in traces):,} pages')
+    return sorted(events, key=lambda x:x["day"], reverse=True)
+
+
+def package(roots, approval):
+    if not roots or len(roots) != len(approval):
+        raise ValueError("missing edition")
+    files = {path.lstrip("/"): (d.WEB/name).read_bytes() for path, name in d.ASSETS.items()}
+    files["_headers"] = HEADERS.encode()
+    home = (d.WEB/"home.html").read_bytes()
+    files["index.html"] = home
+    archive = (d.WEB/"index.html").read_bytes()
+    events, known = [], set()
+    for source, record in zip(roots, approval):
+        if set(record) != {"pins", "dates", "shapes"} or set(record["dates"]) != set(d.STUDIES):
+            raise ValueError("manifest")
+        dates = record["dates"]
+        if any(date.fromisoformat(v).isoformat() != v for v in dates.values()):
+            raise ValueError("review date")
+        studies = review(source, record["pins"], record["shapes"])
+        changed = set()
+        for key, study in studies.items():
+            raw = encode(study)
+            fingerprint = digest(raw)
+            files[key+"/progress.json"] = raw
+            files[key+"/index.html"] = home if d.STUDIES[key] in ("cells", "panels") else archive
+            if (key, fingerprint) not in known:
+                known.add((key, fingerprint))
+                changed.add(key)
+                files[f"history/{key}/{fingerprint}.json"] = raw
+        for event in timeline(studies, dates):
+            key = event["key"]
+            if key in changed:
+                event["source"] = digest(files[key+"/progress.json"])
+                events.append(event)
+    files["history.json"] = encode(sorted(events, key=lambda item:item["day"], reverse=True))
+    return files
+
+
+def install(files, out):
+    checks = {name:digest(raw) for name, raw in files.items()}
+    release = digest(encode(checks))
+    out.mkdir(parents=True, exist_ok=True)
+    target = out/release
+    if not target.exists():
+        with tempfile.TemporaryDirectory(dir=out) as folder:
+            stage = Path(folder)/"site"
+            for name, raw in files.items():
+                dest = stage/name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(raw)
+            stage.rename(target)
+    actual = {}
+    for p in target.rglob("*"):
+        if p.is_symlink():
+            raise ValueError("unexpected link")
+        if p.is_file():
+            actual[p.relative_to(target).as_posix()] = digest(p.read_bytes())
+    if actual != checks:
+        raise ValueError("changed edition")
+    return target
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("review", type=Path)
+    cli.add_argument("out", type=Path)
+    cli.add_argument("sources", type=Path, nargs="+")
+    args = cli.parse_args()
+    print(install(package(args.sources, strict(args.review.read_bytes())), args.out))
