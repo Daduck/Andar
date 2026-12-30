@@ -12,7 +12,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def count(raw, counter, limit):
+def count(raw, counter, limit, *, overlap=None):
     """Read the fixed A1 byte offsets directly. Exclude planning, warmup and answer."""
     cursor = 0
     counts = []
@@ -27,6 +27,8 @@ def count(raw, counter, limit):
             require(not pending and step == next(markers, None), "step order")
             if step.startswith("pass") and step != "pass0":
                 counts.append([0]*limit)
+                if overlap is not None:
+                    overlap.append(dict(starts=0, overlapping=0, peak=0, sequence=hashlib.sha256()))
             cursor = end + 1
             continue
         tag = raw[cursor:cursor+4]
@@ -39,6 +41,12 @@ def count(raw, counter, limit):
         if tag == b"A1BA":
             require(identity not in pending and not (status or done or size), "begin")
             pending[identity] = target
+            if overlap is not None and step.startswith("pass") and step != "pass0":
+                row = overlap[-1]
+                row["starts"] += 1
+                row["overlapping"] += len(pending) > 1
+                row["peak"] = max(row["peak"], len(pending))
+                row["sequence"].update(raw[cursor+40:cursor+48])
         else:
             require(pending.pop(identity, None) == target, "unpaired completion")
             require(status == 1 and 1 <= done == length <= limit and size == done*8192, "completion")
@@ -47,10 +55,13 @@ def count(raw, counter, limit):
         cursor += 64
     require(not pending and len(tickets) == counter and step == "answer" and len(counts) == 32,
             "incomplete scan")
+    if overlap is not None:
+        for sample in overlap:
+            sample["sequence"] = sample["sequence"].hexdigest()
     return counts
 
 
-def check(root, report):
+def check(root, report, *, overlap=False):
     cells = report["cells"]
     expected = [(m, w) for m in ("sync", "worker") for w in (8, 128)]
     study = json.loads((root/"request.json").read_bytes())["stage"]
@@ -60,6 +71,7 @@ def check(root, report):
     require([(r["method"], r["width"]) for r in cells] == expected, "cells")
     sizes, heap = ([16], 4425) if study != "widths" else ([2, 4, 8, 16], 1770)
     rejected = set()
+    traces = {}
     pages = operations = passes = 0
     for cell in cells:
         method, width = cell["method"], cell["width"]
@@ -74,7 +86,10 @@ def check(root, report):
                     label = f"{profile}-{mb}-0"
                     raw = archive.extractfile(label+".events").read()
                     counter, = struct.unpack("<I", archive.extractfile(label+".count").read())
-                    rows = count(raw, counter, width//8)
+                    samples = [] if overlap else None
+                    rows = count(raw, counter, width//8, overlap=samples)
+                    if overlap:
+                        traces[f"{method}-{width}-{mb}-{profile}"] = samples
                     reference = cell["buffers"][str(mb)][profile]
                     require(rows == reference["histograms"], "request histogram")
                     for row, reads in zip(rows, reference["profile"], strict=True):
@@ -89,12 +104,17 @@ def check(root, report):
                         passes += 1
     eligible = sorted(set(sizes)-rejected)
     require(eligible == report["eligible_mib"], "decision")
-    return dict(passes=passes, operations=operations, pages=pages, eligible_mib=eligible)
+    result = dict(passes=passes, operations=operations, pages=pages, eligible_mib=eligible)
+    if overlap:
+        result["overlap"] = traces
+    return result
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("root", type=Path)
     cli.add_argument("report", type=Path)
+    cli.add_argument("--overlap", action="store_true", help="count starts with an earlier open request")
     args = cli.parse_args()
-    print(json.dumps(check(args.root, json.loads(args.report.read_bytes())), sort_keys=True))
+    result = check(args.root, json.loads(args.report.read_bytes()), overlap=args.overlap)
+    print(json.dumps(result, sort_keys=True))

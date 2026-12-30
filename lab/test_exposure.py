@@ -110,6 +110,25 @@ class ExposureTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 count(bad, 64, 1)
 
+    def test_open_requests_follow_append_order_and_exclude_warmup(self):
+        def other(phase, ticket):
+            row = bytearray(record(phase, ticket))
+            row[8] += 1
+            row[40] += 1
+            return bytes(row)
+
+        steps = [b"STEP prepare\n", b"STEP pass0\n", record(b"B", 1), record(b"E", 2)]
+        for i in range(32):
+            t = i*4+3
+            a, b = record(b"E", t+1), other(b"B", t+2)
+            steps.extend([f"STEP pass{i+1}\n".encode(), record(b"B", t),
+                          *((b, a) if i % 2 else (a, b)), other(b"E", t+3)])
+        rows = []
+        self.assertEqual(count(b"".join(steps)+b"STEP answer\n", 130, 1, overlap=rows), [[2]]*32)
+        self.assertEqual([r["overlapping"] for r in rows], [0, 1]*16)
+        self.assertEqual([r["peak"] for r in rows], [1, 2]*16)
+        self.assertEqual(len({r["sequence"] for r in rows}), 1)
+
     def test_widths_are_weighted_by_pages_on_each_measured_pass(self):
         def completed(*lengths):
             return [(SimpleNamespace(done=n), False, False) for n in lengths]
