@@ -124,3 +124,44 @@ Require all 24 stock pairs to match work, satisfy the larger exposure
 floors and differ by at most 5% relative to the first member. Record
 the complete reports twice offline. Only a separate review can approve
 a candidate study. The six historical failures remain part of the record.
+
+## Reproduce
+
+Use the [binary packet and reference journal](observer-binary.md#reproduce)
+from 7b.1 and a clean, locked build. The examples use fresh output
+directories. Only commands with `--run` start disposable containers.
+Do not run a timing study alongside other work on the same host.
+For a separate offline host, include the workspace manifests, lockfile,
+crates, `policies/candidate.rs`, `lab/` and `bench/observer/check_widths.py`
+from the pinned revision. Transfer only the required synthetic journals
+and reports alongside the sources. Verify checksums before replay and
+build the Rust reader natively on that host.
+
+```sh
+cargo build --locked --release -p andar-core --example frozen
+python -m lab.exposure widths runs/widths runs/capture --run runs/binary-build/binary.tar
+python -m lab.exposure million runs/million runs/capture --run runs/binary-build/binary.tar
+```
+
+For each journal replay twice with new output names. Compare the full
+reports byte for byte. Repeat the commands below with `widths` in place
+of `million` for the first matrix. The standalone recount checks request
+lengths directly against the binary records. It does not replace the
+SQL, recovery or Rust checks.
+
+```sh
+python -m lab.exposure million runs/million runs/capture > runs/million-a.json
+python -m lab.exposure million runs/million runs/capture > runs/million-b.json
+python bench/observer/check_widths.py runs/million runs/million-a.json
+```
+
+The following **opt-in stock study is pending**. The first command
+revalidates the million-row journal before launch. The second runs
+offline and must reproduce the recorded width digest. Inspect each
+pair and require `passed` to be true. Never rerun a noisy pair to
+replace a result.
+
+```sh
+python -m lab.exposure million-stock runs/million-stock runs/capture --width-journal runs/million --run runs/binary-build/binary.tar
+python -m lab.exposure million-stock runs/million-stock runs/capture --width-journal runs/million
+```

@@ -57,6 +57,8 @@ and 56,640 cold requests at that limit. The configured maximum alone
 does not establish coverage of multi-page operations. Before more timing,
 register a separate untimed check of actual request widths, working set
 and buffer size. Keep the stability limits and require sustained reads.
+The [subsequent study](observer-widths.md) found a suitable million-row
+fixture and preserved this failed control.
 
 ## Independent controls
 

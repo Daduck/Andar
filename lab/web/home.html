@@ -20,8 +20,8 @@
   <section id="plan" class="hero">
     <div class="eyebrow">Storage · 7b verified &nbsp; / &nbsp; 7c on hold</div>
     <h2>Read traces verified. Timing still uncertain.</h2>
-    <p>The larger table kept reads active. Six of 24 comparisons between identical PostgreSQL builds varied by more than 5%. The cost of binary capture remains unknown.</p>
-    <p>Next, check whether PostgreSQL actually combines pages into larger reads. PostgreSQL still serves every live query.</p>
+    <p>At 400,000 rows, six of 24 comparisons between identical PostgreSQL builds varied by more than 5%. The cost of binary capture remains unknown.</p>
+    <p>With one million rows, PostgreSQL combined up to three pages per read. Next, check timing stability on that workload. PostgreSQL still serves every live query.</p>
     <p id="milestone"></p>
     <details class="roadmap">
       <summary>Roadmap &amp; acceptance checks</summary>

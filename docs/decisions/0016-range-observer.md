@@ -37,6 +37,15 @@ restored sustained reads. Six of 24 stock pairs still failed and the
 Retain the hold. Require observed multi-page requests in the intended
 wide workload before another timing study.
 
+The [width study](../../experiments/observer-widths.md) rejected all
+four buffer sizes for 400,000 rows. With one million rows and 16 MiB
+of shared buffers, every measured wide scan exercised combined requests.
+The maximum observed length was three pages despite a sixteen-page
+limit. Use this fixture for the next stock-only comparison. Require
+per-scan agreement with the untimed reference in addition to the
+original stability criteria. Never describe these results as sustained
+128 KiB reads or evidence for forwarding.
+
 * Backend counters and resident sets miss identities, ordering or
   outcomes. One record at submission cannot distinguish a successful
   read from a short completion, error or cancellation.

@@ -229,9 +229,15 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] Verify [sustained and cold reads](experiments/observer-exposure-results.md),
       stock stability and binary correctness. Six of 24 stock pairs failed.
       Keep the negative result and skip candidate timing.
-- [ ] Before another cost study, verify actual multi-page exposure at the
-      larger read limit. Register the working set, buffer sizes and a
-      stable stock control. Keep forwarding on hold under
+- [x] Measure [actual request widths](experiments/observer-widths.md)
+      across four buffer sizes. Retain the failed sweep. Verify the
+      million-row follow-up by independent recount and ARM64 replay.
+- [x] Register and implement the stock-only control with an offline
+      width check and per-scan comparison against the same workload.
+- [ ] Run the [24 stock pairs](experiments/observer-widths.md#next-stock-control)
+      on the quiet original controller. Replay twice. Require matched
+      scans and stable times before a separate cost study. Keep forwarding
+      on hold under
       [0016](docs/decisions/0016-range-observer.md).
 
 ## Conditional on evidence

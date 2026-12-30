@@ -23,7 +23,10 @@ The [7b observer](experiments/observer-results.md) matched all 222 scan
 pages across 18 or 222 operations and replayed 22,320 completed pages
 offline. Three timing controls were noisy. The remaining comparison
 showed a 9.99% median loss. A lower-cost measurement is needed before
-testing a live adapter.
+testing a live adapter. The [million-row follow-up](experiments/observer-widths.md)
+exercised multi-page reads in all 128 scans at the wider limit. The
+other 128 scans used only single-page reads. The largest observed
+request was 24 KiB with a 128 KiB limit. Timing remains unqualified.
 
 The [5b model](experiments/object-results.md) compared 10, 100 and 1,000
 databases. At 100 databases one strategy saved 36.61% against point reads
