@@ -7,6 +7,46 @@ from . import edition as ed
 
 
 class EditionTests(unittest.TestCase):
+    @staticmethod
+    def followup():
+        return dict(day="2026-12-30", cells=[
+            dict(method=m, width=w, noise=[0, 5, 5.01], matched=[True]*3,
+                 records=12, pairs=5, faults=2, replayed=13)
+            for m in ("sync", "worker") for w in (8, 128)])
+
+    def test_followup_threshold_and_coverage(self):
+        extra = self.followup()
+        extra["cells"][0]["matched"][0] = False
+        stock, binary = ed.observer_updates(extra, "2026-12-29", "test")
+        self.assertEqual(stock["value"], "5 of 12 pairs failed")
+        self.assertEqual(binary["value"], "52 pages")
+        self.assertEqual(binary["verdict"], "No candidate timing")
+        self.assertIsNone(stock["band"])
+        with self.assertRaises(ValueError):
+            ed.observer_updates(extra, "2026-12-31", "test")
+        for bad in (dict(records=11), dict(noise=[1]), dict(matched=[True, 1, True]),
+                    dict(width=16), dict(build="private")):
+            broken = self.followup()
+            broken["cells"][0].update(bad)
+            with self.assertRaises(ValueError):
+                ed.observer_updates(broken, "2026-12-29", "test")
+
+    def test_followup_preserves_original_snapshot_and_date(self):
+        before = {"7b": dict(observer=[1])}
+        after = {"7b": dict(observer=[1], followup=self.followup())}
+        record = dict(pins={}, shapes={}, dates={"7b": "2026-12-29"})
+        with patch.dict(ed.d.STUDIES, {"7b": "cells"}, clear=True), \
+                patch.object(ed, "review", side_effect=[before, after, after]), \
+                patch.object(ed, "timeline", side_effect=lambda _, dates: [
+                    dict(key="7b", day=dates["7b"])]):
+            files = ed.package([None]*3, [record]*3)
+        history = ed.strict(files["history.json"])
+        self.assertEqual([r["day"] for r in history], ["2026-12-30"]*2+["2026-12-29"])
+        for row, expected in zip(history, [after, after, before]):
+            raw = files[f'history/7b/{row["source"]}.json']
+            self.assertEqual(ed.strict(raw), expected["7b"])
+            self.assertEqual(ed.digest(raw), row["source"])
+
     def test_checkout_line_endings(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(ed.d, "WEB", Path(folder)):
             for newline in (b"\n", b"\r\n"):

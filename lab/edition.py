@@ -140,6 +140,37 @@ def timeline(studies, dates):
     return sorted(events, key=lambda x:x["day"], reverse=True)
 
 
+def observer_updates(followup, original_day, source):
+    if set(followup) != {"day", "cells"}:
+        raise ValueError("follow-up fields")
+    day, rows = followup["day"], followup["cells"]
+    if date.fromisoformat(day).isoformat() != day or day < original_day:
+        raise ValueError("follow-up review date")
+    if [(r["method"], r["width"]) for r in rows] != [
+            (m, w) for m in ("sync", "worker") for w in (8, 128)]:
+        raise ValueError("follow-up cells")
+    failures = 0
+    for row in rows:
+        if (set(row) != {"method", "width", "noise", "matched", "records", "pairs", "faults", "replayed"} or
+                any(type(row[k]) is not list or len(row[k]) != 3 for k in ("noise", "matched")) or
+                any(type(n) not in (int, float) or n < 0 for n in row["noise"]) or
+                any(type(m) is not bool for m in row["matched"]) or
+                any(type(row[k]) is not int or row[k] <= 0
+                    for k in ("records", "pairs", "faults", "replayed")) or
+                row["records"] != 2*row["pairs"] + row["faults"]):
+            raise ValueError("follow-up counts")
+        failures += sum(n > 5 or not matched for n, matched in zip(row["noise"], row["matched"]))
+    common = dict(key="7b", day=day, source=source, band=None)
+    return [
+        dict(common, layer="SQL", title="7b.1 · Stock stability",
+             reference="64 scans · same work and at most 5% variation",
+             value=f"{failures} of 12 pairs failed", verdict="Unstable" if failures else "Stable"),
+        dict(common, layer="File", title="7b.1 · Binary capture",
+             reference="Offline replay · four correctness checks",
+             value=f'{sum(r["replayed"] for r in rows):,} pages', verdict="No candidate timing"),
+    ]
+
+
 def package(roots, approval):
     if not roots or len(roots) != len(approval):
         raise ValueError("missing edition")
@@ -163,10 +194,18 @@ def package(roots, approval):
             fingerprint = digest(raw)
             files[key+"/progress.json"] = raw
             files[key+"/index.html"] = home if d.STUDIES[key] in ("cells", "panels") else archive
+            files[f"history/{key}/{fingerprint}.json"] = raw
+            # Archive the complete review, but date the two investigations independently.
+            if key == "7b" and "followup" in study:
+                base = study.copy()
+                extra = base.pop("followup")
+                if ("7b.1", fingerprint) not in known:
+                    events.extend(observer_updates(extra, dates[key], fingerprint))
+                    known.add(("7b.1", fingerprint))
+                fingerprint = digest(encode(base))
             if (key, fingerprint) not in known:
                 known.add((key, fingerprint))
                 changed.add(key)
-                files[f"history/{key}/{fingerprint}.json"] = raw
         for event in timeline(studies, dates):
             key = event["key"]
             if key in changed:
