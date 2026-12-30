@@ -31,3 +31,50 @@ advance across each probe and the sum of their deltas to agree with
 scheduled backend CPU within 20 ms per group and per whole run. Check
 the reported resolution against the earlier gaps. Truncation does not
 bound sampling bias or kernel accounting error.
+
+## Resolution result
+
+The probe at 66fe5ff passed for both methods. In milliseconds the
+backend readings were as follows. The last column is the largest
+absolute discrepancy between the tick sum and scheduled CPU across
+the four groups.
+
+| Method | User | Kernel | Scheduled | Largest group discrepancy |
+|---|---:|---:|---:|---:|
+| sync | 580 | 10 | 590.1293 | 6.8941 |
+| worker | 620 | 150 | 774.9484 | 6.1243 |
+
+Three sync groups registered zero kernel ticks. This cannot exclude
+sub-tick kernel work. The previous synchronous gaps were larger than
+40 ms, so a clear difference may be detectable over 32 scans. This
+does not guarantee a result for any particular pair.
+
+## Protocol before timed capture
+
+**Primary question.** Do additional user-mode ticks dominate in a
+strict majority of synchronous pairs over 5%? Compare identical
+stock builds. Use a single new [eight-scan matrix](observer-groups.md#fixed-schedule)
+on one fresh boot. Preserve four cells, two profiles, three pairs,
+restarts, 16 MiB shared buffers, one excluded warmup and all 32 scans.
+Require same-boot width and untimed CPU group qualification, 144 host
+boundaries, per-scan agreement, two guest replays, an independent
+recount and ARM64 verification. Keep the two-CPU, 512 MiB, 900-second
+and 128 MiB limits per cell. Do not retry measured pairs or time a
+candidate. Keep previous reports separate.
+
+For each pair whose absolute SQL change exceeds 5% of the first
+member, orient all differences as slower SQL member minus faster.
+Require scheduled backend CPU to increase by more than 20 ms.
+Call the split user-led only if the user increase exceeds the kernel
+increase by more than 40 ms. Use the symmetric rule for kernel-led.
+Otherwise retain an unresolved pair in the denominator. A tie or no
+synchronous failures gives no positive finding. Report worker-mode
+pairs separately. Also report total user and kernel ticks by method
+and read limit for every backend, even if timing is stable. Keep
+I/O workers separate, including their first-sighting counters.
+
+Enforce the probe reconciliation limit on every backend group and
+whole member. Report the maximum residual. The thresholds are
+resolution checks, not confidence intervals. The counters cover
+client gaps and cold evictions. SQL sums cover execution only.
+Do not attribute the split to specific functions or system calls.
