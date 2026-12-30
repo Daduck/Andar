@@ -42,7 +42,12 @@ The [CPU study](experiments/observer-cpu.md#result) was rejected when
 a worker start shared a clock tick with the previous snapshot. Five
 of 24 pairs exceeded 5%. In three of four worker-mode failures the
 backend recorded a larger increase in kernel time than in user time.
-Timing remains unqualified.
+The [untimed read-limit study](experiments/observer-limits.md#result)
+tracked 11 new workers across 240 snapshots. With a 128 KiB limit
+instead of 8 KiB, backend kernel CPU fell while worker kernel CPU
+rose beyond the counter thresholds in 22 of 24 pairs. The largest
+observed read in the separate reference was 24 KiB.
+SQL timing and observer cost remain unqualified.
 
 The [5b model](experiments/object-results.md) compared 10, 100 and 1,000
 databases. At 100 databases one strategy saved 36.61% against point reads

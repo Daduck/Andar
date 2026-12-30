@@ -252,14 +252,18 @@ and diagnosis. The performance target remains unresolved across depths.
       on a disposable fixture. Preserve the [rejected study](experiments/observer-cpu.md#result)
       and verify the single tied start independently. Only one sync
       pair exceeded 5%. The source of variation remains open.
-- [ ] Before further timing, test an untimed worker boundary check.
-      Cover starts immediately before, within and just after the closing
-      tick, lost identities and a worker appearing during enumeration.
-      Require agreement between both readers. Keep ambiguous cases rejected.
-- [ ] On untimed stock inputs, test whether backend kernel CPU and
-      separate I/O worker CPU shift with the read limit. Alternate the
-      order of 8 and 128 KiB and verify matching read counts. Register
-      the budget, comparison and interpretation before running.
+- [x] [Check worker starts](experiments/observer-limits.md#snapshot-coverage)
+      around the closing tick. Both readers agreed on 240 snapshots
+      and 11 new workers. Keep ambiguous starts rejected.
+- [x] [Alternate 8 and 128 KiB](experiments/observer-limits.md#result)
+      with equal page counts and no SQL timing. The registered CPU
+      pattern occurred in 22 of 24 pairs across both orders.
+- [ ] Test whether fewer completions explain the CPU pattern. First
+      check which intermediate limit changes the actual request mix.
+      Register an untimed comparison with matched page counts and
+      balanced order. Keep instrumented and stock evidence separate.
+- [ ] Design a separate stock timing control without the added client
+      pause. Retain the original 5% rule and host activity checks.
       Keep forwarding on hold under
       [0016](docs/decisions/0016-range-observer.md).
 

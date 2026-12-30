@@ -85,6 +85,15 @@ may retain that first lifetime reading with an unknown start offset.
 Require the independent reader to reproduce the rejection. Account
 for backend and worker CPU separately and keep the original SQL gate.
 
+The [untimed limit study](../../experiments/observer-limits.md#result)
+repeated the identity census and held the client until a later tick.
+All 240 snapshots agreed and 11 new workers were observed. Adopt
+this check for untimed diagnostics only. A worker can start during
+the pause and a short-lived process can escape both observations.
+Keep rejecting ambiguous evidence. The extra pause changes the
+workload, so do not import it into SQL timing or infer a new read
+limit from the observed CPU changes. Phase 7c remains blocked.
+
 * Backend counters and resident sets miss identities, ordering or
   outcomes. One record at submission cannot distinguish a successful
   read from a short completion, error or cancellation.

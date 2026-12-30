@@ -102,3 +102,87 @@ uses the endpoints directly. For a worker present at warmup it
 subtracts the warmup reading. For a later arrival it uses only the
 last lifetime reading. Both require continuous identity after first
 observation. Each pair remains in the order in which it was observed.
+
+## Result
+
+The untimed study at 34aeb46 met the registered criterion in **22 of
+24 pairs**, including at least five of six in each order and profile.
+At 128 KiB the backend spent less CPU time in kernel mode while the
+I/O workers generally spent more. This describes CPU accounting on
+one guest. It does not show that the same work migrated between
+processes, identify a system call or establish a SQL speedup.
+
+The table shows median paired changes in kernel ticks per 32 scans
+(128 KiB minus 8 KiB). Each tick represents 10 ms. The final column
+counts pairs that cleared both resolution thresholds.
+
+| Profile | First limit KiB | Backend | I/O workers | Both |
+|---|---:|---:|---:|---:|
+| Stream | 8 | -95 | +22 | 6/6 |
+| Stream | 128 | -98 | +23.5 | 5/6 |
+| Cold | 8 | -103.5 | +25.5 | 6/6 |
+| Cold | 128 | -110 | +21.5 | 5/6 |
+
+Across all 24 pairs the median backend change was -985 ms and the
+median I/O worker change was +235 ms. The backend decrease exceeded
+two ticks in every pair. In the two exceptions to the joint pattern,
+worker kernel time fell by five ticks in one cold pair and rose by
+only two ticks in one stream pair. Both ran the wider limit first.
+
+### Snapshot coverage
+
+The preflight passed. Both enumerations agreed at all 240 stock
+snapshots. The client resumed one or two ticks after each close.
+All 11 new worker starts were strictly later than the previous close,
+including one just one tick later. Two shared a tick with the client
+release. Their order relative to that release is unknown. The boundary
+is the closed census, so both belong to the subsequent interval.
+No earlier tie was reclassified. First sightings by group numbered
+2, 3, 4 and 2. No group recorded throttling. Maximum backend CPU
+reconciliation error was 14.3309 ms, within the 20 ms limit.
+
+The host recorded 1,183 samples across 144 matching receipts. Its
+largest gap was 212 ms. All 1,536 stock page counts matched their
+references. Each stream member read 124,704 pages and each cold
+member read 141,600.
+
+### Exploratory checks
+
+All 11 starts occurred in five members at 8 KiB. Of the five affected
+pairs, three met the joint criterion. All 19 pairs without observed
+growth met it. Worker creation alone cannot account for this pattern.
+These subgroups were selected after capture and remain descriptive.
+
+Summing kernel ticks across backend and I/O workers within each member
+gave a decrease in all 24 pairs, with a median pairwise decrease of
+765 ms. The wider limit also had lower total scheduled CPU in all
+24 pairs. Process times can overlap, and other tasks are outside the
+sum. The extra sampling pause also affects execution.
+
+| Limit KiB | Backend user ticks | Backend kernel ticks | Worker user ticks | Worker kernel ticks |
+|---|---:|---:|---:|---:|
+| 8 | 4,181 | 4,616 | 1,467 | 2,145 |
+| 128 | 3,909 | 2,201 | 766 | 2,643 |
+
+Each row totals 24 members. In the separate instrumented reference,
+the same page counts required 41,611 stream and 47,232 cold read
+completions at the wider limit, versus 124,704 and 141,600 at 8 KiB.
+The largest completion was 24 KiB. These counts suggest that fewer
+requests could matter. The stock pairs provide page counts only.
+They cannot confirm the exact request mix or physical device traffic.
+
+### Verification
+
+The guest replayed the raw journals twice and matched the provisional
+report. The ARM64 verifier reproduced all four files byte for byte and
+matched the external host transcript. Its independent reader rejected
+four separate altered copies with a changed read limit, a changed
+kernel tick, a reversed verdict and a truncated host transcript.
+These SHA-256 values include the final newline.
+
+| Report | SHA-256 |
+|---|---|
+| Preflight | `0e3adc2a1dd47c893fbe806efddf1a2b66916d56b91a5f90aaa252defe9b14c0` |
+| Width | `46f64235f767f183692af6c469635db7bab9cc993691cabb65ea0ed79f9fedf5` |
+| Stock limits | `2092c32248f72375f412415a88e3ffa4eef3ac72bbf440dd996358e8168ba02f` |
+| Independent recount | `c797a796320d116c0f3d8e6ca4e3a2f2f547db856d2fdf0c87a49c28fd179e73` |
