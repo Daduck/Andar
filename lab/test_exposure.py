@@ -2,38 +2,78 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from bench.observer.check_widths import count
 from . import evidence as e, exposure as x, observer
 from .test_capture import record
 
 
-def fixture(profile, reads, timed=True):
+def fixture(profile, reads, timed=True, rows=x.ROWS):
+    pages = observer.HEAP_PAGES[rows]
     scan = dict(zip(("Node Type", "Relation Name", "Actual Rows", "Actual Loops"),
-                    ("Seq Scan", "fixture", x.ROWS, 1)))
+                    ("Seq Scan", "fixture", rows, 1)))
     lines = ["[{\"Plan\":{}}]"]
-    for n in [x.PAGES]+reads:
+    for n in [pages]+reads:
         doc = {"Plan": {"Node Type": "Aggregate", "Plans": [scan], "Actual Rows": 1,
-                        "Shared Read Blocks": n, "Shared Hit Blocks": x.PAGES-n}}
+                        "Shared Read Blocks": n, "Shared Hit Blocks": pages-n}}
         if timed:
             doc["Execution Time"] = 0.125
         lines.append(json.dumps([doc]))
     steps = ["prepare", *[f"pass{i}" for i in range(33)], "answer"]
-    return {profile+".settings": b"190000|2MB|16|off|0|sync|8kB\n",
+    mb, answer = (2, 560001400000) if rows == x.ROWS else (16, 3500003500000)
+    return {profile+".settings": f"190000|{mb}MB|16|off|0|sync|8kB\n".encode(),
             profile+".events": "".join("STEP "+step+"\n" for step in steps).encode(),
-            profile+".sql": "\n".join([*lines, str(x.ANSWER)]).encode()}
+            profile+".sql": "\n".join([*lines, str(answer)]).encode()}
 
 
 class ExposureTests(unittest.TestCase):
-    def test_larger_fixture_binds_work_and_disallows_timing(self):
+    def test_larger_fixture_binds_work_and_separates_timing(self):
         raw = fixture("x", [1770]*32, False)["x.sql"]
-        large = raw.replace(b"1770", b"4425").replace(b"400000", b"1000000")
-        large = large.rsplit(b"\n", 1)[0]+b"\n3500003500000"
+        large = fixture("x", [4425]*32, False, 1_000_000)["x.sql"]
         self.assertEqual(x.plans(large, False, 1_000_000), [(4425, 0, None)]*33)
         for data, timed, rows in [(raw, False, 1_000_000), (large, True, 1_000_000),
                                   (large, False, 400_000), (large[:-1], False, 1_000_000)]:
             with self.assertRaises(e.Invalid):
                 x.plans(data, timed, rows)
+
+    def test_stock_requires_matching_reference_on_every_pass(self):
+        scans = [3401, 4393]*16
+        data = fixture("stream-0-0", scans, rows=1_000_000)
+        member = x.member(data, "stream-0-0", "sync", 8, {}, [], False, rows=1_000_000)
+        self.assertEqual(member["us"], 4000)
+        self.assertTrue(member["exposed"])
+        ref = dict(cells=[])
+        cells = []
+        cold = dict(member, profile=[4425]*32, reads=141600, hits=0)
+        for m, w in observer.CELLS:
+            target = dict(stream=dict(profile=scans), cold=dict(profile=cold["profile"]))
+            ref["cells"].append(dict(method=m, width=w, buffers={"16":target}))
+            cells.append(dict(method=m, width=w, stream=[x.quiet.comparison(member, member) for _ in range(3)],
+                              cold=[x.quiet.comparison(cold, cold) for _ in range(3)]))
+        pairs = cells[-1]["stream"]
+        pairs[2] = x.quiet.comparison(member, dict(member, us=4200))
+        self.assertTrue(x.stock_result(cells, ref)["passed"])
+        pairs[2] = x.quiet.comparison(member, dict(member, us=4201))
+        self.assertFalse(x.stock_result(cells, ref)["passed"])
+        pairs[2] = x.quiet.comparison(member, dict(member, profile=scans[::-1]))
+        report = x.stock_result(cells, ref)
+        self.assertTrue(report["stable"])
+        self.assertFalse(report["same_scans"] or report["passed"])
+        pairs.pop()
+        with self.assertRaises(e.Invalid):
+            x.stock_result(cells, ref)
+
+    def test_stock_refuses_unqualified_journal_before_container_launch(self):
+        with self.assertRaises(e.Invalid):
+            x.study(None, None, "million-stock")
+        study = x.study
+        with patch.object(x, "study", return_value={"eligible_mib": []}), patch.object(observer, "launch") as launch:
+            with self.assertRaisesRegex(e.Invalid, "exposure gate"):
+                study(None, None, "million-stock", Path("unused"), widths_root=Path("reference"))
+            launch.assert_not_called()
+        with self.assertRaises(e.Invalid):
+            observer.launch(Path("."), "sync", 8, True, b"", binary=True, exposure="million-stock")
 
     def test_independent_count_rejects_loss_and_wrong_ranges(self):
         steps = [b"STEP prepare\n", b"STEP pass0\n"]

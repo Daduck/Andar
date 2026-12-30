@@ -4,11 +4,15 @@ run_exposure() {
     local sizes=(2)
     case "$exposure" in
         stock) pairs=3; sides=2; server=postgres; summary=ON ;;
+        million-stock) pairs=3; sides=2; server=postgres; summary=ON; sizes=(16) ;;
         check) pairs=1; sides=1; server=observed; summary=OFF ;;
         widths) pairs=1; sides=1; server=observed; summary=OFF; sizes=(2 4 8 16) ;;
         million) pairs=1; sides=1; server=observed; summary=OFF; sizes=(16) ;;
         *) exit 1 ;;
     esac
+    if test "$summary" = ON; then
+        test "$stock_only" = 1 && test "$server" = postgres || exit 1
+    fi
     echo "$exposure" > results/stage
     for mb in "${sizes[@]}"; do
         run_profiles

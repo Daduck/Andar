@@ -9,13 +9,12 @@ from . import pressure, quiet, slot, visibility
 PROFILES = ("stream", "cold")
 BUFFERS = (2, 4, 8, 16)
 SWEEPS = {"widths": BUFFERS, "million": (16,)}
+STAGES = (*observer.STOCK, "check", *SWEEPS)
 ROWS = 400000
-PAGES = observer.HEAP_PAGES[ROWS]
-ANSWER = 560001400000
 
 
 def plans(raw, timed, rows=ROWS):
-    e.require(rows in (ROWS, 1_000_000) and (rows == ROWS or not timed), "untimed fixture")
+    e.require(rows in (ROWS, 1_000_000), "unknown fixture")
     pages = observer.HEAP_PAGES[rows]
     docs = list(visibility.documents(raw))
     e.require(len(docs) == 35 and docs[-1] == 7*rows*(rows+1)//2 and
@@ -54,7 +53,7 @@ def widths(groups, profile, width):
 
 
 def member(data, label, method, width, mapping, indices, observed, *, buffers=None, rows=ROWS):
-    mb = 2 if buffers is None else buffers
+    mb = buffers if buffers is not None else (16 if rows == 1_000_000 else 2)
     e.require(buffers is None or (observed and buffers in BUFFERS), "untimed width probe only")
     config = f"190000|{mb}MB|16|off|0|{method}|{width}kB\n"
     e.require(data.pop(label+".settings") == config.encode(), "settings")
@@ -93,8 +92,8 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
 
 def cell(path, method, width, builds, stage):
     data = observer.files(path)
-    rows = 1_000_000 if stage == "million" else ROWS
-    observed = stage != "stock"
+    rows = 1_000_000 if stage in ("million", "million-stock") else ROWS
+    observed = stage not in observer.STOCK
     e.require(data.pop("stage") == (stage+"\n").encode() and
               data["builds"].decode().splitlines() == builds, "stage or build")
     count = ev.decode_cell(data) if observed else 0
@@ -163,8 +162,39 @@ def eligible(cells, sizes=BUFFERS):
     return [mb for mb in sizes if passes(mb)]
 
 
-def study(root, prior, stage, archive=None):
-    e.require(stage in ("stock", "check", *SWEEPS), "unknown stage")
+def stock_result(cells, reference=None):
+    pairs = []
+    for i, cell_data in enumerate(cells):
+        for profile in PROFILES:
+            group = cell_data[profile]
+            e.require(len(group) == 3, "missing stock pair")
+            if reference is not None:
+                target = reference["cells"][i]
+                e.require(all(cell_data[k] == target[k] for k in ("method", "width")), "reference order")
+                scans = target["buffers"]["16"][profile]["profile"]
+                for pair in group:
+                    pair["same_scans"] = all(m["profile"] == scans for m in pair["members"])
+            pairs.extend(group)
+    e.require(len(pairs) == 24, "incomplete stock matrix")
+    result = dict(cells=cells, stable=all(p["stable"] for p in pairs),
+                  exposed=all(m["exposed"] for p in pairs for m in p["members"]))
+    if reference is not None:
+        result["same_scans"] = all(p["same_scans"] for p in pairs)
+        result["passed"] = result["stable"] and result["exposed"] and result["same_scans"]
+    return result
+
+
+def study(root, prior, stage, archive=None, *, widths_root=None):
+    e.require(stage in STAGES, "unknown stage")
+    e.require((stage == "million-stock") == (widths_root is not None),
+              "width journal required only for million-stock")
+    reference = None
+    identity = dict(stage=stage)
+    if widths_root is not None:
+        # Re-evaluate the untimed journal before creating any stock containers.
+        reference = study(widths_root, prior, "million")
+        e.require(reference["eligible_mib"] == [16], "width or exposure gate failed")
+        identity["width_report"] = e.digest(reference)
     ref = pressure.read(prior/"request.json")
     candidate = ref["candidate"]
     e.require(ref["build"] == pressure.read(prior/"build.json") and
@@ -173,31 +203,30 @@ def study(root, prior, stage, archive=None):
         packet = archive.read_bytes()
         e.require(capture.inspect_packet(packet, ref["original"]) == candidate, "changed packet")
         build = isolated.prepare(root)
-        pressure.save(root/"request.json", dict(stage=stage, candidate=candidate, build=build))
+        pressure.save(root/"request.json", dict(identity, candidate=candidate, build=build))
         for method, width in observer.CELLS:
             observer.launch(root/f"{method}-{width}", method, width, True, packet,
-                            binary=True, stock_only=stage == "stock", exposure=stage)
+                            binary=True, stock_only=stage in observer.STOCK, exposure=stage)
     build = pressure.read(root/"build.json")
     e.require(build["image"] == pressure.IMAGE and pressure.read(root/"request.json") ==
-              dict(stage=stage, candidate=candidate, build=build), "identity")
+              dict(identity, candidate=candidate, build=build), "identity")
     cells = [cell(root/f"{m}-{w}", m, w, candidate["builds"], stage) for m, w in observer.CELLS]
     e.require(len({c["generation"] for c in cells}) == 4, "repeated generation")
     if stage in SWEEPS:
         return dict(cells=cells, eligible_mib=eligible(cells, SWEEPS[stage]))
+    if stage in observer.STOCK:
+        return stock_result(cells, reference)
     groups = [c[p] for c in cells for p in PROFILES]
-    if stage == "stock":
-        pairs = [pair for group in groups for pair in group]
-        return dict(cells=cells, stable=all(p["stable"] for p in pairs),
-                    exposed=all(m["exposed"] for p in pairs for m in p["members"]))
     return dict(cells=cells, exposed=all(m["exposed"] for m in groups))
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("stage", choices=("stock", "check", *SWEEPS))
+    cli.add_argument("stage", choices=STAGES)
     cli.add_argument("root", type=Path)
     cli.add_argument("prior", type=Path, help="reviewed 7b.1 binary journal")
     cli.add_argument("--run", type=Path, help="reviewed 7b.1 binary archive")
+    cli.add_argument("--width-journal", type=Path, help="required for million-stock launch and replay")
     args = cli.parse_args()
     with slot.exclusive():
-        print(e.encode(study(args.root, args.prior, args.stage, args.run)))
+        print(e.encode(study(args.root, args.prior, args.stage, args.run, widths_root=args.width_journal)))

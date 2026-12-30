@@ -10,13 +10,14 @@ from . import evidence as e, frozen, isolated, pressure, slot, observer_events a
 HERE = e.ROOT/"bench/observer"
 CELLS = [(method, width) for method in frozen.METHODS for width in (8, 128)]
 HEAP_PAGES = {50_000: 222, 400_000: 1770, 1_000_000: 4425}
+STOCK = ("stock", "million-stock")
 
 
 def launch(path, method, width, smoke, packet, *, stock_only=False, binary=False, exposure=None):
     prelude = ""
     if exposure is not None:
-        e.require(exposure in ("stock", "check", "widths", "million") and binary and smoke and
-                  stock_only == (exposure == "stock"), "exposure stage")
+        e.require(exposure in (*STOCK, "check", "widths", "million") and binary and smoke and
+                  stock_only == (exposure in STOCK), "exposure stage")
         prelude = f"exposure={exposure}\n"+(HERE/"exposure.sh").read_text()+"\n"
     else:
         e.require(not binary or (smoke and not stock_only), "binary correctness only")
