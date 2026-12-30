@@ -37,6 +37,23 @@ still challenged anonymous readers. The storage readback does not
 establish what the signed-in browser received through the custom domain.
 See the [remaining checks](../BACKLOG.md#e8--private-dashboard).
 
+### Interrupted uploads
+
+On 30 December 2026 the pilot skipped three scheduled uploads under
+a temporary hold. Collection continued. The signed-in overview showed
+stale status and three stale machine readings. A direct R2 read at
+211 seconds matched the last published bytes. The 7b archive still
+showed six failed pairs, 933,566 records and 483,268 replayed pages.
+After the hold expired, the next upload matched the new local sample.
+The open overview returned to connected with all three machines online.
+
+All three physical hosts independently verified the Access login
+redirect on the overview, 7b and status during the interruption. The
+Mac's Python installation could not validate the certificate chain.
+The system curl client verified it with default TLS checks. These were
+anonymous requests. Only the controller had a signed-in reader. A full
+controller outage and recovery from another host remain unverified.
+
 ## Split deployment
 
 Use the [reviewed source sequence](#review-and-rebuild). For a split
@@ -78,6 +95,12 @@ rolling back to an edition that served private content at the root.
 On 30 December 2026 the split release kept the original JSON bytes.
 All 41 private paths challenged anonymous requests after deployment.
 This result alone cannot confirm public access to the introduction.
+The [receipt check](#owner-browser-receipts) changed only the dashboard
+script and stylesheet. All 41 private challenges passed again. One
+signed-in receipt matched all 40 static responses and the uploaded
+status. Both this and the following status matched independent R2
+reads. Browser access was interrupted during the second check. Repeat
+the two browser checks on successive uploads.
 
 ## Local acceptance
 
@@ -323,6 +346,9 @@ only to the dedicated directory of a pilot that honors a `stop` file.
    local lock also prevents concurrent controllers. The controller
    checks for an existing collector using the same output before starting
    one. The first successful replacement upload retires the pilot.
+   The last two confirmed inputs are kept in `published.json` and
+   `previous.json` for offline comparison. An unconfirmed `pending.json`
+   is never evidence of a successful write.
 4. Inspect `controller-state.json` and the served sample. An active task
    can still be waiting for credentials or an approved review. To pause
    uploads, create an empty `hold` file. To end supervision, create an
@@ -360,8 +386,33 @@ denied identity separately.
 python -m lab.access_check "$site" anonymous "$dashboardHost" "$team"
 ```
 
+### Owner browser receipts
+
+On the split overview, expand **Check this edition** and select
+**Check served files**. This performs one read per served file, including
+the introduction and status. It never follows redirects or sends the
+receipt elsewhere. The check rejects an unexpected URL, MIME type or
+cache policy and requires a sample less than 180 seconds old. It displays
+the file count, sample time and a digest over the sorted map of paths to
+SHA-256 content hashes. Merely seeing a receipt does not prove a match.
+
+On the controller, use the reviewed edition and the exact sample
+retained for that upload. Repeat for the next successful upload and
+compare each complete line to the corresponding browser result. Check
+the two upload timestamps against the journal and read back the object
+independently. For the local preview only, add `--preview` to account
+for differences in JSON formatting.
+
+```powershell
+python -m lab.access_check "$site" receipt "$private/sample.json"
+```
+
+### Independent reader
+
 In a separate owner browser session opened with Playwright CLI, sign in
-on the reviewed dashboard origin. Keep the profile and checks private.
+on the reviewed dashboard origin. Open the private overview before
+running the check. The presentation's security policy disallows fetches.
+Keep the profile and checks private.
 For each of two successive samples use the exact validated status file
 from the corresponding one-shot relay write and a new output filename.
 Run before the next write. The generator works offline and stores only

@@ -24,10 +24,15 @@ Follow the [operator guide](docs/private-dashboard.md) and
 - [x] Deploy the split edition behind Access. Test the presentation on
       mobile and desktop and verify 41 private challenges after release.
 - [x] Register a user logon controller and check the account usage forecast.
+- [x] Verify [interrupted uploads](docs/private-dashboard.md#interrupted-uploads)
+      and automatic browser recovery. Check anonymous access on all three
+      hosts during the interruption.
+- [x] Reconcile a [signed-in receipt](docs/private-dashboard.md#owner-browser-receipts)
+      for all 41 responses with one exact status sample and release.
 - [ ] Confirm the encrypted writer handoff, automatic restart and exact
       public root exception with all private paths still protected.
-- [ ] Check a denied signed-in identity and reconcile all owner responses
-      against the edition and two consecutive live samples.
+- [ ] Check a denied signed-in identity. Match two consecutive live
+      samples to separate full browser receipts.
 - [ ] Verify a full controller outage, recovery and rollback from another host.
 
 ## Verified locally
