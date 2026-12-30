@@ -14,7 +14,15 @@ from . import cloud_budget, dashboard, edition
 BUCKET = "andar-research-status"
 
 
+def check_host(host):
+    if not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+){2,}", host):
+        raise ValueError("invalid Access host")
+
+
 def access_check(host, team, path):
+    check_host(host)
+    if not re.fullmatch(r"[a-z0-9-]+\.cloudflareaccess\.com", team):
+        raise ValueError("invalid Access team")
     conn = http.client.HTTPSConnection(host, timeout=8)
     try:
         conn.request("GET", path, headers={"Cache-Control": "no-store"})
@@ -32,9 +40,7 @@ def guard(review, now):
         raise ValueError("cloud review missing")
     cloud_budget.check(review["budget"], now)
     if (not all(review[k] is True for k in ("access", "no_cache", "private_routes"))
-            or not re.fullmatch(r"[a-f0-9]{32}", review["account"])
-            or not re.fullmatch(r"[a-z0-9-]+\.cloudflareaccess\.com", review["team"])
-            or not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+){2,}", review["host"])):
+            or not re.fullmatch(r"[a-f0-9]{32}", review["account"])):
         raise ValueError("access review missing")
     for path in ("/", "/status.json"):
         access_check(review["host"], review["team"], path)

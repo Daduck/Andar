@@ -168,7 +168,7 @@ cannot support zero incremental spend, keep the deployment local.
    Worker on `/status.json*`. Only that object belongs in the bucket.
    Require cache bypass and private no-store headers on status. Do not
    assume the assets header file applies to R2.
-4. Reject anonymous access to the root, scripts, archived JSON and status.
+4. [Check every route](#one-off-route-checks) including scripts, archived JSON and status.
    Check a denied identity and the sole allowed identity. Verify redirects,
    status freshness, MIME types and route precedence. Review the exact
    dry-run bytes before releasing them. Keep deployment credentials
@@ -192,3 +192,41 @@ cannot support zero incremental spend, keep the deployment local.
    If a gate fails, stop the relay, deny access, detach only the dedicated
    routes as needed and return to the last reviewed local edition.
    Never fall through to an unprotected origin or remove unrelated routes.
+
+## One-off route checks
+
+After confirming the host and budget, set `$dashboardHost` and `$team` to
+the exact reviewed DNS names, without schemes or paths. With Access in
+place, run the anonymous check against empty resources first, then repeat
+after release. It verifies the local edition before making any request.
+It checks the root, status and each remaining reader path once, stops at
+the first missing challenge and never follows redirects. This cannot
+prove which identities Access will admit. Verify the policy and test a
+denied identity separately.
+
+```powershell
+python -m lab.access_check "$site" anonymous "$dashboardHost" "$team"
+```
+
+In a separate owner browser session opened with Playwright CLI, sign in
+on the reviewed dashboard origin. Keep the profile and checks private.
+For each of two successive samples use the exact validated status file
+from the corresponding one-shot relay write and a new output filename.
+Run before the next write. The generator works offline and stores only
+the origin, routes, expected types, hashes and collection timestamp in
+the script alongside the verifier. Never transfer browser credentials.
+
+```powershell
+$check = "$private/reader-$([guid]::NewGuid()).js"
+python -m lab.access_check "$site" reader "$private/status.json" "$check" --host "$dashboardHost"
+if ($LASTEXITCODE) { throw 'Reader check generation failed' }
+playwright-cli run-code --filename="$check"
+```
+
+Require the full route count and increasing `checked` timestamps.
+Redirects, mismatched bytes or MIME, missing private no-store headers
+and samples outside the 180-second window fail the check. A new sample
+during verification requires a fresh check. For a local rehearsal open
+the loopback preview and replace `--host "$dashboardHost"` with
+`--port 8791`. The preview uses its own JSON serialization and no-store
+headers. A rehearsal does not establish private HTTPS or outage survival.
