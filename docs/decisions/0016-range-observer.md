@@ -20,6 +20,11 @@ all live reads, writes, transaction visibility and recovery.
 
 ## Alternatives and next decision
 
+[Longer stock controls](../../experiments/observer-quiet-results.md)
+failed qualification. The last 56 of 64 scans produced only shared hits.
+Retain the hold. Require sustained observed work in a new timing protocol
+before comparing another capture method.
+
 * Backend counters and resident sets miss identities, ordering or
   outcomes. One record at submission cannot distinguish a successful
   read from a short completion, error or cancellation.

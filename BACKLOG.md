@@ -205,9 +205,12 @@ and diagnosis. The performance target remains unresolved across depths.
       separate from live service.
 - [x] Register [7b.1](experiments/observer-quiet.md) with a longer stock
       control and fixed-width observer candidate.
-- [ ] Check all twelve stock pairs, then qualify candidate correctness.
-      Require complete coverage and the [same limits](experiments/observer-study.md)
-      before accepting any timing comparison.
+- [x] Check [all twelve stock pairs](experiments/observer-quiet-results.md).
+      Five missed the stability gate. Do not time a candidate in this series.
+- [ ] Check binary capture for correctness, loss and fault recovery only.
+      Require complete coverage and two matching offline replays.
+- [ ] Before new timing, register sustained read exposure per scan and
+      a fresh stock control with the [same limits](experiments/observer-study.md).
       Keep forwarding on hold under [0016](docs/decisions/0016-range-observer.md).
 
 ## Conditional on evidence
