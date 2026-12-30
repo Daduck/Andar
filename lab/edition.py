@@ -186,6 +186,8 @@ def observer_updates(followup, original_day, source, *, sustained=False, guest=F
         study = "7b.2 · Independent guest"
         workload = "1 million rows · 16 MiB · match every scan"
     verdict = "Unstable" if failures else "Stable"
+    if guest:
+        verdict += " · Diagnostic only"
     if not exposed:
         verdict += " · Insufficient reads"
     return [

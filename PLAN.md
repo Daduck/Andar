@@ -71,7 +71,7 @@ and next check here when evidence changes.
 | Storage | 7a | Verified | Read frozen pages byte for byte |
 | Storage | 7b | Verified | Trace coverage passed, timing failed |
 | Storage | 7b.1 | Verified | Binary replay passed. Five of twelve stock pairs failed |
-| Storage | 7b.2 | Open | Six of 24 stock pairs failed. The million-row fixture now exercises combined reads. Check stock stability |
+| Storage | 7b.2 | Open | Four of 24 guest pairs exceeded 5%. Compare scan sequences with and without a restart |
 | Storage | 7c | Blocked | Qualify a cheaper observer before forwarding |
 | Storage | 7d–e | Planned | Shadow reads and review |
 | Platform | E1–3 | Verified | Local recovery and private pool |
@@ -97,7 +97,7 @@ and next check here when evidence changes.
 | 6a · Format and manifest | Does a new layout justify migration? | Compare segment sizes and read amplification against v1. Demonstrate exact generation lookup, damage detection and rollback before adopting a format. |
 | 6b · Optional storage tiers | Is a local SSD tier worth its space and complexity? | Compare direct, RAM-only and tiered reads under explicit resource limits. Verify fault recovery locally before considering an opt-in remote trial. |
 | 7a · Frozen pages | Can v1 preserve an exported subset? | [Verified two synthetic fixtures](experiments/frozen-results.md). Keep PostgreSQL authoritative. |
-| 7b · Observed reads | Can the lab account for every relevant block? | [Complete on the fixture](experiments/observer-results.md). Replayed 22,320 page completions. [Larger scans](experiments/observer-widths.md) passed coverage with 16 MiB. Timing qualification remains open. |
+| 7b · Observed reads | Can the lab account for every relevant block? | [Complete on the fixture](experiments/observer-results.md). Replayed 22,320 page completions. [Larger scans](experiments/observer-widths.md) passed coverage with 16 MiB. The [guest stock control](experiments/observer-guest-results.md) failed timing qualification. |
 | 7c–e · PostgreSQL integration | Can a bounded subset be observed and served correctly? | On hold pending a lower-cost observer. Complete the remaining [integration checks](docs/decisions/0003-tiered-roadmap.md#postgresql-integration) and record a separate go/no-go decision. |
 
 Schedule one study at a time per physical host. The

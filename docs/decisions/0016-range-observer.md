@@ -46,6 +46,12 @@ per-scan agreement with the untimed reference in addition to the
 original stability criteria. Never describe these results as sustained
 128 KiB reads or evidence for forwarding.
 
+The [guest control](../../experiments/observer-guest-results.md)
+matched every measured scan. Four pairs exceeded 5% and overlap at
+the start of timing remains uncertain. Two sync pairs showed a shift
+throughout the run. Keep the original thresholds. Test the effect of
+restarting on scan counts before proposing a different timing schedule.
+
 * Backend counters and resident sets miss identities, ordering or
   outcomes. One record at submission cannot distinguish a successful
   read from a short completion, error or cancellation.

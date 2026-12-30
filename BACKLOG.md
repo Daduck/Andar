@@ -234,10 +234,13 @@ and diagnosis. The performance target remains unresolved across depths.
       million-row follow-up by independent recount and ARM64 replay.
 - [x] Register and implement the stock-only control with an offline
       width check and per-scan comparison against the same workload.
-- [ ] Run the [24 stock pairs](experiments/observer-widths.md#next-stock-control)
-      on the quiet original controller. Replay twice. Require matched
-      scans and stable times before a separate cost study. Keep forwarding
-      on hold under
+- [x] Run all [24 independent guest pairs](experiments/observer-guest-results.md).
+      Keep the diagnostic result, four failures, two guest replays and
+      independent ARM64 verification. No candidate timing.
+- [ ] Compare same-backend and restarted scan sequences without timing.
+      Require matched work before registering any timing diagnostic.
+      Check host admission immediately before each measured member.
+      Keep forwarding on hold under
       [0016](docs/decisions/0016-range-observer.md).
 
 ## Conditional on evidence

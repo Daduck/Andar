@@ -77,7 +77,8 @@ For the [independent guest](../experiments/observer-widths.md#independent-guest-
 append `--guest runs/guest/stock runs/guest/million 2026-12-30` using
 the actual UTC review date. Keep the same binary reference and all
 earlier inputs. First check the host activity log and the guest's exit
-and shutdown records. Only use uninterrupted timing evidence. The export
+and shutdown records. This guest series is diagnostic only because
+overlap at the start of timing cannot be ruled out. The export
 replays both guest journals, compares their build metadata and checks the
 raw request lengths and SQL times independently. Review the 24 absolute
 differences and the per-scan matches against the guest's own reference.

@@ -89,6 +89,7 @@ class EditionTests(unittest.TestCase):
         self.assertEqual(len(events), 6)
         self.assertEqual(events[0]["value"], "9 of 24 pairs failed")
         self.assertIn("Independent guest", events[0]["title"])
+        self.assertIn("Diagnostic only", events[0]["verdict"])
         self.assertEqual(events[2]["value"], "8 of 24 pairs failed")
         for event, expected in zip(events, [after]*2+[before]*4):
             self.assertEqual(event["source"], ed.digest(ed.encode(expected)))

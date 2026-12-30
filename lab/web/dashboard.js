@@ -342,7 +342,9 @@ function exposureResults({cells,day}, host, guest=false) {
   const total=key=>fmt(cells.reduce((n,r)=>n+r[key],0));
   const heading=guest?"Independent guest · 1 million rows":"Sustained and cold reads · 400,000 rows";
   const match=guest?"match every scan against the guest reference":"match total reads and hits";
-  host.append(el("h2","7b.2 · "+heading),
+  host.append(el("h2","7b.2 · "+heading));
+  if (guest) host.append(el("p","Diagnostic only. Other work may have overlapped the first measurement. This run cannot qualify the observer for timing."));
+  host.append(
     el("p",day+" · "+failures+" of 24 pairs failed. Each pair compares two runs of unmodified PostgreSQL. All must "+match+" and stay within 5% variation."),
     el("p","Stream repeats 32 scans. Cold also evicts the table from shared buffers before each scan. The range shows blocks read per scan out of "+(guest?"4,425":"1,770")+". Each percentage is the absolute difference in execution time."));
   savedTable(["Method and limit","Profile","Blocks read","Pair 1","Pair 2","Pair 3","Passed"],

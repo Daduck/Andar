@@ -171,8 +171,9 @@ python -m lab.exposure million runs/million runs/capture > runs/million-b.json
 python bench/observer/check_widths.py runs/million runs/million-a.json
 ```
 
-The following **opt-in stock study is pending**. The first command
-revalidates the million-row journal before launch. The second runs
+The [guest run](observer-guest-results.md) completed with four pairs
+outside the limit. The following stock commands remain opt-in. The first
+command revalidates the million-row journal before launch. The second runs
 offline and must reproduce the recorded width digest. Inspect each
 pair and require `passed` to be true. Never rerun a noisy pair to
 replace a result.
