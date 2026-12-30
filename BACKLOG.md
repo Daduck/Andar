@@ -27,12 +27,12 @@ Follow the [operator guide](docs/private-dashboard.md) and
 - [x] Verify [interrupted uploads](docs/private-dashboard.md#interrupted-uploads)
       and automatic browser recovery. Check anonymous access on all three
       hosts during the interruption.
-- [x] Reconcile a [signed-in receipt](docs/private-dashboard.md#owner-browser-receipts)
-      for all 41 responses with one exact status sample and release.
+- [x] Reconcile [two consecutive signed-in receipts](docs/private-dashboard.md#owner-browser-receipts)
+      against all 40 static responses and the matching live samples.
+      Confirm both uploads independently through R2.
 - [ ] Confirm the encrypted writer handoff, automatic restart and exact
       public root exception with all private paths still protected.
-- [ ] Check a denied signed-in identity. Match two consecutive live
-      samples to separate full browser receipts.
+- [ ] Check a denied signed-in identity.
 - [ ] Verify a full controller outage, recovery and rollback from another host.
 
 ## Verified locally

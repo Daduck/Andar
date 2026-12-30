@@ -96,11 +96,21 @@ On 30 December 2026 the split release kept the original JSON bytes.
 All 41 private paths challenged anonymous requests after deployment.
 This result alone cannot confirm public access to the introduction.
 The [receipt check](#owner-browser-receipts) changed only the dashboard
-script and stylesheet. All 41 private challenges passed again. One
-signed-in receipt matched all 40 static responses and the uploaded
-status. Both this and the following status matched independent R2
-reads. Browser access was interrupted during the second check. Repeat
-the two browser checks on successive uploads.
+script and stylesheet. All 41 private challenges passed again. Browser
+access was interrupted after the first successful receipt. A new pair
+on the same release matched all 40 static responses and the exact
+status bytes twice. The upload journal confirmed adjacent writes. Both
+samples (762 and 766 bytes) also matched independent R2 reads with
+private, no-store metadata. This verified the pilot before opening the
+introduction. A denied signed-in identity still needs a separate test.
+
+The first 98 pilot uploads all matched their logged digests. North and
+south reported contact in all 98. West reported contact in 89. All nine
+unknown readings on west matched a local 30-second SSH inspection
+timeout at the same timestamp. Each preserved the last sample and
+reported contact again on the next upload. The deadline explains why
+these readings were withheld. It does not identify what delayed SSH or
+explain the earlier loopback run.
 
 ## Local acceptance
 
