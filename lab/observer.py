@@ -11,12 +11,13 @@ HERE = e.ROOT/"bench/observer"
 CELLS = [(method, width) for method in frozen.METHODS for width in (8, 128)]
 
 
-def launch(path, method, width, smoke, packet, *, stock_only=False):
+def launch(path, method, width, smoke, packet, *, stock_only=False, binary=False):
+    e.require(not binary or (smoke and not stock_only), "binary correctness only")
     path.mkdir()
     fixture = (pressure.SQL/"frozen.sh").read_text()
     program = ("cat >fixture.sh <<'FROZEN'\nset -euo pipefail\n"+fixture+"\nFROZEN\n"
                + f"export method={method}\nwidth={width}\nsmoke={int(smoke)}\nstock_only={int(stock_only)}\n"
-               + (HERE/"run.sh").read_text())
+               + f"binary={int(binary)}\n" + (HERE/"run.sh").read_text())
     isolated.execute(path, 512, 900, program, packet)
     pressure.save(path/"receipt.json", dict(sha256=frozen.sha((path/"output").read_bytes())))
 
@@ -50,8 +51,11 @@ def replay_cache(scratch, report, members):
     return results
 
 
-def evaluate(path, method, width, smoke=False, reuse=False):
+def evaluate(path, method, width, smoke=False, reuse=False, *, binary=False):
     data = files(path)
+    if binary:
+        e.require(smoke and not reuse, "binary correctness only")
+        count = ev.decode_cell(data)
     with tempfile.TemporaryDirectory(dir=path) as temp:
         scratch = Path(temp)
         archive = scratch/"output"
@@ -65,6 +69,9 @@ def evaluate(path, method, width, smoke=False, reuse=False):
         heap = int(catalog["mapping"]["fixture"].split("/")[-1])
         e.require(report["heap"] == 222, "unexpected heap")
         result, indices, members = analyze(data, mapping, heap, method, width, smoke)
+        if binary:
+            e.require(count == 2*result["pairs"]+len(result["faults"]), "event loss")
+            result["records"] = count
         (scratch/"pages.bin").write_bytes(raw)
         (scratch/"observed.txt").write_text("".join(f"{i}\n" for i in indices))
         report["observations"] = len(indices)

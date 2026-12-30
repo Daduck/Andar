@@ -1,4 +1,9 @@
 tar xf -
+if test "$binary" = 1; then
+    test "$(cat capture)" = A1 && test "$smoke" = 1 && test "$stock_only" = 0 || exit 1
+else
+    test ! -e capture
+fi
 sha256sum --check builds >&2
 export PATH="$PWD/local/bin:$PATH" LD_LIBRARY_PATH="$PWD/local/lib"
 export PGDATA="$PWD/frozen" PGHOST=/tmp
@@ -19,15 +24,26 @@ start() {
     label=$1
     log="$PWD/$label.log"
     test ! -e "$log"
+    if test "$binary" = 1 && test "$2" = observed; then
+        export ANDAR_CAPTURE="$PWD/results/$label.events"
+        export ANDAR_COUNTER="$PWD/results/$label.count"
+        : > "$ANDAR_CAPTURE"
+        printf '\0\0\0\0' > "$ANDAR_COUNTER"
+    fi
     pg_ctl -s -w -l "$log" -p "$PWD/local/bin/$2" -o "-c listen_addresses='' -k /tmp -c shared_buffers=${3}MB -c autovacuum=off -c max_parallel_workers_per_gather=0 -c effective_io_concurrency=16 -c io_method=$method -c io_combine_limit=${width}kB" start
     trap 'pg_ctl -s -m fast -w stop' EXIT
     test "$(sql -c 'SHOW io_method')" = "$method"
     test "$(sql -c 'SHOW io_combine_limit')" = "${width}kB"
+    if test -n "${ANDAR_CAPTURE:-}"; then log=$ANDAR_CAPTURE; fi
 }
 stop() {
     pg_ctl -s -m fast -w stop
     trap - EXIT
-    awk '/^(ANDAR |STEP )/' "$log" > "results/$label.events"
+    if test -n "${ANDAR_CAPTURE:-}"; then
+        unset ANDAR_CAPTURE ANDAR_COUNTER
+    else
+        awk '/^(ANDAR |STEP )/' "$log" > "results/$label.events"
+    fi
 }
 step() { echo "STEP $1" >> "$log"; }
 start setup postgres 32
@@ -63,7 +79,12 @@ if test "$stock_only" = 0; then
         if test "$fault" = partial && test "$width" = 8; then continue; fi
         export ANDAR_FAULT="$fault" ANDAR_BLOCK=0
         if test "$fault" = partial; then
-            ANDAR_BLOCK=$(awk -v heap="$ANDAR_HEAP" '$2=="B" && $10==heap && $13>1 {print $12; exit}' results/scan.events)
+            if test "$binary" = 1; then
+                # The first combined range in both original 128 KiB scans starts at 1.
+                ANDAR_BLOCK=1
+            else
+                ANDAR_BLOCK=$(awk -v heap="$ANDAR_HEAP" '$2=="B" && $10==heap && $13>1 {print $12; exit}' results/scan.events)
+            fi
             test -n "$ANDAR_BLOCK"
         fi
         start "$fault" observed 32

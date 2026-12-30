@@ -1,10 +1,51 @@
 """Join storage requests to shared completions. Never infer pages from timing."""
 from dataclasses import dataclass
 from statistics import quantiles
+import struct
 
 from . import evidence as e, visibility
 
 PAGE = 8192
+RECORD = struct.Struct("<2scciiQiIIIiIIiiiI")
+
+
+def decode(raw, counter):
+    """Translate binary events in append order for the unchanged 7b parser."""
+    e.require(len(counter) == 4, "missing event count")
+    total = int.from_bytes(counter, "little")
+    e.require(0 < total <= len(raw)//RECORD.size, "event count or truncation")
+    seen = set()
+    offset = 0
+    lines = []
+    while offset < len(raw):
+        if raw.startswith(b"STEP ", offset):
+            end = raw.find(b"\n", offset, offset+32)
+            e.require(end > offset+5 and raw[offset+5:end].isalpha(), "step marker")
+            lines.append(raw[offset:end+1])
+            offset = end+1
+            continue
+        e.require(len(raw)-offset >= RECORD.size, "truncated event")
+        tag, phase, kind, *fields, ticket = RECORD.unpack_from(raw, offset)
+        e.require(tag == b"A1" and phase in (b"B", b"F", b"E")
+                  and kind in (b"S", b"A", b"P"), "event format")
+        e.require(1 <= ticket <= total and ticket not in seen, "event ticket")
+        seen.add(ticket)
+        numbers = " ".join(map(str, fields)).encode("ascii")
+        lines.append(b"ANDAR "+phase+b" "+kind+b" "+numbers+b"\n")
+        offset += RECORD.size
+    e.require(len(seen) == total, "missing events")
+    return b"".join(lines), total
+
+
+def decode_cell(files):
+    total = 0
+    for path in list(files):
+        if path.endswith(".events") and path != "setup.events":
+            counter = path.removesuffix(".events")+".count"
+            e.require(counter in files, "missing counter")
+            files[path], count = decode(files[path], files.pop(counter))
+            total += count
+    return total
 
 
 @dataclass(frozen=True)
