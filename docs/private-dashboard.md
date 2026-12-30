@@ -22,6 +22,9 @@ timestamps. The oldest response was 65 seconds old. Two hosts had
 each fresh again at the next poll. All 33 sweeps matched the 37 archived
 routes byte for byte. These observations cannot establish uninterrupted
 peer connectivity or identify the cause of an individual missed probe.
+All ten stale readings followed a collector timestamp gap of 86–88
+seconds, then a 32–33 second interval. That pattern fits a 30-second
+inspection timeout. The original run did not record the cause.
 
 ## Review and rebuild
 
@@ -72,6 +75,12 @@ Run the following on the Windows controller in another terminal. Use
 ```powershell
 python -m lab.telemetry "$private/probes.json" "$private/status.json" --once
 ```
+
+For intermittent misses, add `--diagnostics` to the collector at startup.
+Keep stderr local. A missed probe emits only the Unix timestamp, fixed
+role and a category. An explicit inspector SSH deadline is distinct from
+the collector's own timeout. Other failures remain unclassified where
+necessary. The status object and admission rules are unchanged.
 
 The private settings object contains `west` and `south` SSH aliases and
 absolute paths `windows_probe` and `mac_probe` to the approved read-only

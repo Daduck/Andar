@@ -1,3 +1,5 @@
+import io
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -50,6 +52,24 @@ class TelemetryTests(unittest.TestCase):
         for bad in (dict(at=102), dict(version="private"), dict(powered_off=False), dict(key=1)):
             with self.assertRaises(ValueError):
                 dashboard.validate_sample(dict(west, vm_check=dict(vm, **bad)))
+
+    def test_local_diagnostics_do_not_expand_the_projection(self):
+        message = b"Inspection stopped: SSH inspection timed out after 30 seconds\r\n"
+        with patch.object(t.subprocess, "run", return_value=subprocess.CompletedProcess(
+                ["private"], 1, stderr=message)):
+            with self.assertRaises(t.InspectionTimeout):
+                t.command(["private"])
+        def sample(name, settings):
+            if name == "west":
+                raise t.InspectionTimeout("private details")
+            return self.row()
+        with patch.object(t, "probe", side_effect=sample), patch.object(t.time, "time", return_value=101), \
+                patch.object(t.sys, "stderr", new_callable=io.StringIO) as log:
+            normal = t.collect({}, {})
+            self.assertEqual(log.getvalue(), "")
+            report = t.collect({}, {}, diagnostics=True)
+            self.assertEqual(log.getvalue(), "101 west inspection-timeout\n")
+            self.assertEqual(dashboard.validate_status(report), normal)
 
     def test_disconnect_and_recovery(self):
         with patch.object(t, "probe", side_effect=lambda *a: self.row()):

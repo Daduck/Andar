@@ -45,10 +45,16 @@ printf '{"python":"%s","rust":"%s","docker":"%s"}' "$p" "$r" "$d"
 """
 
 
+class InspectionTimeout(TimeoutError):
+    """The activity inspector reached its own SSH deadline."""
+
+
 def command(args, accepted=(0,), timeout=15):
     result = subprocess.run(args, capture_output=True, timeout=timeout,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if result.returncode not in accepted:
+        if result.stderr.strip() == b"Inspection stopped: SSH inspection timed out after 30 seconds":
+            raise InspectionTimeout
         raise ValueError("probe unavailable")
     return json.loads(result.stdout)
 
@@ -133,7 +139,19 @@ def presence(settings):
     return {}
 
 
-def collect(settings, previous, now=None):
+def failure_reason(error):
+    if isinstance(error, InspectionTimeout):
+        return "inspection-timeout"
+    if isinstance(error, (subprocess.TimeoutExpired, TimeoutError)):
+        return "collector-timeout"
+    if isinstance(error, json.JSONDecodeError):
+        return "invalid-json"
+    if isinstance(error, (OSError, subprocess.SubprocessError)):
+        return "process-error"
+    return "probe-or-sample-rejected"
+
+
+def collect(settings, previous, now=None, *, diagnostics=False):
     rows = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         tasks = {n: pool.submit(probe, n, settings) for n in NAMES}
@@ -160,7 +178,10 @@ def collect(settings, previous, now=None):
                     except (ValueError, KeyError, TypeError, OSError):
                         row.update(reason="unknown", gate=None)
                 rows[name] = dict(sample=row, reachable=True)
-            except (ValueError, KeyError, OSError, TypeError, subprocess.SubprocessError):
+            except (ValueError, KeyError, OSError, TypeError, subprocess.SubprocessError) as error:
+                # Never publish local diagnostics, stderr, aliases or exception details.
+                if diagnostics:
+                    print(int(time.time()), name, failure_reason(error), file=sys.stderr, flush=True)
                 old = previous.get(name, {})
                 rows[name] = dict(sample=old.get("sample"),
                                   reachable=False if network.get(name) is False else None)
@@ -180,13 +201,13 @@ def write(path, data):
         Path(tmp.name).unlink(missing_ok=True)
 
 
-def run(settings, output, once):
+def run(settings, output, once, *, diagnostics=False):
     previous = {}
     if output.exists():
         previous = dashboard.read_status(output)["machines"]
     while True:
         start = time.monotonic()
-        result = collect(settings, previous)
+        result = collect(settings, previous, diagnostics=diagnostics)
         dashboard.validate_status(result)
         write(output, result)
         previous = result["machines"]
@@ -200,5 +221,7 @@ if __name__ == "__main__":
     cli.add_argument("settings", type=Path)
     cli.add_argument("output", type=Path)
     cli.add_argument("--once", action="store_true")
+    cli.add_argument("--diagnostics", action="store_true",
+                     help="Write only timestamp, fleet role and missed probe category to local stderr")
     args = cli.parse_args()
-    run(json.loads(args.settings.read_bytes()), args.output, args.once)
+    run(json.loads(args.settings.read_bytes()), args.output, args.once, diagnostics=args.diagnostics)
