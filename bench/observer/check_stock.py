@@ -12,7 +12,7 @@ def require(condition, label):
         raise ValueError(label)
 
 
-def scans(raw):
+def scans(raw, *, timed=True):
     # psql emits adjacent arrays, then one integer. Preserve exact decimal times.
     text = raw.decode("ascii").strip()
     decoder = json.JSONDecoder(parse_float=Decimal)
@@ -32,9 +32,11 @@ def scans(raw):
                 and node["Actual Rows"] == 1_000_000 and node["Actual Loops"] == 1, "work")
         n, hits = plan["Shared Read Blocks"], plan["Shared Hit Blocks"]
         require(type(n) is type(hits) is int and min(n, hits) >= 0 and n+hits == 4425, "pages")
-        us = row["Execution Time"]*1000
-        require(us == int(us) and us > 0, "microseconds")
-        times.append(int(us))
+        require(("Execution Time" in row) == timed, "timing mode")
+        if timed:
+            us = row["Execution Time"]*1000
+            require(us == int(us) and us > 0, "microseconds")
+            times.append(int(us))
         reads.append(n)
     return times[1:], reads[1:]  # Exclude exactly one warmup, regardless of cost.
 
@@ -57,8 +59,7 @@ def compare(raw, target, floor):
                 same_scans=all(seq == target for seq in profiles))
 
 
-def schedule(raw, method, *, rejected=False):
-    """Recount both snapshots by task identity, without the lab decoder."""
+def counters(raw):
     groups, tasks = [], []
     for data in raw:
         head, *rows, tail = data.decode("ascii").splitlines()
@@ -76,6 +77,12 @@ def schedule(raw, method, *, rejected=False):
         require(len({k[1] for k in table}) == len(rows) and len({k[2] for k in table}) == 1,
                 "process set")
         tasks.append(table)
+    return groups, tasks
+
+
+def schedule(raw, method, *, rejected=False):
+    """Recount both snapshots by task identity, without the lab decoder."""
+    groups, tasks = counters(raw)
     a, b = tasks
     extra = set(b)-set(a)
     if extra:
@@ -122,7 +129,115 @@ def scheduling_counts(pairs):
     return result
 
 
-def check(root, report, reference, *, details=False):
+def recount(raw, method, times):
+    """Rebuild worker histories by full process identity, including first sightings."""
+    data, close = [], []
+    require(len(times) in (0, 32), "group scan count")
+    for edge, shot in zip(range(0, 33, 8), raw, strict=True):
+        body, sep, suffix = shot.partition(b"complete\n")
+        key, n, hz, tick = suffix.split()
+        require(key == b"boundary" and n == str(edge).encode() and hz == b"100"
+                and tick.isdigit() and suffix.endswith(b"\n"), "boundary clock")
+        data.append(body+sep)
+        close.append(int(tick))
+    totals, history = counters(data)
+    identities = {}
+    result = []
+    for i, current in enumerate(history):
+        require(sum(k[0] == "backend" for k in current) == 1 and
+                ((method == "worker" and 3 <= len(current) <= 9) or
+                 (method == "sync" and len(current) == 1)), "worker set")
+        now = totals[i][0]
+        require(max(k[3] for k in current) <= now <= close[i], "birth or close time")
+        if not i:
+            continue
+        previous = history[i-1]
+        require(set(previous) <= set(current) and close[i-1] < now, "lost identity")
+        delta = [v-u for u, v in zip(totals[i-1], totals[i], strict=True)]
+        require(min(delta) >= 0 and delta[1] > 0, "group regression")
+        row = dict(first=i*8-7, elapsed_cs=delta[0], group_us=delta[1], throttles=delta[2],
+                   throttled_us=delta[3], workers=[], births=[])
+        for key in sorted(current, key=lambda k: k[1]):
+            stats = current[key]
+            if key in previous:
+                stats = [v-u for u, v in zip(previous[key], stats, strict=True)]
+            require(min(stats) >= 0, "counter regression")
+            value = dict(zip(("cpu_ns", "queue_ns", "slices"), stats, strict=True))
+            if key[0] == "backend":
+                require(stats[0] and stats[2], "empty backend")
+                row["backend"] = value
+            else:
+                if key not in identities:
+                    identities[key] = len(identities)+1
+                value["id"] = identities[key]
+                if key in previous:
+                    row["workers"].append(value)
+                else:
+                    require(key[3] > close[i-1], "birth before sampling")
+                    value["start_cs"] = key[3]-totals[i-1][0]
+                    row["births"].append(value)
+        if times:
+            row["us"] = sum(times[i*8-8:i*8])
+            require(row["us"] <= (delta[0]+1)*10000, "short interval")
+        result.append(row)
+    if method == "worker":
+        require(any(w["cpu_ns"] for r in result for w in r["workers"]+r["births"]), "idle workers")
+    return result
+
+
+def group_counts(pairs):
+    failures = first = births = changed = overlap = 0
+    for row in pairs:
+        x, y = row["us"]
+        a, b = row["segments"]
+        new = sum(len(r["births"]) for r in a+b)
+        births += new
+        changed += new > 0
+        if 20*abs(x-y) > x:
+            failures += 1
+            overlap += new > 0
+            gap = (a[0]["us"]-b[0]["us"])*(1 if x > y else -1)
+            first += 2*gap >= abs(x-y)
+    return dict(failures=failures, first_half=first, majority=first > failures//2,
+                births=births, pairs_with_births=changed, failures_with_births=overlap)
+
+
+def journal(directory):
+    path = directory/"output"
+    receipt = json.loads((directory/"receipt.json").read_bytes())
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024**2), b""):
+            digest.update(block)
+    require(digest.hexdigest() == receipt["sha256"], "journal")
+    return path
+
+
+def check_untimed(root, report, request, reference):
+    encoded = json.dumps(report, sort_keys=True, separators=(",", ":")).encode()
+    require(hashlib.sha256(encoded).hexdigest() == request["group_report"] and report["same_scans"],
+            "group reference")
+    meta = json.loads((root/"request.json").read_bytes())
+    require(meta["stage"] == "group-check" and all(meta[k] == request[k]
+            for k in ("candidate", "build", "width_report")), "untimed identity")
+    for cell, ref in zip(report["cells"], reference["cells"], strict=True):
+        method, width = ref["method"], ref["width"]
+        require((cell["method"], cell["width"]) == (method, width), "untimed order")
+        path = journal(root/f"{method}-{width}")
+        with tarfile.open(path, "r:") as archive:
+            names = archive.getnames()
+            require(len(set(names)) == len(names) and archive.extractfile("stage").read() ==
+                    b"group-check\n", "untimed stage")
+            for profile in ("stream", "cold"):
+                label = profile+"-0-0"
+                times, reads = scans(archive.extractfile(label+".sql").read(), timed=False)
+                require(reads == cell[profile]["profile"] == ref["buffers"]["16"][profile]["profile"],
+                        "untimed scan profile")
+                shots = [archive.extractfile(f"{label}.at{n}").read() for n in range(0, 33, 8)]
+                require(recount(shots, method, times) == cell[profile]["groups"], "untimed counters")
+
+
+def check(root, report, reference, *, details=False, group_root=None, group_report=None):
     request = json.loads((root/"request.json").read_bytes())
     rejected = report.get("rejected") == "worker growth"
     require("rejected" not in report or (rejected and request["stage"] == "scheduler"), "rejection")
@@ -131,17 +246,14 @@ def check(root, report, reference, *, details=False):
             and reference["eligible_mib"] == [16]
             and request["width_report"] == hashlib.sha256(encoded).hexdigest(), "reference")
     order = [(m, w) for m in ("sync", "worker") for w in (8, 128)]
+    grouped = request["stage"] == "group-stock"
+    require(grouped == (group_root is not None) == (group_report is not None), "group inputs")
+    if grouped:
+        check_untimed(group_root, group_report, request, reference)
     pairs = []
     for (method, width), cell, source in zip(order, report["cells"], reference["cells"], strict=True):
         require(all((c["method"], c["width"]) == (method, width) for c in (cell, source)), "order")
-        directory = root/f"{method}-{width}"
-        path = directory/"output"
-        receipt = json.loads((directory/"receipt.json").read_bytes())
-        digest = hashlib.sha256()
-        with path.open("rb") as stream:
-            for block in iter(lambda: stream.read(1024**2), b""):
-                digest.update(block)
-        require(digest.hexdigest() == receipt["sha256"], "journal")
+        path = journal(root/f"{method}-{width}")
         with tarfile.open(path, "r:") as archive:
             names = archive.getnames()
             require(len(set(names)) == len(names), "duplicate record")
@@ -153,7 +265,15 @@ def check(root, report, reference, *, details=False):
                     row = compare(raw, target, floor)
                     if request["stage"] == "scheduler":
                         row["blocks"] = []
+                    if grouped:
+                        row["segments"] = []
                     for j, member in zip(range(2), pair["members"], strict=True):
+                        if grouped:
+                            shots = [archive.extractfile(f"{profile}-{i}-{j}.at{n}").read()
+                                     for n in range(0, 33, 8)]
+                            segments = recount(shots, method, scans(raw[j])[0])
+                            require(segments == member["groups"], "group counters")
+                            row["segments"].append(segments)
                         if "blocks" in row:
                             shots = [archive.extractfile(f"{profile}-{i}-{j}.{s}").read()
                                      for s in ("before", "after")]
@@ -175,6 +295,9 @@ def check(root, report, reference, *, details=False):
     verdict["passed"] = not rejected and all(verdict.values())
     require(all(report[k] == v for k, v in verdict.items()), "verdict")
     result = dict(verdict, pairs=len(pairs), scans=len(pairs)*64, unstable=sum(not p["stable"] for p in pairs))
+    if grouped:
+        result["groups"] = group_counts(pairs)
+        require(result["groups"] == report["groups"], "first eight verdict")
     if request["stage"] == "scheduler":
         result["diagnostic"] = scheduling_counts(pairs)
         require(result["diagnostic"] == report["diagnostic"], "scheduling verdict")
@@ -191,7 +314,12 @@ if __name__ == "__main__":
     cli.add_argument("root", type=Path)
     cli.add_argument("report", type=Path)
     cli.add_argument("reference", type=Path)
+    cli.add_argument("--group-journal", type=Path)
+    cli.add_argument("--group-report", type=Path)
     cli.add_argument("--details", action="store_true", help="include signed changes for four groups of eight scans")
     args = cli.parse_args()
     print(json.dumps(check(args.root, json.loads(args.report.read_bytes()),
-                           json.loads(args.reference.read_bytes()), details=args.details), sort_keys=True))
+                           json.loads(args.reference.read_bytes()), details=args.details,
+                           group_root=args.group_journal,
+                           group_report=json.loads(args.group_report.read_bytes())
+                           if args.group_report else None), sort_keys=True))

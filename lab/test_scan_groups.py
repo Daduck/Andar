@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import patch
 
+from bench.observer import check_stock
 from . import evidence, exposure, observer, scan_groups
 
 
@@ -22,6 +23,7 @@ def samples():
 class ScanGroups(unittest.TestCase):
     def test_worker_lifetime_only_once(self):
         rows = scan_groups.series(samples(), "worker", list(range(1, 33)))
+        self.assertEqual(rows, check_stock.recount(samples(), "worker", list(range(1, 33))))
         self.assertEqual([r["us"] for r in rows], [36, 100, 164, 228])
         self.assertEqual([len(r["workers"]) for r in rows], [2, 3, 3, 4])
         self.assertEqual([len(r["births"]) for r in rows], [1, 0, 1, 0])
@@ -29,6 +31,8 @@ class ScanGroups(unittest.TestCase):
         self.assertEqual(born, dict(id=3, start_cs=40, cpu_ns=10, queue_ns=2, slices=1))
         self.assertEqual(rows[1]["workers"][-1], dict(id=3, cpu_ns=10, queue_ns=2, slices=1))
         self.assertNotIn("us", scan_groups.series(samples(), "worker", [None]*32)[0])
+        self.assertEqual(scan_groups.series(samples(), "worker", [None]*32),
+                         check_stock.recount(samples(), "worker", []))
 
     def test_ambiguous_evidence(self):
         for before, after in [(b"2 140", b"2 101"), (b"2 140", b"2 201"),
@@ -40,6 +44,8 @@ class ScanGroups(unittest.TestCase):
             raw[1] = raw[1].replace(before, after)
             with self.subTest(before=before), self.assertRaises(evidence.Invalid):
                 scan_groups.series(raw, "worker", [5]*32)
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                check_stock.recount(raw, "worker", [5]*32)
 
     def test_signed_contribution_and_exact_boundary(self):
         def member(values):
@@ -53,6 +59,10 @@ class ScanGroups(unittest.TestCase):
         self.assertFalse(scan_groups.compare(edge)["above_limit"])
         cells = [dict(stream=[edge]*3, cold=[dict(members=[a, b])]*3)]*4
         self.assertTrue(scan_groups.summary(cells)["majority"])
+        cases = [dict(us=[m["us"] for m in pair["members"]],
+                      segments=[m["groups"] for m in pair["members"]])
+                 for pair in (edge, dict(members=[a, b]))]*12
+        self.assertEqual(scan_groups.summary(cells), check_stock.group_counts(cases))
         b["us"] += 1
         with self.assertRaises(evidence.Invalid):
             scan_groups.compare(dict(members=[a, b]))
