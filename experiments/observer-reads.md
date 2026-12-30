@@ -113,6 +113,117 @@ counters and ambiguous starts. A stock member must match every
 page count at its actual limit. Never combine CPU measurements
 across machines or substitute this study for SQL timing.
 
+## Result
+
+At concurrency 16, fewer completions in the reference coincided with
+fewer read-like calls, fewer voluntary context switches and less CPU
+in all 16 corresponding stock pairs. The eight controls all moved in
+the opposite direction. **Request count alone cannot explain the
+pattern.** Increasing the limit from 24 to 128 KiB raised median
+scheduled CPU by 31.32% despite identical reference read sizes.
+
+Capture `b6df95c` passed the worker preflight and all six registered
+group checks. The instrumented server completed 577,174 requests
+covering 1,065,216 pages in 256 scans. Every stock member matched
+the per-scan page counts, totalling 124,704 stream or 141,600 cold
+pages per 32 scans. The 1,536 stock scans had 144 host receipts,
+955 activity samples (maximum gap 209 ms), 240 boundaries, 15
+new workers and no recorded throttles.
+
+Each row gives the median of four paired percentage changes, higher
+limit relative to lower. Calls, voluntary switches, scheduled CPU,
+ticks and returned bytes sum the backend and tracked I/O workers.
+The last column counts pairs meeting all three 5% thresholds.
+
+| Profile | KiB | Calls | Voluntary | CPU | Kernel ticks | User ticks | Bytes | Joint |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Stream | 8 → 16 | −49.07 | −48.10 | −33.94 | −44.89 | −21.33 | −0.69 | 4/4 |
+| Cold | 8 → 16 | −50.20 | −50.41 | −36.66 | −46.06 | −23.06 | −0.75 | 4/4 |
+| Stream | 16 → 24 | −27.28 | −20.93 | −10.52 | −16.13 | −6.35 | −0.15 | 4/4 |
+| Cold | 16 → 24 | −26.64 | −19.64 | −12.84 | −17.02 | −9.48 | −0.15 | 4/4 |
+| Stream | 24 → 128 | +39.54 | +74.16 | +30.41 | +59.81 | +7.51 | +0.44 | 0/4 |
+| Cold | 24 → 128 | +38.96 | +72.73 | +31.92 | +57.72 | +11.81 | +0.43 | 0/4 |
+
+Across the 16 pairs with fewer reference completions, median calls
+fell 38.10%, voluntary switches 34.47% and CPU 23.76%. Worker calls
+fell 40.47% and worker CPU 23.21%. Backend calls **rose** 489.51%
+from a small base while backend CPU fell 23.11%. Combining work
+apparently changed which process carried it. Returned bytes fell
+only 0.42% across both roles.
+
+At 128 versus 24 KiB the backend recorded 555.49% more voluntary
+switches and 18.36% more CPU. Worker calls increased just 0.25% and
+worker switches 0.48%, yet worker CPU rose 63.94% and worker kernel
+ticks rose 95.83%. There were no new workers in these eight pairs.
+A simple fixed cost per read call is a poor model of these data.
+
+### Exploratory checks
+
+After seeing the control, we counted each begin record appended
+while an earlier request was still open. In each scan we hashed the
+ordered sequence of starting heap blocks and requested lengths
+(two little-endian 32-bit integers per begin). The hashes matched
+between 24 and 128 KiB on all 64 corresponding scans. Both had
+88,843 starts, yet only 24 KiB showed overlap. These are recorded
+lifetimes on a separate instrumented server. They cannot establish
+the device queue depth, stock execution order or cause of a wait.
+
+| Limit KiB | Stream starts | Already open | Cold starts | Already open | Peak open |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 124,704 | 61,634 | 141,600 | 70,688 | 8 |
+| 16 | 62,368 | 16,023 | 70,816 | 20,462 | 4 |
+| 24 | 41,611 | 5,545 | 47,232 | 8,213 | 2 |
+| 128 | 41,611 | 0 | 47,232 | 0 | 1 |
+
+The first eight scans do not account for the entire CPU effect.
+Five new workers appeared in scans 1–8 and ten in scans 9–32.
+Seven appeared at 8 KiB and eight at 16 KiB. Count each first
+lifetime reading once in the group where the worker first appeared.
+All 16 pairs with fewer completions met the joint threshold in both
+windows. Median changes below pool the eight pairs at each step.
+Involuntary switches are raw totals at the lower and higher limit.
+The spike at 128 KiB was concentrated in the first window. CPU
+still rose in all eight controls in the later window.
+
+| KiB | CPU 1–8 | CPU 9–32 | Involuntary 1–8 | Involuntary 9–32 |
+|---|---:|---:|---:|---:|
+| 8 → 16 | −35.86% | −34.70% | 1,001 → 79 | 167 → 299 |
+| 16 → 24 | −11.27% | −11.31% | 71 → 1,003 | 525 → 169 |
+| 24 → 128 | +32.85% | +31.76% | 83 → 6,853 | 97 → 62 |
+
+One hypothesis is that waiting to combine reads changes when the
+backend hands work to a worker. PostgreSQL considers how far a
+pending read could grow before issuing it. The concurrency setting
+also affects the pin budget. See the [PostgreSQL 19 read stream
+implementation](https://github.com/postgres/postgres/blob/REL_19_0/src/backend/storage/aio/read_stream.c#L580-L619)
+and [buffer limits](https://github.com/postgres/postgres/blob/REL_19_0/src/backend/storage/aio/read_stream.c#L753-L807).
+
+### Verification
+
+After raw replay, run the two exploratory checks added in `22a56fc`
+and `2a0b7c0`. Use the original reference journal and verified reports.
+
+```sh
+python3 bench/observer/check_widths.py runs/million runs/width.json --overlap > runs/overlap.json
+python3 -m lab.read_windows runs/review.json runs/width.json > runs/windows.json
+```
+
+Two guest replays agreed with the provisional result. ARM64 replay
+matched the four primary reports and host log byte for byte. Its
+independent recount rejected altered width, call count, decision and
+truncated host evidence. Two machines reproduced the overlap report,
+a third implementation checked the sequences and counts, and ARM64
+also matched the window summary. SHA-256 includes the final LF.
+
+| Report | SHA-256 |
+|---|---|
+| Preflight | `08462163aac8bb31deca6e184f3d8de6ed18534e2b0b8d4642e68ca1e8faa8ac` |
+| Width | `c103ccdf5b27cd231b87125be0e9e1c6fa24857a1e781ba31232d27d9f55c6e9` |
+| Stock | `973fdadc42dffbeea70b54d36be9bfa8049389c57e0837381d663aec428dd1b4` |
+| Independent | `fa219530bedc0ba2dcf3f6c4bbf1c56e8fcc1feda55b63a3ce49e550e293fe1f` |
+| Overlap | `8198bac46f00cbf6b2343d32091e3cb46bcaf952be813d1227ab71baa4435bb5` |
+| Windows | `017f10c94b360f769242de1adf565842bee3536317d75440406a49b4d7c98321` |
+
 ## Single-I/O control
 
 The first four-width run at concurrency 16 showed a median 31.32%
