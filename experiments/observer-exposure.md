@@ -43,11 +43,15 @@ member. Require equal read and hit totals and at most 5% variation in
 ## Correctness and cost
 
 Independently verify binary capture on the enlarged fixture in all four
-cells. Check planning, cold and warm coverage with 32 MiB buffers, point
+cells. Check planning, cold and warm coverage with 64 MiB buffers, point
 and scan answers, prefetch, single reads, retries, errors, cancellation
 and recovery. Keep the 7b.1 count and ticket checks. Run one untimed
 member per profile and cell with the 2 MiB settings and summary timing
-disabled. Check every execution against completed heap blocks, reject
+disabled. The larger buffer pool for the warm correctness check keeps
+the 1,770-page heap below a quarter of that pool. At the original 32 MiB
+the heap could trigger bulk scan behavior even for the warm control.
+This pre-run adjustment leaves both 2 MiB measurement profiles unchanged.
+Check every execution against completed heap blocks, reject
 duplicates within a pass and replay completed pages in append order.
 Require two byte-identical offline evaluations and an independent count.
 A correctly captured low-exposure pass still fails exposure.
