@@ -203,8 +203,11 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] Replay the remaining heap reads with two bounded caches, resetting
       between members. Keep [that control](experiments/observer-reuse.md)
       separate from live service.
-- [ ] Before 7c, register a quieter stock control and a lower-cost observer.
-      Require complete coverage and the [same limits](experiments/observer-study.md).
+- [x] Register [7b.1](experiments/observer-quiet.md) with a longer stock
+      control and fixed-width observer candidate.
+- [ ] Check all twelve stock pairs, then qualify candidate correctness.
+      Require complete coverage and the [same limits](experiments/observer-study.md)
+      before accepting any timing comparison.
       Keep forwarding on hold under [0016](docs/decisions/0016-range-observer.md).
 
 ## Conditional on evidence

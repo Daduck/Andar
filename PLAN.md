@@ -130,7 +130,8 @@ and read width. The portable file matched on ARM64. Device evidence
 remains open. The [frozen controls](experiments/frozen-results.md)
 and [7b traces](experiments/observer-results.md) cover a limited
 synthetic workload. Three timing controls were noisy and one showed a
-9.99% median loss. Follow the [range decision](docs/decisions/0016-range-observer.md)
+9.99% median loss. [7b.1](experiments/observer-quiet.md) tests stock
+stability before candidate timing. Follow the [range decision](docs/decisions/0016-range-observer.md)
 before considering a pass-through adapter. Keep the [dashboard](docs/progress-website.md#research-dashboard)
 on one address and review its milestone text after each decision.
 Use 5a–5c to decide
