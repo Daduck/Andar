@@ -25,6 +25,12 @@ failed qualification. The last 56 of 64 scans produced only shared hits.
 Retain the hold. Require sustained observed work in a new timing protocol
 before comparing another capture method.
 
+The [binary diagnostic](../../experiments/observer-binary.md#result)
+matched all recorded requests and outcomes. Concurrent ticket allocation
+and file order differed in the worker path. Use tickets only to detect
+loss. Keep append order for replay. The correctness result supplies
+no timing evidence.
+
 * Backend counters and resident sets miss identities, ordering or
   outcomes. One record at submission cannot distinguish a successful
   read from a short completion, error or cancellation.

@@ -131,8 +131,9 @@ remains open. The [frozen controls](experiments/frozen-results.md)
 and [7b traces](experiments/observer-results.md) cover a limited
 synthetic workload. Three timing controls were noisy and one showed a
 9.99% median loss. In [7b.1](experiments/observer-quiet-results.md),
-five of twelve longer stock pairs missed the 5% limit. Check capture
-correctness separately. Follow the [range decision](docs/decisions/0016-range-observer.md)
+five of twelve longer stock pairs missed the 5% limit.
+[Binary capture](experiments/observer-binary.md#result) passed correctness.
+Its cost remains unknown. Follow the [range decision](docs/decisions/0016-range-observer.md)
 before considering a pass-through adapter. Keep the [dashboard](docs/progress-website.md#research-dashboard)
 on one address and review its milestone text after each decision.
 Use 5a–5c to decide

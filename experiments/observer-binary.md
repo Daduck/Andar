@@ -7,6 +7,44 @@ This is a correctness experiment. The stock stability gate failed. The
 runner rejects candidate timing, including a binary packet supplied to
 the historical text runner. PostgreSQL still serves every request.
 
+## Result
+
+**Correctness passed on these four fixtures.** The server built at
+`9aa29ef` and the evaluator at `3f44c40` used the same compiler, flags,
+extensions and source as the text study. The unmodified server matched
+its reference digest. An initial build stopped before generating the
+parser because Bison could not find M4. A fresh build used the explicit
+tool path below. No database trial was repeated.
+
+| Method | KiB | Records | Matched pairs | Fault markers | Pages replayed | Cold scan completions by another process |
+|---|---:|---:|---:|---:|---:|---:|
+| sync | 8 | 1,420 | 709 | 2 | 692 | 0 / 222 |
+| sync | 128 | 275 | 136 | 3 | 1,138 | 0 / 18 |
+| worker | 8 | 1,420 | 709 | 2 | 692 | 218 / 222 |
+| worker | 128 | 275 | 136 | 3 | 1,138 | 18 / 18 |
+
+Across 32 streams, all 3,390 tickets reconciled with 1,690 matched
+requests and 10 fault markers. Zero requests remained unresolved.
+Each point lookup returned 294 and each aggregate returned 8,750,175,000.
+Cold executions covered three point blocks and all 222 scan blocks.
+Warm hits remained invisible. The two wide cells handled partial reads
+and retries. All four cells recovered after errors and cancellation.
+The Rust reader replayed 3,660 pages, including recovery and repeated
+reads. This series excludes timing members, so its totals have a
+different denominator from the original text study.
+
+Two offline runs reproduced the entire output byte for byte. A separate
+word-by-word check of the raw traces matched the counters, request
+identities, fault targets and page totals. In the 8 KiB worker cell,
+15 adjacent tickets appeared in decreasing order within their streams.
+This is consistent with writers reserving a ticket before a concurrent
+append. Sorting by ticket would change the observed order.
+
+This verifies the binary format on the registered workload. It does
+not show that the candidate is cheaper, justify a change of default
+or qualify forwarding. A future study needs stable stock pairs and a
+workload that continues reaching the instrumented path.
+
 ## What changes
 
 The disposable PostgreSQL 19.0 build keeps the original injection sites,
