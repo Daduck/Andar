@@ -15,6 +15,14 @@ local R2 round trip preserved the combined status bytes. This establishes
 local behavior only. Private HTTPS and operation during a full controller
 outage remain unverified.
 
+The eight-hour loopback check on 30 December 2026 recorded a current
+response in all 480 scheduled minutes, with 475 distinct collector
+timestamps. The oldest response was 65 seconds old. Two hosts had
+480 fresh samples each. The third had 470 fresh and ten stale readings,
+each fresh again at the next poll. All 33 sweeps matched the 37 archived
+routes byte for byte. These observations cannot establish uninterrupted
+peer connectivity or identify the cause of an individual missed probe.
+
 ## Review and rebuild
 
 Use a private working directory outside the checkout for configuration,

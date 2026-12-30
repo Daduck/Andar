@@ -211,9 +211,13 @@ and diagnosis. The performance target remains unresolved across depths.
       for correctness, loss and fault recovery. Two matching offline
       replays covered all four cells. No candidate timing.
 - [x] Register [7b.2](experiments/observer-exposure.md) before measurement.
-- [ ] Verify sustained and cold reads, stock stability and binary
-      correctness. Require both gates before timing. Keep forwarding
-      on hold under [0016](docs/decisions/0016-range-observer.md).
+- [x] Verify [sustained and cold reads](experiments/observer-exposure-results.md),
+      stock stability and binary correctness. Six of 24 stock pairs failed.
+      Keep the negative result and skip candidate timing.
+- [ ] Before another cost study, verify actual multi-page exposure at the
+      larger read limit. Register the working set, buffer sizes and a
+      stable stock control. Keep forwarding on hold under
+      [0016](docs/decisions/0016-range-observer.md).
 
 ## Conditional on evidence
 

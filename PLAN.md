@@ -70,7 +70,8 @@ and next check here when evidence changes.
 | Storage | 6 | Optional | Compare tiers only with evidence |
 | Storage | 7a | Verified | Read frozen pages byte for byte |
 | Storage | 7b | Verified | Trace coverage passed, timing failed |
-| Storage | 7b.1 | Open | Binary replay passed. Five of twelve stock pairs failed. Find a stable workload with sustained reads |
+| Storage | 7b.1 | Verified | Binary replay passed. Five of twelve stock pairs failed |
+| Storage | 7b.2 | Open | Sustained reads passed. Six of 24 stock pairs failed. Check actual read widths before timing |
 | Storage | 7c | Blocked | Qualify a cheaper observer before forwarding |
 | Storage | 7d–e | Planned | Shadow reads and review |
 | Platform | E1–3 | Verified | Local recovery and private pool |
@@ -134,7 +135,9 @@ synthetic workload. Three timing controls were noisy and one showed a
 9.99% median loss. In [7b.1](experiments/observer-quiet-results.md),
 five of twelve longer stock pairs missed the 5% limit.
 [Binary capture](experiments/observer-binary.md#result) passed correctness.
-Its cost remains unknown. Follow the [range decision](docs/decisions/0016-range-observer.md)
+The [larger fixture](experiments/observer-exposure-results.md) kept reads
+active but missed the timing gate. Its binary capture cost remains unknown.
+Follow the [range decision](docs/decisions/0016-range-observer.md)
 before considering a pass-through adapter. Keep the [dashboard](docs/progress-website.md#research-dashboard)
 on one address and review its milestone text after each decision.
 Use 5a–5c to decide
