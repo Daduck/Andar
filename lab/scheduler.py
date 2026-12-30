@@ -7,6 +7,7 @@ from . import evidence as e
 def snapshot(raw):
     rows = raw.decode("ascii").split("\n")
     e.require(rows.pop() == "" and len(rows) >= 3, "missing scheduler data")
+
     def fields(row, size):
         name, *values = row.split(" ")
         e.require(len(values) == size and
@@ -85,3 +86,53 @@ def summarize(cells):
     return dict(blocks=len(blocks), failures=len(failures), queue_live=queue_live,
                 queue_half=covers("queue_ns") if queue_live else None,
                 cpu_half=covers("cpu_ns"), throttled_blocks=sum(b["throttles"] > 0 for b in blocks))
+
+
+def probe(root, prior, archive):
+    """Check counter movement before scheduling a study. Never run EXPLAIN here."""
+    from . import capture, isolated, pressure
+    ref = pressure.read(prior/"request.json")
+    packet = archive.read_bytes()
+    e.require(ref["build"] == pressure.read(prior/"build.json") and
+              ref["build"]["image"] == pressure.IMAGE and
+              capture.inspect_packet(packet, ref["original"]) == ref["candidate"], "probe packet")
+    isolated.prepare(root)
+    sample = (e.ROOT/"bench/observer/scheduler.sh").read_text()
+    script = "cat >scheduler.sh <<'SCRIPT'\n"+sample+"\nSCRIPT\n"+r"""
+tar xf -
+sha256sum --check builds >&2
+export PATH="$PWD/local/bin:$PATH" LD_LIBRARY_PATH="$PWD/local/lib" PGDATA="$PWD/db" PGHOST=/tmp
+initdb --auth=trust --no-sync >/dev/null
+pg_ctl -s -w -l server.log -o "-c listen_addresses='' -k /tmp -c shared_buffers=16MB -c autovacuum=off -c max_parallel_workers_per_gather=0 -c io_method=worker" start
+psql -X -v ON_ERROR_STOP=1 -Atq postgres <<'SQL'
+create table test as select i from generate_series(1,600000) as i;
+SELECT pg_backend_pid() AS scan_pid \gset
+\setenv SCAN_PID :scan_pid
+select sum(i) from test \g /dev/null
+\! bash scheduler.sh > before
+select sum(i) from test \g /dev/null
+\! bash scheduler.sh > after
+SQL
+pg_ctl -s -w -m fast stop
+cat before after
+"""
+    isolated.execute(root, 512, 90, script, packet)
+    before, end, extra = (root/"output").read_bytes().split(b"complete\n")
+    e.require(not extra, "probe records")
+    result = interval(before+b"complete\n", end+b"complete\n", "worker")
+    e.require(result["backend"]["queue_ns"] > 0, "queue movement unconfirmed")
+    return result
+
+
+if __name__ == "__main__":
+    import argparse
+    from pathlib import Path
+    from . import slot
+
+    cli = argparse.ArgumentParser(description="Probe guest counters on a disposable worker server.")
+    cli.add_argument("root", type=Path)
+    cli.add_argument("prior", type=Path)
+    cli.add_argument("--run", required=True, type=Path, help="reviewed binary build tar")
+    args = cli.parse_args()
+    with slot.exclusive():
+        print(e.encode(probe(args.root, args.prior, args.run)))

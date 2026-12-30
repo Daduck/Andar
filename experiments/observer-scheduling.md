@@ -42,3 +42,58 @@ among failures. A tie, no failures or unavailable counters give no
 positive finding. Show individual deltas, the full denominator and
 worker activity. These are associations across different intervals,
 not an additive decomposition or proof of cause.
+
+## Capture and replay
+
+Use the [supervised host channel](observer-activity.md#capture-and-replay)
+and a fresh journal. Keep the two-second reply deadline. Before the
+width check, test the counters on a disposable worker server with
+600,000 synthetic rows, two scans, 512 MiB and a 90-second limit.
+Keep the raw output. Stop if backend queue movement is unconfirmed.
+This probe has no SQL timing or qualification result.
+
+```sh
+python3 -m lab.scheduler runs/preflight runs/capture --run runs/binary-build/binary.tar
+```
+
+Run the million-row width check on the same boot. For this diagnostic
+substitute the following command inside the supervised child.
+
+```sh
+python3 -m lab.exposure scheduler runs/stock runs/capture --width-journal runs/million --run runs/binary-build/binary.tar
+```
+
+The client sends its backend PID to the snapshot script through the
+session environment. The script runs twice in the private PID namespace.
+It reads the parent PID and start tick from the process table and
+selects the stock server's I/O worker titles. Match the same backend
+and workers across both snapshots. The worker setting permits two
+to eight workers on the tested build. An idle worker is valid when
+another worker ran. Reject a worker block with no worker CPU time.
+The sync configuration must have no I/O workers.
+
+The first snapshot precedes the first measured eviction, if any.
+The second precedes the final answer. The guest uptime clock has
+10 ms resolution. Use it as a sanity check against SQL time.
+The container counters include the client and collection processes.
+An unchanged worker set at the two boundaries cannot detect tasks
+that started and exited entirely within the interval.
+
+Copy the independent host transcript to the offline review tree.
+Repeat the replay twice and compare both outputs with the provisional
+report, allowing only the terminal newline to differ. Check the
+width report and the scheduler report independently.
+
+```sh
+python3 -m lab.activity runs/stock runs/host.log
+python3 -m lab.exposure scheduler runs/stock runs/capture --width-journal runs/million --host-log runs/host.log > runs/replay-a.json
+python3 -m lab.exposure scheduler runs/stock runs/capture --width-journal runs/million --host-log runs/host.log > runs/replay-b.json
+python3 bench/observer/check_widths.py runs/million runs/width.json
+python3 bench/observer/check_stock.py runs/stock runs/replay-a.json runs/width.json --details
+```
+
+The independent checker reads PostgreSQL times as decimal values,
+recounts deltas from task identities and compares the half-gap test
+using integer nanoseconds. A timing pass refers only to the 5% rule
+and matching work in this diagnostic. Keep private logs, process
+identities and raw snapshots out of the website.

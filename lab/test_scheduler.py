@@ -1,9 +1,10 @@
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from bench.observer import check_stock
-from . import evidence, exposure, observer, scheduler
+from . import capture, evidence, exposure, isolated, observer, pressure, scheduler
 
 
 START = (b"group 100 130 0 0\nbackend 21 9 88 100 12 3\n"
@@ -13,6 +14,27 @@ END = (b"group 102 170 1 5\nbackend 21 9 88 110 17 4\n"
 
 
 class SchedulerTests(unittest.TestCase):
+    def test_preflight_requires_queue_movement_and_checked_packet(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build = dict(image=pressure.IMAGE)
+            pressure.save(root/"build.json", build)
+            pressure.save(root/"request.json", dict(build=build, original={}, candidate={"ok": 1}))
+            packet = root/"test.tar"
+            packet.write_bytes(b"fixture")
+            with patch.object(isolated, "prepare"), patch.object(isolated, "execute") as run, \
+                    patch.object(capture, "inspect_packet", return_value={}) as inspect:
+                with self.assertRaisesRegex(evidence.Invalid, "packet"):
+                    scheduler.probe(root, root, packet)
+                run.assert_not_called()
+                inspect.return_value = {"ok": 1}
+                (root/"output").write_bytes(START+END.replace(b" 17 ", b" 12 "))
+                with self.assertRaisesRegex(evidence.Invalid, "queue movement"):
+                    scheduler.probe(root, root, packet)
+                (root/"output").write_bytes(START+END)
+                self.assertEqual(scheduler.probe(root, root, packet)["backend"]["queue_ns"], 5)
+                self.assertNotIn("EXPLAIN", run.call_args.args[3])
+
     def test_worker_order_and_idle_worker(self):
         row = scheduler.interval(START, END, "worker")
         self.assertEqual(row, check_stock.schedule([START, END], "worker"))
