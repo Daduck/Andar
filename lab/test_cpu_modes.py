@@ -28,6 +28,28 @@ class CpuModes(unittest.TestCase):
             with self.assertRaises(evidence.Invalid):
                 cpu.read_probe(bad, "sync")
 
+    def test_worker_first_reading_and_deltas_stay_out_of_backend_totals(self):
+        shots = samples()
+        for i, shot in enumerate(shots):
+            tasks = "worker 10 2 70 0 0 1 0 0\nworker 11 2 72 0 0 2 0 0\n"
+            if i:
+                tasks += f"worker 12 2 140 {(2*i+1)*10000000} 0 {i} {2*i} 1\n"
+            shots[i] = shot.replace(b"complete", tasks.encode()+b"complete")
+        observed = cpu.read_probe(b"".join(shots), "worker")
+        groups = observed["groups"]
+        self.assertEqual(observed["total"], cpu.read_probe(b"".join(samples()), "sync")["total"])
+        self.assertEqual(check_stock.recount(shots, "worker", [], modes=True),
+                         (groups, observed["total"]))
+        born, = groups[0]["births"]
+        later = groups[1]["workers"][-1]
+        self.assertEqual((born["id"], born["user_ticks"], born["kernel_ticks"]), (3, 2, 1))
+        self.assertEqual((later["id"], later["user_ticks"], later["kernel_ticks"]), (3, 2, 0))
+        shots[2] = shots[2].replace(b"50000000 0 2 4 1", b"50000000 0 2 5 0")
+        with self.assertRaises(evidence.Invalid):
+            cpu.read_probe(b"".join(shots), "worker")
+        with self.assertRaises(ValueError):
+            check_stock.recount(shots, "worker", [], modes=True)
+
     def test_whole_run_bound_does_not_accumulate(self):
         groups = [dict(backend=dict(user_ticks=2, kernel_ticks=3, cpu_ns=45000000)) for _ in range(4)]
         cpu.totals(groups)
