@@ -2,6 +2,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from bench.observer import check_stock
 from . import evidence, exposure, observer, scheduler
 
 
@@ -14,6 +15,7 @@ END = (b"group 102 170 1 5\nbackend 21 9 88 110 17 4\n"
 class SchedulerTests(unittest.TestCase):
     def test_worker_order_and_idle_worker(self):
         row = scheduler.interval(START, END, "worker")
+        self.assertEqual(row, check_stock.schedule([START, END], "worker"))
         self.assertEqual(row["backend"], dict(cpu_ns=10, queue_ns=5, slices=1))
         self.assertEqual([w["cpu_ns"] for w in row["workers"]], [10, 0])
         self.assertEqual((row["group_us"], row["throttles"], row["throttled_us"]), (40, 1, 5))
@@ -26,6 +28,8 @@ class SchedulerTests(unittest.TestCase):
                     END.replace(b"11 9", b"11 8"), END.replace(b"40 1", b"30 1")):
             with self.subTest(bad=bad), self.assertRaises(evidence.Invalid):
                 scheduler.interval(START, bad, "worker")
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                check_stock.schedule([START, bad], "worker")
         with self.assertRaises(evidence.Invalid):
             scheduler.interval(START, END, "sync")
 
@@ -35,9 +39,13 @@ class SchedulerTests(unittest.TestCase):
                         workers=[], throttles=0, throttled_us=0))
         pair = dict(noise=6, members=[block(106, 5000, 4000), block(100, 5500, 1000)])
         self.assertEqual(scheduler.contrast(pair)["cpu_ns"], -500)
-        cells = [dict(stream=[pair]*3, cold=[dict(pair, noise=5)]*3)]*4
+        edge = dict(noise=5, members=[block(100, 1, 0), block(105, 4000, 0)])
+        cells = [dict(stream=[pair]*3, cold=[edge]*3)]*4
         summary = scheduler.summarize(cells)
         self.assertEqual((summary["queue_half"], summary["cpu_half"]), (12, 0))
+        raw = [dict(us=[m["us"] for m in p["members"]],
+                    blocks=[m["scheduler"] for m in p["members"]]) for p in (edge, pair)]*12
+        self.assertEqual(check_stock.scheduling_counts(raw), summary)
         for m in pair["members"]:
             m["scheduler"]["backend"]["queue_ns"] = 0
         self.assertIsNone(scheduler.summarize(cells)["queue_half"])
