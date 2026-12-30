@@ -124,6 +124,19 @@ python3 -m lab.exposure scheduler runs/stock runs/capture --width-journal runs/m
 python3 bench/observer/check_stock.py runs/stock runs/rejected.json runs/width.json --details
 ```
 
+The dedicated x86-64 guest replayed the preserved archive twice at
+1ff6ec0. A separate ARM64 host repeated the checks at 0d947aa. Both
+reproduced the strict rejection and matched all 144 host receipts.
+The SHA-256 digests of the width report, rejected report and independent
+recount with details matched across hosts. No cross-host timing
+comparison was made.
+
+| Report | SHA-256 |
+|---|---|
+| Width | `f8e96a1f193eb26f8dcb4498455268198d3b7093c0c6dc2d08cd90d478ab93cb` |
+| Rejected | `55e20593fdf5a98c1c8c82f055583fca176b6fba915126862f7c27d5d34e34ee` |
+| Independent | `01694ebf08fde40c71665289056fc7cd0505220270d445370b4fe5f8ede8239b` |
+
 ### Descriptive findings
 
 All 1,536 measured scans matched the 256-scan width reference.
