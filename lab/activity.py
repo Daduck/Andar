@@ -1,0 +1,114 @@
+"""Private synchronous receipts for the guarded stock control."""
+import os
+from pathlib import Path
+import queue
+import re
+import subprocess
+import sys
+import threading
+import time
+
+from . import evidence as e
+
+
+def tickets(nonce, method, width):
+    e.require(re.fullmatch("[0-9a-f]{32}", nonce), "activity run")
+    for profile in ("stream", "cold"):
+        for pair in range(3):
+            for side in range(2):
+                for edge in ("open", "begin", "end"):
+                    yield f"{nonce}:{method}-{width}-{profile}-{pair}-{side}:{edge}"
+
+
+def validate(line, ticket):
+    fields = line.split(" ")
+    e.require(len(fields) == 6 and fields[0] == ticket and fields[1] == "clear"
+              and all(re.fullmatch("[0-9]{1,10}", n) for n in fields[2:]), "host admission")
+    count, gap, elapsed, cpu = map(int, fields[2:])
+    e.require(count >= 1 and gap <= 500 and elapsed <= count*gap and cpu <= 100,
+              "host sampling gap")
+    return count, gap, elapsed, cpu
+
+
+def audit(raw, nonce, method, width):
+    lines = raw.decode("ascii").splitlines()
+    expected = list(tickets(nonce, method, width))
+    e.require(len(lines) == len(expected), "missing host receipt")
+    rows = [validate(line, key) for line, key in zip(lines, expected)]
+    return dict(members=len(rows)//3, samples=sum(r[0] for r in rows),
+                max_gap_ms=max(r[1] for r in rows), peak_cpu_pct=max(r[3] for r in rows))
+
+
+def confirm(root, journal):
+    """Compare the independent Windows transcript with all four sealed cell outputs."""
+    from . import observer, pressure
+    request = pressure.read(root/"request.json")
+    e.require(request["stage"] == "guarded-stock", "guarded control required")
+    lines = []
+    for method, width in observer.CELLS:
+        raw = observer.files(root/f"{method}-{width}")["activity"]
+        audit(raw, request["nonce"], method, width)
+        lines.extend(raw.decode("ascii").splitlines())
+    e.require(journal.read_text("ascii").splitlines() == lines, "different host transcript")
+    return len(lines)
+
+
+def reply(ticket):
+    # A missing host must not hold the container open. Use an unbuffered
+    # read so that a stalled peer cannot hold a Python stream lock at exit.
+    result = queue.Queue()
+
+    def receive():
+        data = bytearray()
+        while len(data) < 256:
+            char = os.read(sys.stdin.fileno(), 1)
+            if char == b"\n":
+                result.put(bytes(data).rstrip(b"\r"))
+                return
+            if not char:
+                break
+            data.extend(char)
+        result.put(b"")
+
+    start = time.monotonic()
+    print(ticket, flush=True)
+    threading.Thread(target=receive, daemon=True).start()
+    try:
+        line = result.get(timeout=2).decode("ascii")
+    except queue.Empty as err:
+        raise TimeoutError("missing host reply") from err
+    e.require(time.monotonic()-start <= 2, "late host reply")
+    validate(line, ticket)
+    return line
+
+
+def exchange(cmd, packet, out, err, seconds, expected):
+    """Only fixed, ordered control lines cross the pipe. Keep stdout for the archive."""
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.PIPE) as proc:
+        timeout = threading.Timer(seconds, proc.kill)
+        timeout.start()
+        try:
+            proc.stdin.write(packet)
+            proc.stdin.flush()
+            keys = iter(expected)
+            for raw in proc.stderr:
+                err.write(raw)
+                err.flush()
+                if raw.startswith(b"ADMIT "):
+                    key = raw[6:].decode("ascii").rstrip("\r\n")
+                    e.require(key == next(keys, None), "unexpected host request")
+                    answer = reply(key)
+                    proc.stdin.write((answer+"\n").encode("ascii"))
+                    proc.stdin.flush()
+            e.require(proc.wait() == 0 and next(keys, None) is None, "incomplete host checks")
+        finally:
+            timeout.cancel()
+
+
+if __name__ == "__main__":
+    import argparse
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("root", type=Path)
+    cli.add_argument("journal", type=Path)
+    args = cli.parse_args()
+    print("Matching host receipts", confirm(args.root, args.journal))
