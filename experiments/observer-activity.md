@@ -38,3 +38,50 @@ Exercise the refusal paths with synthetic cases first. Require all
 exposure and the original 5% rule. Monitor overhead, unlisted jobs and
 short bursts between samples remain limitations. The check cannot
 prove that a machine was otherwise idle or explain timing variation.
+
+## Capture and replay
+
+The Windows side uses [watch.ps1](../bench/observer/watch.ps1) inside
+the normal supervised job. Supply the verified desktop activity script,
+the operator's idle threshold, a fresh private journal path and the
+reviewed child executable and argument line. Keep SSH noninteractive,
+with a pinned host key and no forwarding. The guard needs both standard
+streams, so do not disconnect standard input. Run the existing
+[width study](observer-widths.md#reproduce) first. On the guest the
+supervised child runs the following capture command. Reserve standard
+output for control messages and send diagnostics to a private log.
+
+```sh
+python3 -m lab.exposure guarded-stock runs/stock runs/capture --width-journal runs/million --run runs/binary-build/binary.tar
+```
+
+For each restart, `open` checks admission, `begin` brackets the start
+of the query pipeline and `end` follows its return. A random run ID,
+method, width, profile, pair index, member index and boundary identify
+each exchange. The host writes the decision before acknowledging it.
+Each response includes a sample count, largest gap and elapsed time
+in milliseconds, and an aggregate CPU percentage for the interval.
+The CPU reading includes the VM and is descriptive. It cannot attribute
+load to a process. Known builds, runners, media tools, activity and
+missing observations can veto the block. The Windows process list is
+explicit in the script. It does not cover every possible application.
+
+The container reads exactly the build packet before accepting replies.
+It receives no host paths, privileges or credentials. A refusal stops
+the matrix. Keep the failed job's private logs and any partial archive.
+Never resume a rejected member or treat a missing receipt as success.
+The capture writes a provisional `runs/stock/pending.json` only after
+the full matrix finishes. Copy the independent Windows transcript to
+`runs/host.log` and compare the two complete replays with the pending
+report, allowing only the terminal newline to differ.
+
+```sh
+python3 -m lab.activity runs/stock runs/host.log
+python3 -m lab.exposure guarded-stock runs/stock runs/capture --width-journal runs/million --host-log runs/host.log > runs/replay-a.json
+python3 -m lab.exposure guarded-stock runs/stock runs/capture --width-journal runs/million --host-log runs/host.log > runs/replay-b.json
+python3 bench/observer/check_stock.py runs/stock runs/replay-a.json runs/width.json --details
+```
+
+The independent SQL recount checks the original timing rule. It cannot
+replace the host comparison. Require both checks. Never export the
+private transcripts, raw plans or machine identity to the website.
