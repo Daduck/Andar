@@ -71,3 +71,44 @@ involuntary switches and worker growth. Check worker and backend
 contributions separately. Do not turn correlation into a cost per
 system call. Require two byte-identical guest replays, independent
 endpoint recount and ARM64 verification. Keep phase 7c blocked.
+
+## Reproduce
+
+Follow the [supervised guest setup](observer-activity.md#capture-and-replay)
+with the reviewed packet, a clean checkout, new local directories
+and no other workload. Preserve the guest log and raw archive on
+every exit. Keep all steps on the same boot through capture.
+
+```sh
+python3 -m lab.cpu_modes worker runs/probe runs/capture --fenced --reads --run runs/binary-build/binary.tar > runs/probe.json
+python3 -m lab.exposure read-widths runs/million runs/capture --run runs/binary-build/binary.tar > runs/width.json
+python3 bench/observer/check_widths.py runs/million runs/width.json
+python3 -m lab.exposure read-widths runs/million runs/capture > runs/width-copy.json
+cmp runs/width.json runs/width-copy.json
+```
+
+Reserve stdout for the duplex host checks in the next command. It
+revalidates the reference and the actual completion mix before
+launching any stock member.
+
+```sh
+python3 -m lab.limits --reads runs/stock runs/capture runs/million runs/probe --run runs/binary-build/binary.tar
+```
+
+Preserve the independent host transcript as `runs/host.log`. Repeat
+the first replay below twice. Compare both reports to each other
+and to `runs/stock/pending.json` allowing its missing final newline.
+Use the independent recount on the raw files. Repeat verification on
+ARM64 using the original raw archive and external transcript.
+
+```sh
+python3 -m lab.limits --reads runs/stock runs/capture runs/million runs/probe --host-log runs/host.log > runs/review.json
+python3 -m bench.observer.check_limits runs/stock runs/review.json runs/width.json runs/probe runs/host.log > runs/check.json
+```
+
+The regular reader sums four groups. The independent reader
+subtracts process endpoints, counting a newly observed worker's
+last reading once. Both reject changed identities, decreasing
+counters and ambiguous starts. A stock member must match every
+page count at its actual limit. Never combine CPU measurements
+across machines or substitute this study for SQL timing.
