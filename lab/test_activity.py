@@ -91,6 +91,24 @@ print('archive')
                 activity.diagnose(host)
 
     @unittest.skipUnless(os.name == "nt", "Windows host process")
+    def test_windows_probe_round_trip(self):
+        project = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            script = root/"sample.ps1"
+            script.write_text("function Get-DesktopActivity {return 800}\nfunction Get-Process {}\n")
+            host = root/"probe.log"
+            result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive",
+                                     "-File", str(project/"bench/observer/watch.ps1"),
+                                     "-ActivityScript", str(script), "-IdleMinutes", "10",
+                                     "-Journal", str(host), "-FilePath", sys.executable,
+                                     "-Probe", "-ArgumentLine", "-m lab.activity --probe"],
+                                    cwd=project, capture_output=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(activity.diagnose(host)["state"], "probe")
+            self.assertEqual(len(host.read_text().splitlines()), 144)
+
+    @unittest.skipUnless(os.name == "nt", "Windows host process")
     def test_windows_sticky_refusal(self):
         # A disposable producer, no Docker or real jobs. The process samples
         # are synthetic so that this test can run under any CI runner.

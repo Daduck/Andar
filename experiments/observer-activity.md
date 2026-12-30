@@ -46,7 +46,13 @@ the normal supervised job. Supply the verified desktop activity script,
 the operator's idle threshold, a fresh private journal path and the
 reviewed child executable and argument line. Keep SSH noninteractive,
 with a pinned host key and no forwarding. The guard needs both standard
-streams, so do not disconnect standard input. Run the existing
+streams, so do not disconnect standard input. Before a new transport
+is used, run the wrapper with `-Probe` and the guest command
+`python3 -m lab.activity --probe`. Use a separate log. This exchanges
+144 reserved messages without launching PostgreSQL. Verify the exit
+status and the `probe` diagnosis. A probe cannot qualify a study.
+The host bounds its wait for the probe so a buffered pipe fails closed.
+Run the existing
 [width study](observer-widths.md#reproduce) first. On the guest the
 supervised child runs the following capture command. Reserve standard
 output for control messages and send diagnostics to a private log.

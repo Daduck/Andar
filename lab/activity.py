@@ -50,6 +50,7 @@ def confirm(root, journal):
     from . import observer, pressure
     request = pressure.read(root/"request.json")
     e.require(request["stage"] == "guarded-stock", "guarded control required")
+    e.require(request["nonce"] != "0"*32, "transport probe")
     records = []
     for method, width in observer.CELLS:
         raw = observer.files(root/f"{method}-{width}")["activity"]
@@ -84,7 +85,7 @@ def diagnose(journal):
         elif key.endswith(":end"):
             completed += 1
     if len(rows) == len(keys) and completed == 48:
-        state = "awaiting verification"
+        state = "probe" if nonce == "0"*32 else "awaiting verification"
     return dict(state=state, completed=completed, last=keys[len(rows)-1].split(":", 1)[1],
                 samples=samples, max_gap_ms=largest)
 
@@ -141,16 +142,27 @@ def exchange(cmd, packet, out, err, seconds, expected):
             timeout.cancel()
 
 
-if __name__ == "__main__":
+def main():
     import argparse
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--diagnose", action="store_true", help="inspect only the private host log")
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--probe", action="store_true", help="check the host pipe without a database")
+    mode.add_argument("--diagnose", action="store_true", help="inspect only the private host log")
     cli.add_argument("root", type=Path, nargs="?")
-    cli.add_argument("journal", type=Path)
+    cli.add_argument("journal", type=Path, nargs="?")
     args = cli.parse_args()
-    if args.diagnose == bool(args.root):
-        cli.error("provide either a stock root or --diagnose")
-    if args.diagnose:
-        print(e.encode(diagnose(args.journal)))
-    else:
+    if args.probe and not args.root:
+        from . import observer
+        for m, w in observer.CELLS:
+            for ticket in tickets("0"*32, m, w):
+                reply(ticket)
+    elif args.diagnose and args.root and not args.journal:
+        print(e.encode(diagnose(args.root)))
+    elif not args.probe and not args.diagnose and args.journal:
         print("Matching host receipts", confirm(args.root, args.journal))
+    else:
+        cli.error("use --probe, --diagnose JOURNAL or ROOT JOURNAL")
+
+
+if __name__ == "__main__":
+    main()

@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory)][ValidateRange(1,1440)][int]$IdleMinutes,
     [Parameter(Mandatory)][string]$Journal,
     [Parameter(Mandatory)][string]$FilePath,
-    [Parameter(Mandatory)][string]$ArgumentLine
+    [Parameter(Mandatory)][string]$ArgumentLine,
+    [switch]$Probe
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -56,7 +57,11 @@ try {
     $seen = 0
     while ($true) {
         $next = $child.StandardOutput.ReadLineAsync()
-        if (!$inside) { $next.Wait() }
+        # A transport with buffered stdin can hang even after its peer exits.
+        # The probe never runs a database. Real jobs also have a bounded
+        # wait for width verification and for the next disposable cluster.
+        $limit = if ($Probe) { 15000 } elseif (!$seen) { 4500000 } else { 930000 }
+        if (!$inside -and !$next.Wait($limit)) { throw 'No activity request' }
         $start = if ($inside) { $now } else { $clock.ElapsedMilliseconds }
         $last = $start
         $gap = $count = 0
@@ -65,6 +70,7 @@ try {
             $ready = $next.Wait(150)
             $sample = Read-HostSample $child.Id
             $now = $clock.ElapsedMilliseconds
+            if ($now-$start -gt $limit) { throw 'Host channel stalled' }
             $gap = [Math]::Max([long]$gap, [long]($now-$last))
             $last = $now
             $count++
@@ -77,6 +83,7 @@ try {
         if ($key -cnotmatch '^[a-f0-9]{32}:(sync|worker)-(8|128)-(stream|cold)-[0-2]-[01]:(open|begin|end)$') {
             throw 'Unexpected activity request'
         }
+        if ([bool]$Probe -ne $key.StartsWith(('0'*32)+':')) { throw 'Wrong activity mode' }
         $total = $sample.total-$initial.total
         $cpu = if ($total -gt 0) {
             [int][Math]::Round(100*(1-($sample.idle-$initial.idle)/$total))
@@ -88,13 +95,14 @@ try {
         $inside = !$key.EndsWith(':end')
         $initial = $sample
     }
-    $child.WaitForExit()
+    if (!$child.WaitForExit(5000)) { throw 'Child did not exit after closing its output' }
     if ($child.ExitCode -ne 0) { exit $child.ExitCode }
     if ($seen -ne 144 -or $state -ne 'clear') { throw 'Incomplete or rejected host evidence' }
 } finally {
     $log.Dispose()
     if ($child) {
         $child.StandardInput.Close()
+        if (!$child.HasExited -and !$child.WaitForExit(5000)) { $child.Kill() }
         $child.Dispose()
     }
 }
