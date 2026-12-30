@@ -17,6 +17,23 @@ def snapshots():
 
 
 class Reads(unittest.TestCase):
+    def test_control_uses_strict_unrounded_median(self):
+        baseline = {role+"_"+key: 10000000 for role in ("backend", "worker")
+                    for key in ("calls", "voluntary", "cpu_ns")}
+        pairs = {p+"-24-128": [dict(first=n, low=baseline, high=baseline.copy())
+                               for n in (24, 128, 24, 128)] for p in ("stream", "cold")}
+        group = pairs["cold-24-128"]
+        for sign in (-1, 1):
+            for pair in group:
+                pair["high"]["worker_calls"] = 10000000+sign*1999999
+            self.assertTrue(read_windows.control(pairs)["passed"])
+            for pair in group[1:]:
+                pair["high"]["worker_calls"] += sign
+            self.assertFalse(read_windows.control(pairs)["passed"])
+        group[1]["first"] = 24
+        with self.assertRaisesRegex(evidence.Invalid, "control order"):
+            read_windows.control(pairs)
+
     def test_serial_gate_checks_each_scan(self):
         sample = dict(starts=2, peak=1, overlapping=0, sequence="a")
         traces = {f"worker-{n}-16-{p}": [sample.copy() for _ in range(32)]

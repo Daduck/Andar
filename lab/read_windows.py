@@ -1,10 +1,29 @@
 """Explore early and later groups in a verified untimed read-call study."""
 import argparse
+from fractions import Fraction
 import json
 from pathlib import Path
 from statistics import median
 
 from . import evidence as e, read_calls
+
+
+def control(pairs):
+    """Apply the registered margin to exact paired changes before rounding."""
+    checks = {}
+    for profile in ("stream", "cold"):
+        group = pairs[profile+"-24-128"]
+        e.require(len(group) == 4 and sorted(p["first"] for p in group) == [24, 24, 128, 128],
+                  "control order")
+        for field in ("calls", "voluntary", "cpu_ns"):
+            changes = []
+            for pair in group:
+                a, b = [m["backend_"+field]+m["worker_"+field] for m in (pair["low"], pair["high"])]
+                e.require(a > 0, "control baseline")
+                changes.append(Fraction(b-a, a))
+            change = median(changes)
+            checks[profile+"-"+field] = dict(pct=round(float(100*change), 4), within=abs(10*change) < 1)
+    return dict(checks=checks, passed=all(row["within"] for row in checks.values()))
 
 
 def describe(pairs):
@@ -59,5 +78,13 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("stock", type=Path)
     cli.add_argument("widths", type=Path)
+    cli.add_argument("--control", type=Path, help="evaluate the verified concurrency-one stock journal")
     args = cli.parse_args()
-    print(e.encode(windows(json.loads(args.stock.read_bytes()), json.loads(args.widths.read_bytes()))))
+    stock, reference = (json.loads(p.read_bytes()) for p in (args.stock, args.widths))
+    result = windows(stock, reference)
+    if args.control:
+        request = json.loads((args.control/"request.json").read_bytes())
+        e.require(request["stage"] == "serial-check" and request["width_report"] == e.digest(reference)
+                  and json.loads((args.control/"pending.json").read_bytes()) == stock, "control journal")
+        result["control"] = control(stock["summary"]["pairs"])
+    print(e.encode(result))
