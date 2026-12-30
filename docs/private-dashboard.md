@@ -3,6 +3,31 @@
 [Decision](decisions/0017-private-dashboard.md) · [Publication boundary](progress-website.md#publication-boundary)
 · [Milestones](../PLAN.md#dashboard-milestones) · [Open checks](../BACKLOG.md#e8--private-dashboard)
 
+## Private activation evidence
+
+On 30 December 2026 the operator verified the existing free Access
+plan, available seats, identity provider, proxied wildcard and absence
+of a conflicting record or route. A separate exact-email policy protects
+the whole hostname. The existing shared policy allowed another address
+and was left unchanged. The policy tester approved the only active user.
+The account forecast passed with four visible tabs and twice the modeled
+traffic. Recheck usage before renewing the time-limited writer review.
+
+The empty edition served its placeholder after owner login. The separate
+status path reached the empty Standard bucket and returned object not
+found. The proxied record, certificate, ownership, two routes and exact
+status cache bypass were verified. Development and preview endpoints
+were disabled. During Access propagation two early probes stopped on
+missing or unverifiable challenges. All 40 paths subsequently challenged
+anonymous requests before and after the reviewed deployment.
+
+The static build matched all 40 local files including the header file.
+The authenticated HTTPS overview linked 25 snapshots. The 7b page showed
+the six failed stock pairs. With no status object the browser reported
+stale status and three unknown hosts. These checks do not prove that a
+second signed-in identity is denied, that every served byte matches,
+or that the site survives controller loss. See the [remaining checks](../BACKLOG.md#e8--private-dashboard).
+
 ## Local acceptance
 
 The three physical probes returned CPU, memory, availability and tool
@@ -12,8 +37,7 @@ covered mobile and desktop, both signs, ambiguous results, offline and
 unknown hosts, clock skew, suspended collection, recovery and reading
 history without status. The static dry run reproduced the files and a
 local R2 round trip preserved the combined status bytes. This establishes
-local behavior only. Private HTTPS and operation during a full controller
-outage remain unverified.
+local behavior only. The separate HTTPS observations are recorded above.
 
 The eight-hour loopback check on 30 December 2026 recorded a current
 response in all 480 scheduled minutes, with 475 distinct collector

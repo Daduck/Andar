@@ -15,9 +15,12 @@ Follow the [operator guide](docs/private-dashboard.md) and
       explicit offline evidence, activity and historical guest checks.
 - [x] Exercise loss and recovery in a local browser. Compare a static
       dry run and local object round trip. Model 3, 10 and 100 hosts.
-- [ ] Confirm the DNS record, Access organization, identity provider,
-      account-wide costs and remaining capacity before private activation.
-- [ ] Prove owner-only HTTPS on every route, including the status object.
+- [x] Check DNS, Access, the identity provider and account headroom for
+      [initial activation](docs/private-dashboard.md#private-activation-evidence).
+- [x] Verify owner login, the private archive and anonymous challenges on
+      all 39 static paths and the separate status address.
+- [ ] Check a denied signed-in identity and reconcile all owner responses
+      against the edition and two consecutive live samples.
       Verify a full controller outage, recovery and rollback from another host.
 
 ## Verified locally
