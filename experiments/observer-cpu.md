@@ -78,3 +78,43 @@ whole member. Report the maximum residual. The thresholds are
 resolution checks, not confidence intervals. The counters cover
 client gaps and cold evictions. SQL sums cover execution only.
 Do not attribute the split to specific functions or system calls.
+
+## Reproduce
+
+Use the [isolated guest and host watcher](observer-activity.md#capture-and-replay).
+Keep the reviewed packet and private capture journal together. Run
+the resolution check in a separate disposable guest before deciding
+whether to collect any SQL timings.
+
+```sh
+python3 -m lab.cpu_modes sync runs/probe-sync runs/capture --run runs/binary-build/binary.tar
+python3 -m lab.cpu_modes worker runs/probe-worker runs/capture --run runs/binary-build/binary.tar
+```
+
+In the measurement guest complete the [scheduler preflight](observer-scheduling.md#capture-and-replay)
+and [width qualification](observer-widths.md#reproduce). Require exactly
+`[16]` as the eligible buffer sizes and verify the width replay.
+Use fresh roots. Reserve stdout for the duplex host protocol during
+the second command.
+
+```sh
+python3 -m lab.exposure cpu-check runs/groups runs/capture --width-journal runs/million --run runs/binary-build/binary.tar > runs/groups.json
+python3 -m lab.exposure cpu-stock runs/stock runs/capture --width-journal runs/million --group-journal runs/groups --run runs/binary-build/binary.tar
+```
+
+The timed stage recomputes both gates from raw inputs. A legacy
+`group-check` journal cannot substitute for the CPU check.
+Save the separate host transcript as `runs/host.log`. Replay twice
+in the guest and again from the preserved archive on ARM64. Compare
+the reports byte for byte, allowing only the terminal newline when
+checking the provisional file. Recount directly from the raw records.
+The independent reader uses the first and last backend counters
+to check the sum of the four group differences.
+
+```sh
+python3 -m lab.activity runs/stock runs/host.log
+python3 -m lab.exposure cpu-check runs/groups runs/capture --width-journal runs/million > runs/untimed.json
+cmp runs/groups.json runs/untimed.json
+python3 -m lab.exposure cpu-stock runs/stock runs/capture --width-journal runs/million --group-journal runs/groups --host-log runs/host.log > runs/review.json
+python3 bench/observer/check_stock.py runs/stock runs/review.json runs/width.json --group-journal runs/groups --group-report runs/untimed.json --details > runs/check.json
+```
