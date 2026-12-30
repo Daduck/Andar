@@ -15,6 +15,41 @@ def totals(groups):
     return result
 
 
+def classify(first, second):
+    """Orient the full CPU split by SQL time. Keep near ties unresolved."""
+    fast, slow = sorted((first, second), key=lambda m: m["us"])
+    delta = {k: slow["cpu"][k]-fast["cpu"][k] for k in ("user_ticks", "kernel_ticks", "cpu_ns")}
+    lead = delta["user_ticks"]-delta["kernel_ticks"]
+    if delta["cpu_ns"] <= 2*TICK_NS or abs(lead) <= 4:
+        return "unresolved"
+    return "user" if lead > 0 else "kernel"
+
+
+def summary(cells):
+    result = {}
+    for cell in cells:
+        key = cell["method"]+"-"+str(cell["width"])
+        pairs = cell["stream"]+cell["cold"]
+        members = [m for p in pairs for m in p["members"]]
+        e.require(len(members) == 12 and key not in result, "CPU matrix")
+        counts = dict(user=0, kernel=0, unresolved=0)
+        residuals = []
+        for m in members:
+            for row in [m["cpu"], *(r["backend"] for r in m["groups"])]:
+                residuals.append(abs((row["user_ticks"]+row["kernel_ticks"])*TICK_NS-row["cpu_ns"]))
+        for pair in pairs:
+            a, b = pair["members"]
+            if 20*abs(b["us"]-a["us"]) > a["us"]:
+                counts[classify(a, b)] += 1
+        result[key] = dict(user_ticks=sum(m["cpu"]["user_ticks"] for m in members),
+                           kernel_ticks=sum(m["cpu"]["kernel_ticks"] for m in members),
+                           failures=counts, max_residual_ns=max(residuals))
+    e.require(set(result) == {"sync-8", "sync-128", "worker-8", "worker-128"}, "CPU cells")
+    sync = [result[k]["failures"] for k in ("sync-8", "sync-128")]
+    return dict(cells=result, sync_user_majority=2*sum(c["user"] for c in sync) >
+                sum(sum(c.values()) for c in sync))
+
+
 def read_probe(raw, method):
     records = raw.split(b"group ")
     e.require(len(records) == 6 and not records[0], "probe snapshots")

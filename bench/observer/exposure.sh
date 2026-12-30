@@ -4,8 +4,8 @@ run_exposure() {
     local sizes=(2)
     case "$exposure" in
         stock) pairs=3; sides=2; server=postgres; summary=ON ;;
-        million-stock|guarded-stock|scheduler|group-stock) pairs=3; sides=2; server=postgres; summary=ON; sizes=(16) ;;
-        group-check) pairs=1; sides=1; server=postgres; summary=OFF; sizes=(16) ;;
+        million-stock|guarded-stock|scheduler|group-stock|cpu-stock) pairs=3; sides=2; server=postgres; summary=ON; sizes=(16) ;;
+        group-check|cpu-check) pairs=1; sides=1; server=postgres; summary=OFF; sizes=(16) ;;
         sequence) test "$stock_only" = 1 || exit 1
             echo sequence > results/stage
             summary=OFF
@@ -16,7 +16,8 @@ run_exposure() {
         million) pairs=1; sides=1; server=observed; summary=OFF; sizes=(16) ;;
         *) exit 1 ;;
     esac
-    if [[ "$exposure" = group-* ]]; then
+    if [[ "$exposure" = cpu-* ]]; then export SCAN_MODES=1; fi
+    if [[ "$exposure" = group-* || "$exposure" = cpu-* ]]; then
         SCAN_HZ=$(getconf CLK_TCK)
         test "$SCAN_HZ" = 100
         export SCAN_HZ
@@ -32,7 +33,7 @@ run_exposure() {
 
 scan_block() {
     local pass
-    if [[ "$exposure" = scheduler || "$exposure" = group-* ]]; then
+    if [[ "$exposure" = scheduler || -n "${SCAN_HZ:-}" ]]; then
         echo 'SELECT pg_backend_pid() AS scan_pid \gset'
         echo '\setenv SCAN_PID :scan_pid'
     fi
@@ -47,7 +48,7 @@ scan_block() {
         fi
         echo "\! echo STEP pass$pass >> $log"
         echo "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY $summary, FORMAT JSON) EXECUTE probe;"
-        if [[ "$exposure" = group-* ]] && ((pass%8 == 0)); then
+        if [[ -n "${SCAN_HZ:-}" ]] && ((pass%8 == 0)); then
             echo "\! bash scheduler.sh $pass > results/$label.at$pass"
         fi
     done

@@ -59,7 +59,7 @@ def compare(raw, target, floor):
                 same_scans=all(seq == target for seq in profiles))
 
 
-def counters(raw):
+def counters(raw, *, modes=False):
     groups, tasks = [], []
     for data in raw:
         head, *rows, tail = data.decode("ascii").splitlines()
@@ -71,9 +71,10 @@ def counters(raw):
         for line in rows:
             role, *nums = line.split()
             require(role in ("backend", "worker") and all(s.isdigit() for s in nums), "role")
-            pid, parent, start, cpu, queue, slices = map(int, nums)
+            require(len(nums) == (8 if modes else 6), "task fields")
+            pid, parent, start, *stats = map(int, nums)
             require(min(pid, parent, start) > 0 and pid != parent, "identity")
-            table[role, pid, parent, start] = (cpu, queue, slices)
+            table[role, pid, parent, start] = stats
         require(len({k[1] for k in table}) == len(rows) and len({k[2] for k in table}) == 1,
                 "process set")
         tasks.append(table)
@@ -129,7 +130,7 @@ def scheduling_counts(pairs):
     return result
 
 
-def recount(raw, method, times):
+def recount(raw, method, times, *, modes=False):
     """Rebuild worker histories by full process identity, including first sightings."""
     data, close = [], []
     require(len(times) in (0, 32), "group scan count")
@@ -140,7 +141,7 @@ def recount(raw, method, times):
                 and tick.isdigit() and suffix.endswith(b"\n"), "boundary clock")
         data.append(body+sep)
         close.append(int(tick))
-    totals, history = counters(data)
+    totals, history = counters(data, modes=modes)
     identities = {}
     result = []
     for i, current in enumerate(history):
@@ -162,7 +163,10 @@ def recount(raw, method, times):
             if key in previous:
                 stats = [v-u for u, v in zip(previous[key], stats, strict=True)]
             require(min(stats) >= 0, "counter regression")
-            value = dict(zip(("cpu_ns", "queue_ns", "slices"), stats, strict=True))
+            names = ("cpu_ns", "queue_ns", "slices")
+            if modes:
+                names += ("user_ticks", "kernel_ticks")
+            value = dict(zip(names, stats, strict=True))
             if key[0] == "backend":
                 require(stats[0] and stats[2], "empty backend")
                 row["backend"] = value
@@ -182,6 +186,15 @@ def recount(raw, method, times):
         result.append(row)
     if method == "worker":
         require(any(w["cpu_ns"] for r in result for w in r["workers"]+r["births"]), "idle workers")
+    if modes:
+        # Use the first and last samples directly, independently of the segment sums.
+        backend, = [k for k in history[0] if k[0] == "backend"]
+        cpu, _, _, user, kernel = (b-a for a, b in zip(history[0][backend], history[-1][backend]))
+        endpoints = dict(cpu_ns=cpu, user_ticks=user, kernel_ticks=kernel)
+        for item in [endpoints, *(g["backend"] for g in result)]:
+            require(abs(item["cpu_ns"]-10**7*(item["user_ticks"]+item["kernel_ticks"])) <= 20*10**6,
+                    "CPU residual")
+        return result, endpoints
     return result
 
 
@@ -202,6 +215,38 @@ def group_counts(pairs):
                 births=births, pairs_with_births=changed, failures_with_births=overlap)
 
 
+def cpu_counts(rows):
+    cells = {}
+    votes = 0
+    for row in rows:
+        name = f'{row["method"]}-{row["width"]}'
+        cell = cells.setdefault(name, dict(user_ticks=0, kernel_ticks=0, max_residual_ns=0,
+                                          failures=dict(user=0, kernel=0, unresolved=0)))
+        for endpoints, segments in zip(row["cpu"], row["segments"], strict=True):
+            for key in ("user_ticks", "kernel_ticks"):
+                cell[key] += endpoints[key]
+            for item in [endpoints, *(r["backend"] for r in segments)]:
+                residual = abs(item["cpu_ns"]-10**7*(item["user_ticks"]+item["kernel_ticks"]))
+                cell["max_residual_ns"] = max(cell["max_residual_ns"], residual)
+        a, b = row["us"]
+        if 20*abs(b-a) <= a:
+            continue
+        x, y = row["cpu"]
+        sign = 1 if b > a else -1
+        user_ms = sign*(y["user_ticks"]-x["user_ticks"])*10
+        kernel_ms = sign*(y["kernel_ticks"]-x["kernel_ticks"])*10
+        leader = "unresolved"
+        if sign*(y["cpu_ns"]-x["cpu_ns"]) > 20000000:
+            if kernel_ms > user_ms+40:
+                leader = "kernel"
+            elif user_ms > kernel_ms+40:
+                leader = "user"
+        cell["failures"][leader] += 1
+        if row["method"] == "sync":
+            votes += 1 if leader == "user" else -1
+    return dict(cells=cells, sync_user_majority=votes > 0)
+
+
 def journal(directory):
     path = directory/"output"
     receipt = json.loads((directory/"receipt.json").read_bytes())
@@ -218,7 +263,9 @@ def check_untimed(root, report, request, reference):
     require(hashlib.sha256(encoded).hexdigest() == request["group_report"] and report["same_scans"],
             "group reference")
     meta = json.loads((root/"request.json").read_bytes())
-    require(meta["stage"] == "group-check" and all(meta[k] == request[k]
+    modes = request["stage"] == "cpu-stock"
+    stage = "cpu-check" if modes else "group-check"
+    require(meta["stage"] == stage and all(meta[k] == request[k]
             for k in ("candidate", "build", "width_report")), "untimed identity")
     for cell, ref in zip(report["cells"], reference["cells"], strict=True):
         method, width = ref["method"], ref["width"]
@@ -227,14 +274,18 @@ def check_untimed(root, report, request, reference):
         with tarfile.open(path, "r:") as archive:
             names = archive.getnames()
             require(len(set(names)) == len(names) and archive.extractfile("stage").read() ==
-                    b"group-check\n", "untimed stage")
+                    (stage+"\n").encode(), "untimed stage")
             for profile in ("stream", "cold"):
                 label = profile+"-0-0"
                 times, reads = scans(archive.extractfile(label+".sql").read(), timed=False)
                 require(reads == cell[profile]["profile"] == ref["buffers"]["16"][profile]["profile"],
                         "untimed scan profile")
                 shots = [archive.extractfile(f"{label}.at{n}").read() for n in range(0, 33, 8)]
-                require(recount(shots, method, times) == cell[profile]["groups"], "untimed counters")
+                actual = recount(shots, method, times, modes=modes)
+                expected = cell[profile]["groups"]
+                if modes:
+                    expected = expected, cell[profile]["cpu"]
+                require(actual == expected, "untimed counters")
 
 
 def check(root, report, reference, *, details=False, group_root=None, group_report=None):
@@ -242,11 +293,12 @@ def check(root, report, reference, *, details=False, group_root=None, group_repo
     rejected = report.get("rejected") == "worker growth"
     require("rejected" not in report or (rejected and request["stage"] == "scheduler"), "rejection")
     encoded = json.dumps(reference, sort_keys=True, separators=(",", ":")).encode()
-    require(request["stage"] in ("million-stock", "guarded-stock", "scheduler", "group-stock")
+    require(request["stage"] in ("million-stock", "guarded-stock", "scheduler", "group-stock", "cpu-stock")
             and reference["eligible_mib"] == [16]
             and request["width_report"] == hashlib.sha256(encoded).hexdigest(), "reference")
     order = [(m, w) for m in ("sync", "worker") for w in (8, 128)]
-    grouped = request["stage"] == "group-stock"
+    modes = request["stage"] == "cpu-stock"
+    grouped = request["stage"] == "group-stock" or modes
     require(grouped == (group_root is not None) == (group_report is not None), "group inputs")
     if grouped:
         check_untimed(group_root, group_report, request, reference)
@@ -271,7 +323,11 @@ def check(root, report, reference, *, details=False, group_root=None, group_repo
                         if grouped:
                             shots = [archive.extractfile(f"{profile}-{i}-{j}.at{n}").read()
                                      for n in range(0, 33, 8)]
-                            segments = recount(shots, method, scans(raw[j])[0])
+                            segments = recount(shots, method, scans(raw[j])[0], modes=modes)
+                            if modes:
+                                segments, endpoints = segments
+                                require(endpoints == member["cpu"], "CPU endpoints")
+                                row.setdefault("cpu", []).append(endpoints)
                             require(segments == member["groups"], "group counters")
                             row["segments"].append(segments)
                         if "blocks" in row:
@@ -298,6 +354,9 @@ def check(root, report, reference, *, details=False, group_root=None, group_repo
     if grouped:
         result["groups"] = group_counts(pairs)
         require(result["groups"] == report["groups"], "first eight verdict")
+    if modes:
+        result["cpu"] = cpu_counts(pairs)
+        require(result["cpu"] == report["cpu"], "CPU verdict")
     if request["stage"] == "scheduler":
         result["diagnostic"] = scheduling_counts(pairs)
         require(result["diagnostic"] == report["diagnostic"], "scheduling verdict")

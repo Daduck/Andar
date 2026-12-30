@@ -6,7 +6,7 @@ import tempfile
 import uuid
 
 from . import activity, capture, evidence as e, frozen, isolated, observer, observer_events as ev
-from . import pressure, quiet, scan_groups, scheduler, slot, visibility
+from . import cpu_modes, pressure, quiet, scan_groups, scheduler, slot, visibility
 
 PROFILES = ("stream", "cold")
 BUFFERS = (2, 4, 8, 16)
@@ -60,7 +60,7 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
     e.require(buffers is None or (observed and buffers in BUFFERS), "untimed width probe only")
     config = f"190000|{mb}MB|16|off|0|{method}|{width}kB\n"
     e.require(data.pop(label+".settings") == config.encode(), "settings")
-    timed = not observed and stage != "group-check"
+    timed = not observed and stage not in observer.PRECHECK.values()
     scans = plans(data.pop(label+".sql"), timed, rows)
     pages = observer.HEAP_PAGES[rows]
     groups = ev.parse(data.pop(label+".events"), mapping, width//8)
@@ -88,9 +88,12 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
                exposed=min(profile) >= floor, operations=sum(map(len, groups.values())))
     if timed:
         row["us"] = sum(s[2] for s in scans[1:])
-    if stage in ("group-check", "group-stock"):
+    if stage in observer.PRECHECK or stage in observer.PRECHECK.values():
         shots = [data.pop(f"{label}.at{n}") for n in scan_groups.EDGES]
-        row["groups"] = scan_groups.series(shots, method, [s[2] for s in scans[1:]])
+        modes = stage in ("cpu-check", "cpu-stock")
+        row["groups"] = scan_groups.series(shots, method, [s[2] for s in scans[1:]], modes=modes)
+        if modes:
+            row["cpu"] = cpu_modes.totals(row["groups"])
     if buffers is not None:
         row.update(widths(groups, profile, width))
         row["exposure_failures"] = [i for i, n in enumerate(profile, 1) if n < floor]
@@ -123,7 +126,7 @@ def sequence(data, method, width, profile):
 
 def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=False):
     data = observer.files(path)
-    rows = 1_000_000 if stage in ("million", "million-stock", "sequence", "group-check",
+    rows = 1_000_000 if stage in ("million", "million-stock", "sequence", *observer.PRECHECK.values(),
                                   *activity.GUARDED) else ROWS
     observed = stage not in observer.STOCK
     e.require(data.pop("stage") == (stage+"\n").encode() and
@@ -167,7 +170,7 @@ def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=Fals
                           "short scheduler interval")
             return row
 
-        if stage == "group-check":
+        if stage in observer.PRECHECK.values():
             result.update({p: read(p, 0, 0) for p in PROFILES})
         elif stage == "sequence":
             for profile in PROFILES:
@@ -231,11 +234,11 @@ def stock_result(cells, reference=None):
     return result
 
 
-def group_check(root, reference, build, candidate):
+def group_check(root, reference, build, candidate, stage):
     e.require(pressure.read(root/"build.json") == build and pressure.read(root/"request.json") ==
-              dict(stage="group-check", width_report=e.digest(reference), build=build,
+              dict(stage=stage, width_report=e.digest(reference), build=build,
                    candidate=candidate), "group check identity")
-    cells = [cell(root/f"{m}-{w}", m, w, candidate["builds"], "group-check")
+    cells = [cell(root/f"{m}-{w}", m, w, candidate["builds"], stage)
              for m, w in observer.CELLS]
     return qualify_groups(cells, reference)
 
@@ -255,8 +258,8 @@ def study(root, prior, stage, archive=None, *, widths_root=None, groups_root=Non
     e.require(not diagnose_growth or (stage == "scheduler" and archive is None),
               "offline scheduler diagnosis only")
     guarded = stage in activity.GUARDED
-    e.require((stage == "group-stock") == (groups_root is not None), "group check required")
-    e.require((stage in ("million-stock", "group-check", *activity.GUARDED)) == (widths_root is not None),
+    e.require((stage in observer.PRECHECK) == (groups_root is not None), "group check required")
+    e.require((stage in ("million-stock", *observer.PRECHECK.values(), *activity.GUARDED)) == (widths_root is not None),
               "million-row timing requires its width journal")
     reference = None
     identity = dict(stage=stage)
@@ -272,13 +275,14 @@ def study(root, prior, stage, archive=None, *, widths_root=None, groups_root=Non
     e.require(ref["build"] == pressure.read(prior/"build.json") and
               ref["build"]["image"] == pressure.IMAGE, "reference")
     if groups_root is not None:
-        check = group_check(groups_root, reference, pressure.read(widths_root/"build.json"), candidate)
+        check = group_check(groups_root, reference, pressure.read(widths_root/"build.json"),
+                            candidate, observer.PRECHECK[stage])
         identity["group_report"] = e.digest(check)
     if archive:
         packet = archive.read_bytes()
         e.require(capture.inspect_packet(packet, ref["original"]) == candidate, "changed packet")
         build = isolated.prepare(root)
-        if guarded or stage == "group-check":
+        if guarded or stage in observer.PRECHECK.values():
             e.require(build == pressure.read(widths_root/"build.json"), "different width environment")
         pressure.save(root/"request.json", dict(identity, candidate=candidate, build=build))
         for method, width in observer.CELLS:
@@ -288,7 +292,7 @@ def study(root, prior, stage, archive=None, *, widths_root=None, groups_root=Non
     build = pressure.read(root/"build.json")
     e.require(build["image"] == pressure.IMAGE and pressure.read(root/"request.json") ==
               dict(identity, candidate=candidate, build=build), "identity")
-    if guarded or stage == "group-check":
+    if guarded or stage in observer.PRECHECK.values():
         e.require(build == pressure.read(widths_root/"build.json"), "different width environment")
     cells = [cell(root/f"{m}-{w}", m, w, candidate["builds"], stage, identity.get("nonce"),
                   diagnose_growth=diagnose_growth)
@@ -296,7 +300,7 @@ def study(root, prior, stage, archive=None, *, widths_root=None, groups_root=Non
     e.require(len({c["generation"] for c in cells}) == 4, "repeated generation")
     if stage in SWEEPS:
         return dict(cells=cells, eligible_mib=eligible(cells, SWEEPS[stage]))
-    if stage == "group-check":
+    if stage in observer.PRECHECK.values():
         return qualify_groups(cells, reference)
     if stage == "sequence":
         rows = [c[p] for c in cells for p in PROFILES]
@@ -305,8 +309,10 @@ def study(root, prior, stage, archive=None, *, widths_root=None, groups_root=Non
                     retained=all(not r["differences"] for r in rows))
     if stage in observer.STOCK:
         report = stock_result(cells, reference)
-        if stage == "group-stock":
+        if stage in observer.PRECHECK:
             report["groups"] = scan_groups.summary(cells)
+        if stage == "cpu-stock":
+            report["cpu"] = cpu_modes.summary(cells)
         if stage == "scheduler":
             report["diagnostic"] = scheduler.summarize(cells)
             if diagnose_growth:
@@ -324,7 +330,7 @@ if __name__ == "__main__":
     cli.add_argument("prior", type=Path, help="reviewed 7b.1 binary journal")
     cli.add_argument("--run", type=Path, help="reviewed 7b.1 binary archive")
     cli.add_argument("--width-journal", type=Path, help="required for million-row timing and replay")
-    cli.add_argument("--group-journal", type=Path, help="untimed group-check journal for group-stock")
+    cli.add_argument("--group-journal", type=Path, help="matching untimed group or CPU journal")
     cli.add_argument("--host-log", type=Path, help="required for offline guarded replay")
     cli.add_argument("--diagnose-growth", action="store_true",
                      help="offline only, retain a rejected scheduler run with extra workers")
