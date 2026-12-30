@@ -94,6 +94,16 @@ Keep rejecting ambiguous evidence. The extra pause changes the
 workload, so do not import it into SQL timing or infer a new read
 limit from the observed CPU changes. Phase 7c remains blocked.
 
+The [four-limit study](../../experiments/observer-reads.md#result)
+shows why the replay model must distinguish request order and
+overlap. Identical ordered ranges at 24 and 128 KiB had different
+numbers of open requests in the trace and different stock CPU
+costs. Keep begin and completion records together. Do not assign
+a constant CPU cost per request, infer device parallelism from
+append order or treat a configured limit as an observed read size.
+Process counters belong to the entire interval, including newly
+observed workers. Keep backend and worker contributions separate.
+
 * Backend counters and resident sets miss identities, ordering or
   outcomes. One record at submission cannot distinguish a successful
   read from a short completion, error or cancellation.

@@ -258,10 +258,12 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] [Alternate 8 and 128 KiB](experiments/observer-limits.md#result)
       with equal page counts and no SQL timing. The registered CPU
       pattern occurred in 22 of 24 pairs across both orders.
-- [ ] Test whether fewer completions explain the CPU pattern. First
-      check which intermediate limit changes the actual request mix.
-      Register an untimed comparison with matched page counts and
-      balanced order. Keep instrumented and stock evidence separate.
+- [x] [Compare adjacent read limits](experiments/observer-reads.md#result).
+      All 16 pairs with fewer reference completions cleared all
+      three thresholds, even after excluding the first eight scans.
+      The eight controls exposed a difference in request overlap.
+- [ ] [Check the 24 and 128 KiB controls](experiments/observer-reads.md#single-io-control)
+      with one outstanding I/O allowed and matched ordered ranges.
 - [ ] Design a separate stock timing control without the added client
       pause. Retain the original 5% rule and host activity checks.
       Keep forwarding on hold under

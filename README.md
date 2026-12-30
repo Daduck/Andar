@@ -47,6 +47,12 @@ tracked 11 new workers across 240 snapshots. With a 128 KiB limit
 instead of 8 KiB, backend kernel CPU fell while worker kernel CPU
 rose beyond the counter thresholds in 22 of 24 pairs. The largest
 observed read in the separate reference was 24 KiB.
+The [four-limit comparison](experiments/observer-reads.md#result)
+found fewer calls, fewer voluntary context switches and lower CPU
+in all 16 pairs where the reference combined more pages per read.
+At 128 versus 24 KiB, the reference read the same ranges in the
+same order. Overlap disappeared and stock CPU rose 31.32% at the
+median. Request count alone cannot explain this difference.
 SQL timing and observer cost remain unqualified.
 
 The [5b model](experiments/object-results.md) compared 10, 100 and 1,000
