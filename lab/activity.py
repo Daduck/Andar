@@ -11,7 +11,7 @@ import time
 from . import evidence as e
 
 
-GUARDED = ("guarded-stock", "scheduler")
+GUARDED = ("guarded-stock", "scheduler", "group-stock")
 
 
 def tickets(nonce, method, width):

@@ -10,7 +10,7 @@ from . import activity, evidence as e, frozen, isolated, pressure, slot, observe
 HERE = e.ROOT/"bench/observer"
 CELLS = [(method, width) for method in frozen.METHODS for width in (8, 128)]
 HEAP_PAGES = {50_000: 222, 400_000: 1770, 1_000_000: 4425}
-STOCK = ("stock", "million-stock", "sequence", *activity.GUARDED)
+STOCK = ("stock", "million-stock", "sequence", "group-check", *activity.GUARDED)
 
 
 def launch(path, method, width, smoke, packet, *, stock_only=False, binary=False, exposure=None,
@@ -22,7 +22,7 @@ def launch(path, method, width, smoke, packet, *, stock_only=False, binary=False
         e.require(exposure in (*STOCK, "check", "widths", "million") and binary and smoke and
                   stock_only == (exposure in STOCK), "exposure stage")
         prelude = f"exposure={exposure}\n"+(HERE/"exposure.sh").read_text()+"\n"
-        if exposure == "scheduler":
+        if exposure in ("scheduler", "group-check", "group-stock"):
             prelude += "cat >scheduler.sh <<'SAMPLE'\n"+(HERE/"scheduler.sh").read_text()+"\nSAMPLE\n"
         if nonce is not None:
             admission = list(activity.tickets(nonce, method, width))

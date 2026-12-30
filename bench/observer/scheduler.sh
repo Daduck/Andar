@@ -29,3 +29,7 @@ for dir in /proc/[0-9]*; do
     fi
 done
 echo complete
+if test "$#" -eq 1; then
+    read -r close _ < /proc/uptime
+    echo "boundary $1 $SCAN_HZ ${close/./}"
+fi
