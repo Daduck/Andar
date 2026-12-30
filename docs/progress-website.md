@@ -62,6 +62,12 @@ Build from the previous source followed by a separately pinned new source
 to preserve the original snapshot links. The follow-up adds two findings
 without counting the original comparisons again. Neither estimates speed.
 
+For [7b.2](../experiments/observer-exposure-results.md) also append
+`--sustained runs/stock runs/check 2026-12-30` with that study's journals
+and UTC review date. Verify the 24 differences, per-scan ranges and
+untimed replay counts. Append this reviewed source after 7b.1. Both
+sets of controls share the 7b page and retain separate historical JSON.
+
 Inspect the three exported JSON files. After review, copy them beside
 the other approved projections and pin their exact bytes under keys
 `5c`, `7a` and `7b`. Never serve the source archives, file maps,

@@ -2,7 +2,7 @@
 async page => {
   const expect = (ok, why) => {if (!ok) throw Error(why);};
   const base = new URL(page.url()).origin;
-  const {followup} = await (await page.request.get(base+"/7b/progress.json")).json();
+  const {followup,exposure} = await (await page.request.get(base+"/7b/progress.json")).json();
   const errors = [];
   page.on("pageerror", e=>errors.push(e.message));
   const widthOK = async () => expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"overflow "+page.url());
@@ -24,6 +24,7 @@ async page => {
       expect((await page.locator("#timeline").innerText()).includes("inconclusive"),"ambiguity");
       if (followup) {
         expect((await page.locator("#timeline").innerText()).includes("5 of 12 pairs failed"),"stock gate");
+        if (exposure) expect((await page.locator("#timeline").innerText()).includes("6 of 24 pairs failed"),"larger stock gate");
         await page.selectOption("#layer","File");
         expect((await page.locator("#timeline").innerText()).includes("3,660 pages · No candidate timing"),"binary replay");
       }
@@ -45,6 +46,10 @@ async page => {
           for (const token of ["5 of 12 pairs failed","10.82%","3,390 records","3,660 pages","No candidate timing"])
             expect(text.includes(token),token);
         } else expect(!text.includes("7b.1"),"unexpected follow-up");
+        if (exposure) {
+          for (const token of ["6 of 24 pairs failed","1,546–1,738","16.08%","933,566 binary records","483,268 pages"])
+            expect(text.includes(token),token);
+        }
       }
       if (key==="7a") expect(await page.getByText("Offline LRU",{exact:true}).count()===2,"cache controls");
       await widthOK();

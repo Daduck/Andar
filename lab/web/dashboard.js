@@ -330,9 +330,27 @@ function followupResults({cells,day}, host) {
   savedTable(["Method and limit","Records","Paired operations","Fault markers","Replayed pages"],
     cells.map(r=>[label(r),fmt(r.records),fmt(r.pairs),r.faults,fmt(r.replayed)]));
 }
-function visibilityResults(cells, observer, followup) {
+function exposureResults({cells,day}, host) {
+  const rows = cells.flatMap(r=>["stream","cold"].map(profile=>{
+    const data=r[profile];
+    const passed=data.noise.filter((n,i)=>data.matched[i] && n<=5).length;
+    return {name:r.method+" · "+r.width+" KiB",profile,data,passed};
+  }));
+  const failures=rows.reduce((n,r)=>n+3-r.passed,0);
+  const total=key=>fmt(cells.reduce((n,r)=>n+r[key],0));
+  host.append(el("h2","7b.2 · Sustained and cold reads"),
+    el("p",day+" · "+failures+" of 24 pairs failed. Each pair compares two runs of unmodified PostgreSQL. All must match work and stay within 5% variation."),
+    el("p","Stream repeats 32 scans. Cold also evicts the table from shared buffers before each scan. The range shows blocks read per scan out of 1,770. Each percentage is the absolute difference in execution time."));
+  savedTable(["Method and limit","Profile","Blocks read","Pair 1","Pair 2","Pair 3","Passed"],
+    rows.map(({name,profile,data,passed})=>[name,profile,
+      data.low===data.high?fmt(data.low):fmt(data.low)+"–"+fmt(data.high),
+      ...data.noise.map(n=>fmt(n,2)+"%"),passed+" / 3"]));
+  host.append(el("p",total("records")+" binary records · "+total("replayed")+" pages replayed separately. No candidate timing. A configured read limit does not tell us how many pages PostgreSQL actually combined."));
+}
+function visibilityResults(cells, observer, followup, exposure) {
   $("context").textContent = "Read operations can cover multiple blocks. These counters lack block identities.";
   const host = $("records");
+  if (exposure) exposureResults(exposure,host);
   if (followup) followupResults(followup,host);
   if (observer) traceResults(observer,host);
   if (followup) {
@@ -362,7 +380,7 @@ async function evidence(key) {
   $("studyName").textContent = title;
   document.title=title+" · AndarDB";
   const data = await read("./progress.json");
-  ({"5c":ioResults,"7a":pageResults,"7b":visibilityResults})[key](data.cells,data.observer,data.followup);
+  ({"5c":ioResults,"7a":pageResults,"7b":visibilityResults})[key](data.cells,data.observer,data.followup,data.exposure);
 }
 if (["/5c/","/7a/","/7b/"].includes(location.pathname)) {
   evidence(location.pathname.slice(1,-1)).catch(()=>{$("context").textContent="Study unavailable. Reload to retry.";});

@@ -34,18 +34,31 @@ class EditionTests(unittest.TestCase):
     def test_followup_preserves_original_snapshot_and_date(self):
         before = {"7b": dict(observer=[1])}
         after = {"7b": dict(observer=[1], followup=self.followup())}
+        larger = self.followup()
+        for cell in larger["cells"]:
+            group = dict(noise=cell.pop("noise"), matched=cell.pop("matched"),
+                         low=1770, high=1770, observed=1770)
+            cell.update(stream=dict(group, low=1328), cold=group)
+        latest = {"7b": dict(after["7b"], exposure=larger)}
         record = dict(pins={}, shapes={}, dates={"7b": "2026-12-29"})
         with patch.dict(ed.d.STUDIES, {"7b": "cells"}, clear=True), \
-                patch.object(ed, "review", side_effect=[before, after, after]), \
+                patch.object(ed, "review", side_effect=[before, after, latest, latest]), \
                 patch.object(ed, "timeline", side_effect=lambda _, dates: [
                     dict(key="7b", day=dates["7b"])]):
-            files = ed.package([None]*3, [record]*3)
+            files = ed.package([None]*4, [record]*4)
         history = ed.strict(files["history.json"])
-        self.assertEqual([r["day"] for r in history], ["2026-12-30"]*2+["2026-12-29"])
-        for row, expected in zip(history, [after, after, before]):
+        self.assertEqual([r["day"] for r in history], ["2026-12-30"]*4+["2026-12-29"])
+        self.assertEqual(history[2]["value"], "8 of 24 pairs failed")
+        for row, expected in zip(history, [after, after, latest, latest, before]):
             raw = files[f'history/7b/{row["source"]}.json']
             self.assertEqual(ed.strict(raw), expected["7b"])
             self.assertEqual(ed.digest(raw), row["source"])
+        group["observed"] = 1769
+        self.assertIn("Insufficient reads", ed.observer_updates(
+            larger, larger["day"], "test", sustained=True)[0]["verdict"])
+        group["observed"] = 1771
+        with self.assertRaises(ValueError):
+            ed.observer_updates(larger, larger["day"], "test", sustained=True)
 
     def test_checkout_line_endings(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(ed.d, "WEB", Path(folder)):

@@ -140,7 +140,15 @@ def timeline(studies, dates):
     return sorted(events, key=lambda x:x["day"], reverse=True)
 
 
-def observer_updates(followup, original_day, source):
+def failed_pairs(row):
+    if (any(type(row[k]) is not list or len(row[k]) != 3 for k in ("noise", "matched")) or
+            any(type(n) not in (int, float) or n < 0 for n in row["noise"]) or
+            any(type(m) is not bool for m in row["matched"])):
+        raise ValueError("stock pairs")
+    return sum(n > 5 or not matched for n, matched in zip(row["noise"], row["matched"]))
+
+
+def observer_updates(followup, original_day, source, *, sustained=False):
     if set(followup) != {"day", "cells"}:
         raise ValueError("follow-up fields")
     day, rows = followup["day"], followup["cells"]
@@ -149,23 +157,36 @@ def observer_updates(followup, original_day, source):
     if [(r["method"], r["width"]) for r in rows] != [
             (m, w) for m in ("sync", "worker") for w in (8, 128)]:
         raise ValueError("follow-up cells")
-    failures = 0
+    failures, exposed = 0, True
+    names = {"stream", "cold"} if sustained else {"noise", "matched"}
     for row in rows:
-        if (set(row) != {"method", "width", "noise", "matched", "records", "pairs", "faults", "replayed"} or
-                any(type(row[k]) is not list or len(row[k]) != 3 for k in ("noise", "matched")) or
-                any(type(n) not in (int, float) or n < 0 for n in row["noise"]) or
-                any(type(m) is not bool for m in row["matched"]) or
+        if (set(row) != names | {"method", "width", "records", "pairs", "faults", "replayed"} or
                 any(type(row[k]) is not int or row[k] <= 0
                     for k in ("records", "pairs", "faults", "replayed")) or
                 row["records"] != 2*row["pairs"] + row["faults"]):
             raise ValueError("follow-up counts")
-        failures += sum(n > 5 or not matched for n, matched in zip(row["noise"], row["matched"]))
+        if not sustained:
+            failures += failed_pairs(row)
+            continue
+        for key, floor in (("stream", 1328), ("cold", 1770)):
+            profile = row[key]
+            if (set(profile) != {"noise", "matched", "low", "high", "observed"} or
+                    any(type(profile[k]) is not int or not 0 <= profile[k] <= 1770
+                        for k in ("low", "high", "observed")) or profile["low"] > profile["high"]):
+                raise ValueError("read exposure")
+            exposed &= min(profile["low"], profile["observed"]) >= floor
+            failures += failed_pairs(profile)
     common = dict(key="7b", day=day, source=source, band=None)
+    study = "7b.2" if sustained else "7b.1"
+    workload = "32 scans · stream and cold" if sustained else "64 scans"
+    verdict = "Unstable" if failures else "Stable"
+    if not exposed:
+        verdict += " · Insufficient reads"
     return [
-        dict(common, layer="SQL", title="7b.1 · Stock stability",
-             reference="64 scans · same work and at most 5% variation",
-             value=f"{failures} of 12 pairs failed", verdict="Unstable" if failures else "Stable"),
-        dict(common, layer="File", title="7b.1 · Binary capture",
+        dict(common, layer="SQL", title=study+" · Stock stability",
+             reference=workload+" · same work and at most 5% variation",
+             value=f"{failures} of {24 if sustained else 12} pairs failed", verdict=verdict),
+        dict(common, layer="File", title=study+" · Binary capture",
              reference="Offline replay · four correctness checks",
              value=f'{sum(r["replayed"] for r in rows):,} pages', verdict="No candidate timing"),
     ]
@@ -195,12 +216,20 @@ def package(roots, approval):
             files[key+"/progress.json"] = raw
             files[key+"/index.html"] = home if d.STUDIES[key] in ("cells", "panels") else archive
             files[f"history/{key}/{fingerprint}.json"] = raw
-            # Archive the complete review, but date the two investigations independently.
+            # Each finding links to its first complete snapshot, even after later additions.
             if key == "7b" and "followup" in study:
                 base = study.copy()
+                source_id = fingerprint
+                if "exposure" in base:
+                    newer = base.pop("exposure")
+                    if ("7b.2", fingerprint) not in known:
+                        events.extend(observer_updates(newer, base["followup"]["day"], source_id,
+                                                       sustained=True))
+                        known.add(("7b.2", fingerprint))
+                    fingerprint = digest(encode(base))
                 extra = base.pop("followup")
                 if ("7b.1", fingerprint) not in known:
-                    events.extend(observer_updates(extra, dates[key], fingerprint))
+                    events.extend(observer_updates(extra, dates[key], source_id))
                     known.add(("7b.1", fingerprint))
                 fingerprint = digest(encode(base))
             if (key, fingerprint) not in known:

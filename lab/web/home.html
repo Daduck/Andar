@@ -20,8 +20,8 @@
   <section id="plan" class="hero">
     <div class="eyebrow">Storage · 7b verified &nbsp; / &nbsp; 7c on hold</div>
     <h2>Read traces verified. Timing still uncertain.</h2>
-    <p>AndarDB replayed 22,320 page completions offline. Recording each read slowed the one stable comparison by 10%. The other three were too noisy to judge.</p>
-    <p>Next, keep reads reaching the observer and check that repeated runs agree before measuring its cost. PostgreSQL still serves every live query.</p>
+    <p>The larger table kept reads active. Six of 24 comparisons between identical PostgreSQL builds varied by more than 5%. The cost of binary capture remains unknown.</p>
+    <p>Next, check whether PostgreSQL actually combines pages into larger reads. PostgreSQL still serves every live query.</p>
     <p id="milestone"></p>
     <details class="roadmap">
       <summary>Roadmap &amp; acceptance checks</summary>
