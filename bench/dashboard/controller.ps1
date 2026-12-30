@@ -26,6 +26,12 @@ function Start-CollectorIfMissing {
 }
 
 function Send-StatusSample {
+    # Pin the input while the collector continues replacing the live file.
+    $pending = Join-Path $PSScriptRoot 'pending.json'
+    $latest = Join-Path $PSScriptRoot 'published.json'
+    $previous = Join-Path $PSScriptRoot 'previous.json'
+    [IO.File]::Copy($status, $pending, $true)
+    $stamp = [long](Get-Content -LiteralPath $pending -Raw | ConvertFrom-Json).checked
     $values = Get-Content -LiteralPath writer.dpapi
     if ($values.Count -ne 2) { throw 'Expected two encrypted fields' }
     try {
@@ -33,17 +39,22 @@ function Send-StatusSample {
         $secret = ConvertTo-SecureString $values[1]
         $env:ANDAR_R2_KEY_ID = [Net.NetworkCredential]::new('', $key).Password
         $env:ANDAR_R2_SECRET = [Net.NetworkCredential]::new('', $secret).Password
-        $result = & $python -B -m lab.relay $status --live-review current.json --once 2>$null
-        if ($LASTEXITCODE -ne 0 -or $result -notmatch '^Published sample ([0-9]+)$') {
+        $result = & $python -B -m lab.relay $pending --live-review current.json --once 2>$null
+        if ($LASTEXITCODE -ne 0 -or $result -isnot [string] -or $result -cne "Published sample $stamp") {
             throw 'Publish failed'
         }
-        return [long]$Matches[1]
     } finally {
         $env:ANDAR_R2_KEY_ID = $null
         $env:ANDAR_R2_SECRET = $null
         if ($key) { $key.Dispose() }
         if ($secret) { $secret.Dispose() }
     }
+    if ([IO.File]::Exists($latest)) {
+        [IO.File]::Replace($pending, $latest, $previous)
+    } else {
+        [IO.File]::Move($pending, $latest)
+    }
+    return $stamp
 }
 
 $lock = [IO.File]::Open((Join-Path $PSScriptRoot 'controller.lock'),'OpenOrCreate','ReadWrite','None')
