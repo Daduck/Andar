@@ -27,6 +27,13 @@ computer solely from a missed heartbeat. Keep job monitoring and job
 admission separate. No inbound commands, task submission or promotion.
 Use the local reader as a fallback and keep raw evidence local.
 
+Use the [S3 API](https://developers.cloudflare.com/r2/api/tokens/) for
+live writes because R2 object permissions scoped to one bucket do not
+work through the Cloudflare REST API. Keep the CLI simulator for local
+checks. A successful simulation does not establish live authorization.
+The [operator procedure](../private-dashboard.md#live-writer) separates
+the deployment identity from the status writer.
+
 ## Budget and stopping conditions
 
 The target is zero incremental spend. Require current account-wide usage,

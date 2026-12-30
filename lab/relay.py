@@ -46,17 +46,31 @@ def guard(review, now):
         access_check(review["host"], review["team"], path)
 
 
-def destination(args, account):
-    """Resolve the same request without sending it. Never inherit another account."""
-    env = dict(os.environ, CLOUDFLARE_ACCOUNT_ID=account, CF_TELEMETRY_DISABLED="1")
-    plan = subprocess.run([*args, "--dry-run"], check=True, env=env,
-                          capture_output=True, timeout=10)
-    target = edition.strict(plan.stdout)
-    expected = (f"https://api.cloudflare.com/client/v4/accounts/{account}"
-                f"/r2/buckets/{BUCKET}/objects/status.json")
-    if not isinstance(target, dict) or target.get("method") != "PUT" or target.get("url") != expected:
-        raise ValueError("unapproved upload destination")
-    return env
+def upload(account, payload, raw):
+    """Use only the bucket-scoped S3 interface. No profile, proxy or redirects."""
+    key = os.environ.get("ANDAR_R2_KEY_ID", "")
+    secret = os.environ.get("ANDAR_R2_SECRET", "")
+    if (not re.fullmatch(r"[a-f0-9]{32}", account)
+            or not re.fullmatch(r"[a-f0-9]{32}", key)
+            or not re.fullmatch(r"[a-f0-9]{64}", secret)):
+        raise ValueError("invalid account or missing R2 credentials")
+    url = f"https://{account}.r2.cloudflarestorage.com/{BUCKET}/status.json"
+    # Use the system curl. Never put credentials on argv, in a file or in the child env.
+    env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR") if k in os.environ}
+    curl = Path(env["SystemRoot"])/"System32"/"curl.exe" if os.name == "nt" else Path("/usr/bin/curl")
+    args = [str(curl), "--disable", "--silent", "--fail", "--proto", "=https",
+            "--noproxy", "*", "--max-time", "20", "--aws-sigv4", "aws:amz:auto:s3",
+            "--config", "-", "--header", "Content-Type: application/json",
+            "--header", "Cache-Control: private, no-store",
+            "--header", "x-amz-content-sha256: "+edition.digest(raw),
+            "--upload-file", str(payload), "--output", os.devnull,
+            "--write-out", "%{http_code}\n%{url_effective}\n%{size_upload}\n%header{etag}", url]
+    proc = subprocess.run(args, input=f'user = "{key}:{secret}"\n'.encode(), env=env,
+                          check=True, capture_output=True, timeout=25)
+    receipt = proc.stdout.decode("ascii").splitlines()
+    if (len(receipt) != 4 or receipt[:3] != ["200", url, str(len(raw))]
+            or not re.fullmatch(r'"[a-f0-9]{32}"', receipt[3])):
+        raise ValueError("invalid R2 upload receipt")
 
 
 def relay(status, cli, review=None):
@@ -67,29 +81,29 @@ def relay(status, cli, review=None):
     raw = edition.encode(data)
     if len(raw) > 4096:
         raise ValueError("size")
-    args = [str(cli), "r2", "objects", "put", "status.json",
-            "--bucket-name", BUCKET, "--content-type", "application/json"]
-    if review is None:
-        args.extend(["--local", "--persist-to", str(status.resolve().parent/"r2-local")])
-    else:
+    if review is not None:
         approval = edition.strict(review.read_bytes())
         guard(approval, now)
     with tempfile.TemporaryDirectory() as folder:
         payload = Path(folder)/"status.json"
         payload.write_bytes(raw)
-        args.extend(["--file", str(payload)])
-        env = None
         if review is not None:
-            env = destination(args, approval["account"])
             now = time.time()
             cloud_budget.check(approval["budget"], now)
             if not 0 <= now-data["checked"] < 120 or edition.strict(review.read_bytes()) != approval:
                 raise ValueError("sample expired or review changed")
-        proc = subprocess.run(args, check=True, env=env, capture_output=True, timeout=25)
-        receipt = edition.strict(proc.stdout)
-        if (not isinstance(receipt, dict) or receipt.get("key") != "status.json"
-                or receipt.get("size") != len(raw)):
-            raise ValueError("invalid upload receipt")
+            upload(approval["account"], payload, raw)
+        else:
+            args = [str(cli), "r2", "objects", "put", "status.json",
+                    "--bucket-name", BUCKET, "--content-type", "application/json",
+                    "--local", "--persist-to", str(status.resolve().parent/"r2-local"),
+                    "--file", str(payload)]
+            env = {k:v for k, v in os.environ.items() if not k.startswith("ANDAR_R2_")}
+            proc = subprocess.run(args, check=True, env=env, capture_output=True, timeout=25)
+            receipt = edition.strict(proc.stdout)
+            if (not isinstance(receipt, dict) or receipt.get("key") != "status.json"
+                    or receipt.get("size") != len(raw)):
+                raise ValueError("invalid local upload receipt")
     return data["checked"]
 
 

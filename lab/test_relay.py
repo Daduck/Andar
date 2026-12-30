@@ -33,46 +33,67 @@ class RelayTests(unittest.TestCase):
     @patch("lab.relay.subprocess.run")
     def test_only_send_to_reviewed_account_while_current(self, execute, access):
         approval = self.review()
-        url = ("https://api.cloudflare.com/client/v4/accounts/" + approval["account"] +
-               "/r2/buckets/andar-research-status/objects/status.json")
         sample = dict(version=1, checked=700, studies=list(relay.dashboard.STUDIES),
                       machines={k: dict(reachable=None, sample=None) for k in ("west", "south", "north")})
-        plan = dict(method="PUT", url=url)
         with tempfile.TemporaryDirectory() as tmp, patch("lab.relay.time.time") as clock:
             review = Path(tmp)/"approval.json"
             status = Path(tmp)/"status.json"
             raw = edition.encode(sample)
             status.write_bytes(raw)
             review.write_bytes(edition.encode(approval))
-            for result, end in [(dict(plan, method="POST"), 710), (dict(plan, url=url+"/extra"), 710),
-                                (dict(plan, url=url.replace("a"*32, "b"*32)), 710), (plan, 800)]:
-                execute.reset_mock()
-                execute.return_value.stdout = edition.encode(result)
+            for end in (800, 820):
+                approval["budget"]["until"] = 800 if end == 800 else 900
+                review.write_bytes(edition.encode(approval))
                 clock.side_effect = [705, end]
                 with self.assertRaises(ValueError):
                     relay.relay(status, "cf", review)
-                self.assertEqual(execute.call_count, 1)
-                self.assertEqual(execute.call_args.args[0][-1], "--dry-run")
-            def revoke(*args, **kwargs):
-                review.write_bytes(edition.encode(dict(approval, access=False)))
-                return Mock(stdout=edition.encode(plan))
 
-            execute.reset_mock()
+            def revoke(*args):
+                review.write_bytes(edition.encode(dict(approval, access=False)))
+
             clock.side_effect = [705, 710]
-            execute.side_effect = revoke
+            access.side_effect = revoke
             with self.assertRaises(ValueError):
                 relay.relay(status, "cf", review)
-            self.assertEqual(execute.call_count, 1)
+            execute.assert_not_called()
             review.write_bytes(edition.encode(approval))
-            execute.reset_mock()
+            access.side_effect = None
             clock.side_effect = [705, 710]
-            execute.side_effect = [Mock(stdout=edition.encode(plan)),
-                                   Mock(stdout=edition.encode(dict(key="status.json", size=len(raw))))]
-            self.assertEqual(relay.relay(status, "cf", review), 700)
-            preview, upload = execute.call_args_list
-            self.assertEqual(preview.args[0], upload.args[0]+["--dry-run"])
-            for call in (preview, upload):
-                self.assertEqual(call.kwargs["env"]["CLOUDFLARE_ACCOUNT_ID"], approval["account"])
+            with patch.object(relay, "upload") as send:
+                self.assertEqual(relay.relay(status, "cf", review), 700)
+                send.assert_called_once()
+                self.assertEqual(send.call_args.args[0], approval["account"])
+                self.assertEqual(send.call_args.args[2], raw)
+
+    @patch("lab.relay.subprocess.run")
+    def test_bucket_only_put_and_receipt(self, execute):
+        account = "a"*32
+        url = f"https://{account}.r2.cloudflarestorage.com/andar-research-status/status.json"
+        def send():
+            relay.upload(account, Path("status.json"), b"{}")
+
+        with patch.dict(relay.os.environ, ANDAR_R2_KEY_ID="b"*32, ANDAR_R2_SECRET="bad\n"):
+            with self.assertRaises(ValueError):
+                send()
+        execute.assert_not_called()
+        with patch.dict(relay.os.environ, ANDAR_R2_KEY_ID="b"*32, ANDAR_R2_SECRET="c"*64):
+            valid = f'200\n{url}\n2\n"' + "d"*32 + '"'
+            for bad in ("", "200", valid.replace("200", "302"), valid.replace("\n2\n", "\n3\n"),
+                        valid.replace(url, url+"/"), valid[:-1]):
+                execute.return_value.stdout = bad.encode()
+                with self.assertRaises(ValueError):
+                    send()
+            execute.return_value.stdout = valid.encode()
+            send()
+            call = execute.call_args
+            args = call.args[0]
+            self.assertEqual(args[-1], url)
+            self.assertEqual(args[1], "--disable")
+            self.assertIn("Cache-Control: private, no-store", args)
+            self.assertIn("x-amz-content-sha256: "+edition.digest(b"{}"), args)
+            self.assertNotIn("--location", args)
+            self.assertNotIn("c"*64, repr((args, call.kwargs["env"])))
+            self.assertIn(b"c"*64, call.kwargs["input"])
 
     @patch("lab.relay.subprocess.run")
     def test_fail_closed(self, execute):

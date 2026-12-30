@@ -181,17 +181,46 @@ cannot support zero incremental spend, keep the deployment local.
    24 hours apart, integer `tabs`, booleans `standard` and `static_only`,
    plus `other` with forecast `storage` in bytes, `writes` and `reads`.
    Both paths must challenge anonymous requests before each write.
-   For each live sample the relay pins the CLI account in the child
-   environment and checks the dry-run method and exact object URL.
-   The same arguments and environment must be used for the PUT.
+   The [live writer](#live-writer) derives the exact S3 endpoint from
+   the reviewed account and pins the bucket and object in code.
    A changed review or expired sample or budget stops the upload.
-   The destination check cannot establish the bucket's access policy.
+   A successful PUT cannot establish the bucket's access policy.
 6. Reconcile all served bytes and two successive samples. Stop collection,
    wait for stale status, then verify the archive from another machine
    with the controller offline. Restore collection and confirm recovery.
    If a gate fails, stop the relay, deny access, detach only the dedicated
    routes as needed and return to the last reviewed local edition.
    Never fall through to an unprotected origin or remove unrelated routes.
+
+## Live writer
+
+The local simulator uses `cf`. For live operation use the controller's
+system [curl](https://curl.se/docs/manpage.html#--aws-sigv4) with SigV4
+and response header support (tested with Windows curl 8.23.0,
+[curl license](https://curl.se/docs/copyright.html)). No SDK is required.
+Use only a dedicated R2 Object Read & Write key scoped to the single
+Standard bucket. [Cloudflare supports this permission only through S3](https://developers.cloudflare.com/r2/api/tokens/).
+Do not grant account-wide storage access to make a REST request work.
+
+Supply the access key ID and secret access key to the private controller
+process as `ANDAR_R2_KEY_ID` and `ANDAR_R2_SECRET`. Keep both out of
+the review file, command history, repository, workers and logs. The
+writer passes the credentials to curl on standard input. It disables
+configuration files, proxies and redirects and sends a single HTTPS PUT
+with a content digest and private no-store metadata. It checks the HTTP
+status, final URL, byte count and presence of a single-part ETag.
+Independently verify served bytes with the owner browser.
+
+After all activation checks with empty resources, hold a validated
+sample in a separate file for the one-shot test. Use a fresh filename
+for each sample. Use the same file for the corresponding reader check.
+
+```powershell
+python -m lab.relay "$private/sample.json" --live-review "$private/live.json" --once
+```
+
+For continuous service use the collector's rotating `status.json`
+and omit `--once`. Stop on loss of protection or budget headroom.
 
 ## One-off route checks
 
@@ -218,7 +247,7 @@ the script alongside the verifier. Never transfer browser credentials.
 
 ```powershell
 $check = "$private/reader-$([guid]::NewGuid()).js"
-python -m lab.access_check "$site" reader "$private/status.json" "$check" --host "$dashboardHost"
+python -m lab.access_check "$site" reader "$private/sample.json" "$check" --host "$dashboardHost"
 if ($LASTEXITCODE) { throw 'Reader check generation failed' }
 playwright-cli run-code --filename="$check"
 ```
@@ -227,6 +256,6 @@ Require the full route count and increasing `checked` timestamps.
 Redirects, mismatched bytes or MIME, missing private no-store headers
 and samples outside the 180-second window fail the check. A new sample
 during verification requires a fresh check. For a local rehearsal open
-the loopback preview and replace `--host "$dashboardHost"` with
+the loopback preview, use the collector's `status.json` and replace `--host "$dashboardHost"` with
 `--port 8791`. The preview uses its own JSON serialization and no-store
 headers. A rehearsal does not establish private HTTPS or outage survival.
