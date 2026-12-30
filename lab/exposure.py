@@ -1,4 +1,4 @@
-"""7b.2 stock controls or untimed binary checks on a larger synthetic heap."""
+"""7b.2 stock controls, untimed binary checks and request-width measurements."""
 import argparse
 from pathlib import Path
 import tempfile
@@ -7,6 +7,7 @@ from . import capture, evidence as e, frozen, isolated, observer, observer_event
 from . import pressure, quiet, slot, visibility
 
 PROFILES = ("stream", "cold")
+BUFFERS = (2, 4, 8, 16)
 PAGES = 1770
 ROWS = 400000
 ANSWER = 560001400000
@@ -33,8 +34,26 @@ def plans(raw, timed):
     return result
 
 
-def member(data, label, method, width, mapping, indices, observed):
-    config = f"190000|2MB|16|off|0|{method}|{width}kB\n"
+def widths(groups, profile, width):
+    e.require(width in (8, 128) and len(profile) == 32, "width matrix")
+    histograms = []
+    missed = []
+    for i, reads in enumerate(profile, 1):
+        counts = [0]*(width//8)
+        for r, _, _ in groups[f"pass{i}"]:
+            e.require(1 <= r.done <= len(counts), "invalid completion width")
+            counts[r.done-1] += 1
+        e.require(sum(n*c for n, c in enumerate(counts, 1)) == reads, "width accounting")
+        if width == 128 and (not reads or 2*counts[0] > reads):
+            missed.append(i)
+        histograms.append(counts)
+    return dict(histograms=histograms, width_failures=missed)
+
+
+def member(data, label, method, width, mapping, indices, observed, *, buffers=None):
+    mb = 2 if buffers is None else buffers
+    e.require(buffers is None or (observed and buffers in BUFFERS), "untimed width probe only")
+    config = f"190000|{mb}MB|16|off|0|{method}|{width}kB\n"
     e.require(data.pop(label+".settings") == config.encode(), "settings")
     scans = plans(data.pop(label+".sql"), not observed)
     groups = ev.parse(data.pop(label+".events"), mapping, width//8)
@@ -53,7 +72,7 @@ def member(data, label, method, width, mapping, indices, observed):
                   "duplicate or non-heap completion")
         if observed:
             if step == "answer":
-                e.require(len(blocks) >= PAGES-256, "missing final scan")
+                e.require(len(blocks) >= max(0, PAGES-mb*128), "missing final scan")
             else:
                 e.require(len(blocks) == scans[int(step[4:])][0], "coverage")
     profile = [s[0] for s in scans[1:]]
@@ -62,12 +81,15 @@ def member(data, label, method, width, mapping, indices, observed):
                exposed=min(profile) >= floor, operations=sum(map(len, groups.values())))
     if not observed:
         row["us"] = sum(s[2] for s in scans[1:])
+    if buffers is not None:
+        row.update(widths(groups, profile, width))
+        row["exposure_failures"] = [i for i, n in enumerate(profile, 1) if n < floor]
     return row
 
 
 def cell(path, method, width, builds, stage):
     data = observer.files(path)
-    observed = stage == "check"
+    observed = stage != "stock"
     e.require(data.pop("stage") == (stage+"\n").encode() and
               data["builds"].decode().splitlines() == builds, "stage or build")
     count = ev.decode_cell(data) if observed else 0
@@ -94,14 +116,24 @@ def cell(path, method, width, builds, stage):
             e.require(data.pop("cell") == f"{method} {width} 1\n".encode() and
                       not data.pop("setup.events"), "stock cell")
             data.pop("builds")
-        for profile in PROFILES:
-            def read(i, side):
-                return member(data, f"{profile}-{i}-{side}", method, width, mapping, indices, observed)
-            if observed:
-                result[profile] = read(0, 0)
-                result["pairs"] += result[profile]["operations"]
-            else:
-                result[profile] = [quiet.comparison(read(i, 0), read(i, 1)) for i in range(3)]
+        def read(profile, i, side, buffers=None):
+            return member(data, f"{profile}-{i}-{side}", method, width, mapping, indices,
+                          observed, buffers=buffers)
+
+        if stage == "widths":
+            result["buffers"] = {}
+            for mb in BUFFERS:
+                profiles = {p: read(p, mb, 0, buffers=mb) for p in PROFILES}
+                result["buffers"][str(mb)] = profiles
+                result["pairs"] += sum(row["operations"] for row in profiles.values())
+        else:
+            for profile in PROFILES:
+                if observed:
+                    result[profile] = read(profile, 0, 0)
+                    result["pairs"] += result[profile]["operations"]
+                    continue
+                result[profile] = [quiet.comparison(read(profile, i, 0), read(profile, i, 1))
+                                   for i in range(3)]
         e.require(not data, "unclassified record")
         if observed:
             e.require(count == 2*result["pairs"]+len(result["faults"]), "event loss")
@@ -115,8 +147,18 @@ def cell(path, method, width, builds, stage):
     return result
 
 
+def eligible(cells):
+    e.require([(c["method"], c["width"]) for c in cells] == observer.CELLS, "incomplete matrix")
+
+    def passes(mb):
+        rows = (c["buffers"][str(mb)][p] for c in cells for p in PROFILES)
+        return all(row["exposed"] and not row["width_failures"] for row in rows)
+
+    return [mb for mb in BUFFERS if passes(mb)]
+
+
 def study(root, prior, stage, archive=None):
-    e.require(stage in ("stock", "check"), "unknown stage")
+    e.require(stage in ("stock", "check", "widths"), "unknown stage")
     ref = pressure.read(prior/"request.json")
     candidate = ref["candidate"]
     e.require(ref["build"] == pressure.read(prior/"build.json") and
@@ -134,6 +176,8 @@ def study(root, prior, stage, archive=None):
               dict(stage=stage, candidate=candidate, build=build), "identity")
     cells = [cell(root/f"{m}-{w}", m, w, candidate["builds"], stage) for m, w in observer.CELLS]
     e.require(len({c["generation"] for c in cells}) == 4, "repeated generation")
+    if stage == "widths":
+        return dict(cells=cells, eligible_mib=eligible(cells))
     groups = [c[p] for c in cells for p in PROFILES]
     if stage == "stock":
         pairs = [pair for group in groups for pair in group]
@@ -144,7 +188,7 @@ def study(root, prior, stage, archive=None):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("stage", choices=("stock", "check"))
+    cli.add_argument("stage", choices=("stock", "check", "widths"))
     cli.add_argument("root", type=Path)
     cli.add_argument("prior", type=Path, help="reviewed 7b.1 binary journal")
     cli.add_argument("--run", type=Path, help="reviewed 7b.1 binary archive")

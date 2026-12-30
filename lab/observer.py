@@ -14,7 +14,7 @@ CELLS = [(method, width) for method in frozen.METHODS for width in (8, 128)]
 def launch(path, method, width, smoke, packet, *, stock_only=False, binary=False, exposure=None):
     prelude = ""
     if exposure is not None:
-        e.require(exposure in ("stock", "check") and binary and smoke and
+        e.require(exposure in ("stock", "check", "widths") and binary and smoke and
                   stock_only == (exposure == "stock"), "exposure stage")
         prelude = f"exposure={exposure}\n"+(HERE/"exposure.sh").read_text()+"\n"
     else:

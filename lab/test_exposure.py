@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 
 from . import evidence as e, exposure as x, observer
@@ -22,6 +23,33 @@ def fixture(profile, reads, timed=True):
 
 
 class ExposureTests(unittest.TestCase):
+    def test_widths_are_weighted_by_pages_on_each_measured_pass(self):
+        def completed(*lengths):
+            return [(SimpleNamespace(done=n), False, False) for n in lengths]
+
+        groups = {f"pass{i}": completed(1, 1, 2) for i in range(1, 33)}
+        groups["pass0"] = completed(16)
+        groups["answer"] = completed(4)
+        groups["pass31"] = completed(1, 1, 1, 1)
+        result = x.widths(groups, [4]*32, 128)
+        self.assertEqual(result["width_failures"], [31])
+        self.assertEqual(result["histograms"][0], [2, 1]+[0]*14)
+        self.assertEqual(len(result["histograms"]), 32)
+        for width, reads in [(8, [4]*32), (128, [4]*31+[5]), (128, [4]*31)]:
+            with self.assertRaises(e.Invalid):
+                x.widths(groups, reads, width)
+
+    def test_width_probe_requires_both_profiles_across_all_cells(self):
+        cells = [dict(method=m, width=w, buffers={
+            str(mb): {p: dict(exposed=True, width_failures=[]) for p in x.PROFILES}
+            for mb in x.BUFFERS}) for m, w in observer.CELLS]
+        self.assertEqual(x.eligible(cells), list(x.BUFFERS))
+        cells[0]["buffers"]["4"]["stream"]["exposed"] = False
+        cells[-1]["buffers"]["8"]["cold"]["width_failures"] = [32]
+        self.assertEqual(x.eligible(cells), [2, 16])
+        with self.assertRaises(e.Invalid):
+            x.eligible(cells[:-1])
+
     def test_require_every_scan(self):
         for label, floor in (("cold-0-0", 1770), ("stream-0-0", 1328)):
             for change in (0, -1):
@@ -46,6 +74,10 @@ class ExposureTests(unittest.TestCase):
             x.member(data, "x", "sync", 8, {(1663, 5, 1, 0): (0, 1770)}, [], True)
 
     def test_no_candidate_timing(self):
+        for smoke, stock in [(False, False), (True, True)]:
+            with self.assertRaises(e.Invalid):
+                observer.launch(Path("."), "sync", 8, smoke, b"", binary=True,
+                                exposure="widths", stock_only=stock)
         with self.assertRaises(e.Invalid):
             observer.launch(Path("."), "sync", 8, False, b"", binary=True, exposure="check")
         with self.assertRaises(e.Invalid):

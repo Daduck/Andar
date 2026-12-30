@@ -1,16 +1,28 @@
 # Included only in the isolated 7b.2 packet, before run.sh.
 run_exposure() {
-    local profile i side server pairs sides summary
+    local profile i side server pairs sides summary mb
+    local sizes=(2)
     case "$exposure" in
         stock) pairs=3; sides=2; server=postgres; summary=ON ;;
         check) pairs=1; sides=1; server=observed; summary=OFF ;;
+        widths) pairs=1; sides=1; server=observed; summary=OFF; sizes=(2 4 8 16) ;;
         *) exit 1 ;;
     esac
     echo "$exposure" > results/stage
+    for mb in "${sizes[@]}"; do
+        run_profiles
+    done
+}
+
+run_profiles() {
     for profile in stream cold; do
         for ((i=0; i<pairs; i++)); do
             for ((side=0; side<sides; side++)); do
-                start "$profile-$i-$side" "$server" 2
+                if test "$exposure" = widths; then
+                    start "$profile-$mb-$side" "$server" "$mb"
+                else
+                    start "$profile-$i-$side" "$server" "$mb"
+                fi
                 sql -c "SELECT current_setting('server_version_num'), current_setting('shared_buffers'), current_setting('effective_io_concurrency'), current_setting('autovacuum'), current_setting('max_parallel_workers_per_gather'), current_setting('io_method'), current_setting('io_combine_limit')" > "results/$label.settings"
                 step prepare
                 {
