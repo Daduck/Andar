@@ -14,6 +14,28 @@ END = (b"group 102 170 1 5\nbackend 21 9 88 110 17 4\n"
 
 
 class SchedulerTests(unittest.TestCase):
+    def test_growth_only_keeps_uninterrupted_backend_in_rejected_replay(self):
+        extra = END.replace(b"complete", b"worker 13 9 101 4 0 1\ncomplete")
+        with self.assertRaisesRegex(evidence.Invalid, "task change"):
+            scheduler.interval(START, extra, "worker")
+        with self.assertRaises(ValueError):
+            check_stock.schedule([START, extra], "worker")
+        partial = scheduler.interval(START, extra, "worker", diagnose_growth=True)
+        self.assertIsNone(partial["workers"])
+        self.assertEqual(partial["worker_counts"], [2, 3])
+        self.assertEqual(partial["backend"]["queue_ns"], 5)
+        self.assertEqual(partial, check_stock.schedule([START, extra], "worker", rejected=True))
+        for bad in (extra.replace(b" 88 ", b" 89 "), extra.replace(b"worker 11", b"worker 12"),
+                    extra.replace(b"21 9", b"22 9"), extra.replace(b" 110 ", b" 90 ")):
+            with self.assertRaises(evidence.Invalid):
+                scheduler.interval(START, bad, "worker", diagnose_growth=True)
+            with self.assertRaises(ValueError):
+                check_stock.schedule([START, bad], "worker", rejected=True)
+        with self.assertRaisesRegex(evidence.Invalid, "offline"):
+            exposure.study(None, None, "scheduler", Path("unused"), diagnose_growth=True)
+        with self.assertRaisesRegex(evidence.Invalid, "offline"):
+            exposure.study(None, None, "guarded-stock", diagnose_growth=True)
+
     def test_preflight_requires_queue_movement_and_checked_packet(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

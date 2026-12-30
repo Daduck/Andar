@@ -116,7 +116,7 @@ def sequence(data, method, width, profile):
                 differences=[i for i, (a, b) in enumerate(zip(first, retained), 1) if a != b])
 
 
-def cell(path, method, width, builds, stage, nonce=None):
+def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=False):
     data = observer.files(path)
     rows = 1_000_000 if stage in ("million", "million-stock", "sequence", *activity.GUARDED) else ROWS
     observed = stage not in observer.STOCK
@@ -155,7 +155,8 @@ def cell(path, method, width, builds, stage, nonce=None):
                          observed, buffers=buffers, rows=rows)
             if stage == "scheduler":
                 row["scheduler"] = scheduler.interval(data.pop(label+".before"),
-                                                       data.pop(label+".after"), method)
+                                                       data.pop(label+".after"), method,
+                                                       diagnose_growth=diagnose_growth)
                 e.require(row["scheduler"]["elapsed_cs"]*10000+10000 >= row["us"],
                           "short scheduler interval")
             return row
@@ -222,8 +223,10 @@ def stock_result(cells, reference=None):
     return result
 
 
-def study(root, prior, stage, archive=None, *, widths_root=None):
+def study(root, prior, stage, archive=None, *, widths_root=None, diagnose_growth=False):
     e.require(stage in STAGES, "unknown stage")
+    e.require(not diagnose_growth or (stage == "scheduler" and archive is None),
+              "offline scheduler diagnosis only")
     guarded = stage in activity.GUARDED
     e.require((stage in ("million-stock", *activity.GUARDED)) == (widths_root is not None),
               "million-row timing requires its width journal")
@@ -256,7 +259,8 @@ def study(root, prior, stage, archive=None, *, widths_root=None):
               dict(identity, candidate=candidate, build=build), "identity")
     if guarded:
         e.require(build == pressure.read(widths_root/"build.json"), "different width environment")
-    cells = [cell(root/f"{m}-{w}", m, w, candidate["builds"], stage, identity.get("nonce"))
+    cells = [cell(root/f"{m}-{w}", m, w, candidate["builds"], stage, identity.get("nonce"),
+                  diagnose_growth=diagnose_growth)
              for m, w in observer.CELLS]
     e.require(len({c["generation"] for c in cells}) == 4, "repeated generation")
     if stage in SWEEPS:
@@ -270,6 +274,9 @@ def study(root, prior, stage, archive=None, *, widths_root=None):
         report = stock_result(cells, reference)
         if stage == "scheduler":
             report["diagnostic"] = scheduler.summarize(cells)
+            if diagnose_growth:
+                e.require(report["diagnostic"].get("incomplete_workers"), "no worker growth")
+                report.update(passed=False, rejected="worker growth")
         return report
     groups = [c[p] for c in cells for p in PROFILES]
     return dict(cells=cells, exposed=all(m["exposed"] for m in groups))
@@ -283,11 +290,14 @@ if __name__ == "__main__":
     cli.add_argument("--run", type=Path, help="reviewed 7b.1 binary archive")
     cli.add_argument("--width-journal", type=Path, help="required for million-row timing and replay")
     cli.add_argument("--host-log", type=Path, help="required for offline guarded replay")
+    cli.add_argument("--diagnose-growth", action="store_true",
+                     help="offline only, retain a rejected scheduler run with extra workers")
     args = cli.parse_args()
     if (args.stage in activity.GUARDED and not args.run) != bool(args.host_log):
         cli.error("--host-log is required only for guarded replay")
     with slot.exclusive():
-        report = study(args.root, args.prior, args.stage, args.run, widths_root=args.width_journal)
+        report = study(args.root, args.prior, args.stage, args.run, widths_root=args.width_journal,
+                       diagnose_growth=args.diagnose_growth)
         if args.host_log:
             activity.confirm(args.root, args.host_log)
         if args.stage in activity.GUARDED and args.run:

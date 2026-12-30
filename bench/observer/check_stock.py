@@ -57,7 +57,7 @@ def compare(raw, target, floor):
                 same_scans=all(seq == target for seq in profiles))
 
 
-def schedule(raw, method):
+def schedule(raw, method, *, rejected=False):
     """Recount both snapshots by task identity, without the lab decoder."""
     groups, tasks = [], []
     for data in raw:
@@ -77,7 +77,11 @@ def schedule(raw, method):
                 "process set")
         tasks.append(table)
     a, b = tasks
-    require(a.keys() == b.keys(), "process replacement")
+    extra = set(b)-set(a)
+    if extra:
+        require(rejected and method == "worker" and len(b) <= 9 and
+                all(k[0] == "worker" for k in extra), "unexpected worker")
+    require(not set(a)-set(b), "process replacement")
     group = [y-x for x, y in zip(*groups, strict=True)]
     require(min(group) >= 0 and min(group[:2]) > 0, "group delta")
     backends, workers = [], []
@@ -90,8 +94,11 @@ def schedule(raw, method):
     require(backend["cpu_ns"] and backend["slices"], "empty backend")
     require((method == "worker" and 2 <= len(workers) <= 8 and sum(w["cpu_ns"] for w in workers))
             or (method == "sync" and not workers), "worker count")
-    return dict(elapsed_cs=group[0], group_us=group[1], throttles=group[2], throttled_us=group[3],
-                backend=backend, workers=workers)
+    row = dict(elapsed_cs=group[0], group_us=group[1], throttles=group[2], throttled_us=group[3],
+               backend=backend, workers=workers)
+    if extra:
+        row.update(workers=None, worker_counts=[len(workers), len(workers)+len(extra)])
+    return row
 
 
 def scheduling_counts(pairs):
@@ -107,12 +114,18 @@ def scheduling_counts(pairs):
         sign = 1 if y > x else -1
         cpu += sign*(second["cpu_ns"]-first["cpu_ns"])*2 >= abs(x-y)*1000
         wait += sign*(second["queue_ns"]-first["queue_ns"])*2 >= abs(x-y)*1000
-    return dict(blocks=len(blocks), failures=failed, queue_live=live, cpu_half=cpu,
-                queue_half=wait if live else None, throttled_blocks=sum(b["throttles"] != 0 for b in blocks))
+    result = dict(blocks=len(blocks), failures=failed, queue_live=live, cpu_half=cpu,
+                  queue_half=wait if live else None, throttled_blocks=sum(b["throttles"] != 0 for b in blocks))
+    incomplete = [b for b in blocks if "worker_counts" in b]
+    if incomplete:
+        result["incomplete_workers"] = len(incomplete)
+    return result
 
 
 def check(root, report, reference, *, details=False):
     request = json.loads((root/"request.json").read_bytes())
+    rejected = report.get("rejected") == "worker growth"
+    require("rejected" not in report or (rejected and request["stage"] == "scheduler"), "rejection")
     encoded = json.dumps(reference, sort_keys=True, separators=(",", ":")).encode()
     require(request["stage"] in ("million-stock", "guarded-stock", "scheduler") and reference["eligible_mib"] == [16]
             and request["width_report"] == hashlib.sha256(encoded).hexdigest(), "reference")
@@ -143,7 +156,7 @@ def check(root, report, reference, *, details=False):
                         if "blocks" in row:
                             shots = [archive.extractfile(f"{profile}-{i}-{j}.{s}").read()
                                      for s in ("before", "after")]
-                            block = schedule(shots, method)
+                            block = schedule(shots, method, rejected=rejected)
                             require(block == member["scheduler"] and
                                     (block["elapsed_cs"]+1)*10000 >= row["us"][j], "counter mismatch")
                             row["blocks"].append(block)
@@ -158,12 +171,15 @@ def check(root, report, reference, *, details=False):
     verdict = dict(stable=all(p["stable"] for p in pairs),
                    same_scans=all(p["same_scans"] for p in pairs),
                    exposed=all(all(p["exposed"]) for p in pairs))
-    verdict["passed"] = all(verdict.values())
+    verdict["passed"] = not rejected and all(verdict.values())
     require(all(report[k] == v for k, v in verdict.items()), "verdict")
     result = dict(verdict, pairs=len(pairs), scans=len(pairs)*64, unstable=sum(not p["stable"] for p in pairs))
     if request["stage"] == "scheduler":
         result["diagnostic"] = scheduling_counts(pairs)
         require(result["diagnostic"] == report["diagnostic"], "scheduling verdict")
+        require(("incomplete_workers" in result["diagnostic"]) == rejected, "worker coverage")
+        if rejected:
+            result["rejected"] = report["rejected"]
     if details:
         result["details"] = [{k: v for k, v in p.items() if k != "profiles"} for p in pairs]
     return result

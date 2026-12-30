@@ -35,10 +35,15 @@ def difference(before, after):
     return values
 
 
-def interval(before, after, method):
+def interval(before, after, method, *, diagnose_growth=False):
     first, a = snapshot(before)
     last, b = snapshot(after)
-    e.require(a.keys() == b.keys(), "task change")
+    grew = a.keys() < b.keys()
+    if grew and diagnose_growth:
+        e.require(method == "worker" and 3 <= len(a) < len(b) <= 9 and
+                  all(b[pid][0] == "worker" for pid in b.keys()-a.keys()), "worker growth")
+    else:
+        e.require(a.keys() == b.keys(), "task change")
     elapsed_cs, group_us, throttles, throttled_us = difference(first, last)
     e.require(elapsed_cs > 0 and group_us > 0, "empty interval")
     workers = []
@@ -54,8 +59,12 @@ def interval(before, after, method):
     e.require((method == "worker" and 2 <= len(workers) <= 8 and
                any(w["cpu_ns"] for w in workers)) or (method == "sync" and not workers),
               "I/O worker coverage")
-    return dict(elapsed_cs=elapsed_cs, group_us=group_us, throttles=throttles,
-                throttled_us=throttled_us, backend=backend, workers=workers)
+    result = dict(elapsed_cs=elapsed_cs, group_us=group_us, throttles=throttles,
+                  throttled_us=throttled_us, backend=backend, workers=workers)
+    if grew:
+        # A late worker has no initial snapshot. Never impute a zero baseline.
+        result.update(workers=None, worker_counts=[len(a)-1, len(b)-1])
+    return result
 
 
 def contrast(pair):
@@ -67,10 +76,7 @@ def contrast(pair):
     def delta(key):
         return b["backend"][key]-a["backend"][key]
 
-    return dict(gap_us=gap, cpu_ns=delta("cpu_ns"), queue_ns=delta("queue_ns"),
-                worker_cpu_ns=sum(w["cpu_ns"] for w in b["workers"]) -
-                sum(w["cpu_ns"] for w in a["workers"]),
-                throttled_us=b["throttled_us"]-a["throttled_us"])
+    return dict(gap_us=gap, cpu_ns=delta("cpu_ns"), queue_ns=delta("queue_ns"))
 
 
 def summarize(cells):
@@ -83,9 +89,13 @@ def summarize(cells):
     def covers(key):
         return sum(d[key] >= 500*d["gap_us"] for d in failures)
 
-    return dict(blocks=len(blocks), failures=len(failures), queue_live=queue_live,
-                queue_half=covers("queue_ns") if queue_live else None,
-                cpu_half=covers("cpu_ns"), throttled_blocks=sum(b["throttles"] > 0 for b in blocks))
+    result = dict(blocks=len(blocks), failures=len(failures), queue_live=queue_live,
+                  queue_half=covers("queue_ns") if queue_live else None,
+                  cpu_half=covers("cpu_ns"), throttled_blocks=sum(b["throttles"] > 0 for b in blocks))
+    missing = sum(b.get("workers", []) is None for b in blocks)
+    if missing:
+        result["incomplete_workers"] = missing
+    return result
 
 
 def probe(root, prior, archive):
