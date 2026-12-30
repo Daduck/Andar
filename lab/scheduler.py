@@ -4,7 +4,7 @@ import re
 from . import evidence as e
 
 
-def snapshot(raw, *, modes=False):
+def snapshot(raw, *, modes=False, reads=False):
     rows = raw.decode("ascii").split("\n")
     e.require(rows.pop() == "" and len(rows) >= 3, "missing scheduler data")
 
@@ -18,7 +18,7 @@ def snapshot(raw, *, modes=False):
     e.require(tag == "group", "group counters")
     tasks = {}
     for row in rows[1:-1]:
-        name, counters = fields(row, 8 if modes else 6)
+        name, counters = fields(row, 12 if reads else 8 if modes else 6)
         e.require(name in ("backend", "worker") and all(counters[:3]), "task counters")
         pid, parent, start, *stats = counters
         e.require(pid not in tasks and pid != parent, "duplicate task")

@@ -59,7 +59,7 @@ def compare(raw, target, floor):
                 same_scans=all(seq == target for seq in profiles))
 
 
-def counters(raw, *, modes=False):
+def counters(raw, *, modes=False, reads=False):
     groups, tasks = [], []
     for data in raw:
         head, *rows, tail = data.decode("ascii").splitlines()
@@ -71,7 +71,7 @@ def counters(raw, *, modes=False):
         for line in rows:
             role, *nums = line.split()
             require(role in ("backend", "worker") and all(s.isdigit() for s in nums), "role")
-            require(len(nums) == (8 if modes else 6), "task fields")
+            require(len(nums) == (12 if reads else 8 if modes else 6), "task fields")
             pid, parent, start, *stats = map(int, nums)
             require(min(pid, parent, start) > 0 and pid != parent, "identity")
             table[role, pid, parent, start] = stats
@@ -130,7 +130,7 @@ def scheduling_counts(pairs):
     return result
 
 
-def recount(raw, method, times, *, modes=False, diagnose_ties=False, fenced=False):
+def recount(raw, method, times, *, modes=False, diagnose_ties=False, fenced=False, reads=False):
     """Rebuild worker histories by full process identity, including first sightings."""
     data, close, release = [], [], []
     require(len(times) in (0, 32), "group scan count")
@@ -154,7 +154,8 @@ def recount(raw, method, times, *, modes=False, diagnose_ties=False, fenced=Fals
             require(release[-1] > close[-1], "early release")
         else:
             release.append(close[-1])
-    totals, history = counters(data, modes=modes)
+    require(not reads or (modes and fenced), "unfenced reads")
+    totals, history = counters(data, modes=modes, reads=reads)
     identities = {}
     result = []
     for i, current in enumerate(history):
@@ -179,6 +180,8 @@ def recount(raw, method, times, *, modes=False, diagnose_ties=False, fenced=Fals
             names = ("cpu_ns", "queue_ns", "slices")
             if modes:
                 names += ("user_ticks", "kernel_ticks")
+            if reads:
+                names += ("calls", "returned", "voluntary", "involuntary")
             value = dict(zip(names, stats, strict=True))
             if key[0] == "backend":
                 require(stats[0] and stats[2], "empty backend")
@@ -205,7 +208,7 @@ def recount(raw, method, times, *, modes=False, diagnose_ties=False, fenced=Fals
     if modes:
         # Use the first and last samples directly, independently of the segment sums.
         backend, = [k for k in history[0] if k[0] == "backend"]
-        cpu, _, _, user, kernel = (b-a for a, b in zip(history[0][backend], history[-1][backend]))
+        cpu, _, _, user, kernel, *_ = (b-a for a, b in zip(history[0][backend], history[-1][backend]))
         endpoints = dict(cpu_ns=cpu, user_ticks=user, kernel_ticks=kernel)
         for item in [endpoints, *(g["backend"] for g in result)]:
             require(abs(item["cpu_ns"]-10**7*(item["user_ticks"]+item["kernel_ticks"])) <= 20*10**6,

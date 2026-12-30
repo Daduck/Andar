@@ -50,19 +50,26 @@ def summary(cells):
                 sum(sum(c.values()) for c in sync))
 
 
-def read_probe(raw, method, *, fenced=False):
+def read_probe(raw, method, *, fenced=False, reads=False):
     records = raw.split(b"group ")
     e.require(len(records) == 6 and not records[0], "probe snapshots")
     shots = [b"group "+s for s in records[1:]]
-    groups = scan_groups.series(shots, method, [None]*32, modes=True, fenced=fenced)
+    groups = scan_groups.series(shots, method, [None]*32, modes=True, fenced=fenced, reads=reads)
     total = totals(groups)
     e.require(total["user_ticks"] and total["kernel_ticks"], "CPU mode movement unconfirmed")
+    if reads:
+        tasks = [t for g in groups for t in (g["backend"], *g["workers"], *g["births"])]
+        e.require(all(sum(t[k] for t in tasks) > 0 for k in ("calls", "returned", "voluntary")),
+                  "missing read activity")
     return dict(method=method, groups=groups, total=total)
 
 
-def probe(root, prior, archive, method, *, fenced=False):
+def probe(root, prior, archive, method, *, fenced=False, reads=False):
     e.require(method in ("sync", "worker"), "probe method")
     setup, packet = scheduler.prepare_probe(root, prior, archive)
+    if reads:
+        e.require(fenced, "fenced read probe required")
+        setup += "export SCAN_READS=1\n"
     if fenced:
         setup += "export SCAN_FENCE=1\n"
     script = setup+f"method={method}\n"+r"""
@@ -86,7 +93,7 @@ test "$(sort -u answers)" = 180000300000
 cat at0 at8 at16 at24 at32
 """
     isolated.execute(root, 512, 90, script, packet)
-    return read_probe((root/"output").read_bytes(), method, fenced=fenced)
+    return read_probe((root/"output").read_bytes(), method, fenced=fenced, reads=reads)
 
 
 if __name__ == "__main__":
@@ -100,6 +107,7 @@ if __name__ == "__main__":
     cli.add_argument("prior", type=Path)
     cli.add_argument("--run", type=Path, required=True, help="reviewed stock and observer packet")
     cli.add_argument("--fenced", action="store_true")
+    cli.add_argument("--reads", action="store_true")
     args = cli.parse_args()
     with slot.exclusive():
-        print(e.encode(probe(args.root, args.prior, args.run, args.method, fenced=args.fenced)))
+        print(e.encode(probe(args.root, args.prior, args.run, args.method, fenced=args.fenced, reads=args.reads)))

@@ -25,6 +25,22 @@ task() {
         # utime and stime, excluding waited-for children.
         record+=" ${fields[13]} ${fields[14]}"
     fi
+    if [[ "${SCAN_READS:-}" = 1 ]]; then
+        local key value calls bytes voluntary involuntary
+        while read -r key value; do
+            case "$key" in
+                syscr:) calls=$value ;;
+                rchar:) bytes=$value ;;
+            esac
+        done < "/proc/$pid/io"
+        while read -r key value; do
+            case "$key" in
+                voluntary_ctxt_switches:) voluntary=$value ;;
+                nonvoluntary_ctxt_switches:) involuntary=$value ;;
+            esac
+        done < "/proc/$pid/status"
+        record+=" $calls $bytes $voluntary $involuntary"
+    fi
     echo "$record"
 }
 

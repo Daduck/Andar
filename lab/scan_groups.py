@@ -4,9 +4,9 @@ from . import evidence as e, scheduler
 EDGES = (0, 8, 16, 24, 32)
 
 
-def boundary(raw, edge, method, *, modes=False, fenced=False):
+def boundary(raw, edge, method, *, modes=False, fenced=False, reads=False):
     body, sep, close = raw.partition(b"complete\n")
-    group, tasks = scheduler.snapshot(body+sep, modes=modes)
+    group, tasks = scheduler.snapshot(body+sep, modes=modes, reads=reads)
     if fenced:
         records = close.splitlines(keepends=True)
         checks = [f"verify {role} {pid} {parent} {start}\n".encode()
@@ -26,9 +26,11 @@ def boundary(raw, edge, method, *, modes=False, fenced=False):
     return group, tasks, int(tick), int(released) if fenced else int(tick)
 
 
-def series(raw, method, times, *, modes=False, diagnose_ties=False, fenced=False):
+def series(raw, method, times, *, modes=False, diagnose_ties=False, fenced=False, reads=False):
     e.require(len(raw) == 5 and len(times) == 32, "group matrix")
-    shots = [boundary(data, n, method, modes=modes, fenced=fenced) for data, n in zip(raw, EDGES)]
+    e.require(not reads or (fenced and modes), "unfenced read counters")
+    shots = [boundary(data, n, method, modes=modes, fenced=fenced, reads=reads)
+             for data, n in zip(raw, EDGES)]
     # Private PIDs never enter the report. Allocate stable ordinals by first sight.
     ids = {}
     rows = []
@@ -49,6 +51,9 @@ def series(raw, method, times, *, modes=False, diagnose_ties=False, fenced=False
             counters = dict(cpu_ns=run, queue_ns=wait, slices=slices)
             if modes:
                 counters.update(user_ticks=ticks[0], kernel_ticks=ticks[1])
+            if reads:
+                counters.update(calls=ticks[2], returned=ticks[3], voluntary=ticks[4],
+                                involuntary=ticks[5])
             if role == "backend":
                 e.require(run > 0 and slices > 0, "idle backend")
                 row["backend"] = counters
