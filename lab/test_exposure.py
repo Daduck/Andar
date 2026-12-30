@@ -28,6 +28,29 @@ def fixture(profile, reads, timed=True, rows=x.ROWS):
 
 
 class ExposureTests(unittest.TestCase):
+    def test_untimed_sequence_counts_and_continuity(self):
+        data = {}
+        for i, phase in enumerate(("first", "retained", "restart")):
+            label = "stream-"+phase
+            blocks = [3401, 3500]+[4425]*30
+            row = fixture(label, blocks[::-1] if i == 1 else blocks, False, 1_000_000)
+            row[label+".settings"] = row[label+".settings"][:-1]+f"|3|{1+i//2}.000000\n".encode()
+            events = row.pop(label+".events").removeprefix(b"STEP prepare\n")
+            if i != 1:
+                row[label+".events"] = events*(2 if i == 0 else 1)
+            data.update(row)
+        result = x.sequence(data.copy(), "sync", 8, "stream")
+        self.assertTrue(result["restarted"] and result["exposed"])
+        self.assertEqual(result["differences"], [1, 2, 31, 32])
+        for bad in [{"stream-restart.settings": data["stream-first.settings"]},
+                    {"stream-retained.settings": data["stream-restart.settings"]},
+                    {"stream-first.events": events},
+                    {"stream-first.sql": fixture("a", blocks, True, 1_000_000)["a.sql"]}]:
+            with self.assertRaises(e.Invalid):
+                x.sequence(data | bad, "sync", 8, "stream")
+        with self.assertRaises(e.Invalid):
+            observer.launch(Path("."), "sync", 8, True, b"", binary=True, exposure="sequence")
+
     def test_larger_fixture_binds_work_and_separates_timing(self):
         raw = fixture("x", [1770]*32, False)["x.sql"]
         large = fixture("x", [4425]*32, False, 1_000_000)["x.sql"]

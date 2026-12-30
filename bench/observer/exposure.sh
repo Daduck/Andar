@@ -5,6 +5,11 @@ run_exposure() {
     case "$exposure" in
         stock) pairs=3; sides=2; server=postgres; summary=ON ;;
         million-stock) pairs=3; sides=2; server=postgres; summary=ON; sizes=(16) ;;
+        sequence) test "$stock_only" = 1 || exit 1
+            echo sequence > results/stage
+            summary=OFF
+            run_sequence
+            return ;;
         check) pairs=1; sides=1; server=observed; summary=OFF ;;
         widths) pairs=1; sides=1; server=observed; summary=OFF; sizes=(2 4 8 16) ;;
         million) pairs=1; sides=1; server=observed; summary=OFF; sizes=(16) ;;
@@ -19,6 +24,41 @@ run_exposure() {
     done
 }
 
+scan_block() {
+    local pass
+    echo "PREPARE probe AS $scan;"
+    echo "EXPLAIN (FORMAT JSON) EXECUTE probe;"
+    for ((pass=0; pass<=32; pass++)); do
+        if test "$profile" = cold && test "$pass" != 0; then
+            echo "SELECT 1 / (buffers_skipped = 0)::int FROM pg_buffercache_evict_relation('fixture'::regclass) \g /dev/null"
+        fi
+        echo "\! echo STEP pass$pass >> $log"
+        echo "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY $summary, FORMAT JSON) EXECUTE probe;"
+    done
+    echo "\! echo STEP answer >> $log"
+    echo "EXECUTE probe;"
+}
+
+run_sequence() {
+    local phase block
+    for profile in stream cold; do
+        for phase in first restart; do
+            start "$profile-$phase" postgres 16
+            {
+                for block in "$phase" retained; do
+                    echo "\o results/$profile-$block.settings"
+                    echo "SELECT current_setting('server_version_num'), current_setting('shared_buffers'), current_setting('effective_io_concurrency'), current_setting('autovacuum'), current_setting('max_parallel_workers_per_gather'), current_setting('io_method'), current_setting('io_combine_limit'), pg_backend_pid(), extract(epoch from pg_postmaster_start_time());"
+                    echo "\o results/$profile-$block.sql"
+                    scan_block
+                    echo "DEALLOCATE probe;"
+                    if test "$phase" = restart; then break; fi
+                done
+            } | sql
+            stop
+        done
+    done
+}
+
 run_profiles() {
     for profile in stream cold; do
         for ((i=0; i<pairs; i++)); do
@@ -30,19 +70,7 @@ run_profiles() {
                 fi
                 sql -c "SELECT current_setting('server_version_num'), current_setting('shared_buffers'), current_setting('effective_io_concurrency'), current_setting('autovacuum'), current_setting('max_parallel_workers_per_gather'), current_setting('io_method'), current_setting('io_combine_limit')" > "results/$label.settings"
                 step prepare
-                {
-                    echo "PREPARE probe AS $scan;"
-                    echo "EXPLAIN (FORMAT JSON) EXECUTE probe;"
-                    for ((pass=0; pass<=32; pass++)); do
-                        if test "$profile" = cold && test "$pass" != 0; then
-                            echo "SELECT 1 / (buffers_skipped = 0)::int FROM pg_buffercache_evict_relation('fixture'::regclass) \g /dev/null"
-                        fi
-                        echo "\! echo STEP pass$pass >> $log"
-                        echo "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY $summary, FORMAT JSON) EXECUTE probe;"
-                    done
-                    echo "\! echo STEP answer >> $log"
-                    echo "EXECUTE probe;"
-                } | sql > "results/$label.sql"
+                scan_block | sql > "results/$label.sql"
                 stop
             done
         done

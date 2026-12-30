@@ -1,6 +1,7 @@
 """7b.2 stock controls, untimed binary checks and request-width measurements."""
 import argparse
 from pathlib import Path
+import re
 import tempfile
 
 from . import capture, evidence as e, frozen, isolated, observer, observer_events as ev
@@ -90,9 +91,33 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
     return row
 
 
+def sequence(data, method, width, profile):
+    settings = f"190000|16MB|16|off|0|{method}|{width}kB"
+    markers = "".join(f"STEP pass{i}\n" for i in range(33))+"STEP answer\n"
+    identities, blocks = [], []
+    for name in ("first", "retained", "restart"):
+        label = f"{profile}-{name}"
+        config, pid, started = data.pop(label+".settings").decode("ascii").strip().rsplit("|", 2)
+        e.require(config == settings and pid.isdecimal() and int(pid) > 0 and
+                  re.fullmatch(r"[0-9]+\.[0-9]{6}", started), "sequence settings")
+        identities.append((pid, started))
+        if name != "retained":
+            expected = markers*(2 if name == "first" else 1)
+            e.require(data.pop(label+".events") == expected.encode(), "sequence steps")
+        scans = plans(data.pop(label+".sql"), False, 1_000_000)
+        blocks.append([reads for reads, _, _ in scans[1:]])
+    e.require(identities[0] == identities[1] and identities[2][1] != identities[0][1],
+              "backend or restart")
+    first, retained, restart = blocks
+    floor = 4425 if profile == "cold" else 3319
+    return dict(first=first, retained=retained, restart=restart,
+                exposed=all(min(b) >= floor for b in blocks), restarted=restart == first,
+                differences=[i for i, (a, b) in enumerate(zip(first, retained), 1) if a != b])
+
+
 def cell(path, method, width, builds, stage):
     data = observer.files(path)
-    rows = 1_000_000 if stage in ("million", "million-stock") else ROWS
+    rows = 1_000_000 if stage in ("million", "million-stock", "sequence") else ROWS
     observed = stage not in observer.STOCK
     e.require(data.pop("stage") == (stage+"\n").encode() and
               data["builds"].decode().splitlines() == builds, "stage or build")
@@ -125,7 +150,10 @@ def cell(path, method, width, builds, stage):
             return member(data, f"{profile}-{i}-{side}", method, width, mapping, indices,
                           observed, buffers=buffers, rows=rows)
 
-        if stage in SWEEPS:
+        if stage == "sequence":
+            for profile in PROFILES:
+                result[profile] = sequence(data, method, width, profile)
+        elif stage in SWEEPS:
             result["buffers"] = {}
             for mb in SWEEPS[stage]:
                 profiles = {p: read(p, mb, 0, buffers=mb) for p in PROFILES}
@@ -214,6 +242,11 @@ def study(root, prior, stage, archive=None, *, widths_root=None):
     e.require(len({c["generation"] for c in cells}) == 4, "repeated generation")
     if stage in SWEEPS:
         return dict(cells=cells, eligible_mib=eligible(cells, SWEEPS[stage]))
+    if stage == "sequence":
+        rows = [c[p] for c in cells for p in PROFILES]
+        return dict(cells=cells, exposed=all(r["exposed"] for r in rows),
+                    restarted=all(r["restarted"] for r in rows),
+                    retained=all(not r["differences"] for r in rows))
     if stage in observer.STOCK:
         return stock_result(cells, reference)
     groups = [c[p] for c in cells for p in PROFILES]

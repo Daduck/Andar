@@ -2,7 +2,7 @@ tar xf -
 warm_mb=32
 if test -n "${exposure:-}"; then
     test "$(cat capture)" = A1 && test "$smoke" = 1 && test "$binary" = 1 || exit 1
-    if test "$exposure" = million || test "$exposure" = million-stock; then
+    if test "$exposure" = million || test "$exposure" = million-stock || test "$exposure" = sequence; then
         export fixture_rows=1000000 fixture_sum=3500003500000 warm_mb=160
     else
         export fixture_rows=400000 fixture_sum=560001400000 warm_mb=64

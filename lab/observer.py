@@ -10,7 +10,7 @@ from . import evidence as e, frozen, isolated, pressure, slot, observer_events a
 HERE = e.ROOT/"bench/observer"
 CELLS = [(method, width) for method in frozen.METHODS for width in (8, 128)]
 HEAP_PAGES = {50_000: 222, 400_000: 1770, 1_000_000: 4425}
-STOCK = ("stock", "million-stock")
+STOCK = ("stock", "million-stock", "sequence")
 
 
 def launch(path, method, width, smoke, packet, *, stock_only=False, binary=False, exposure=None):
