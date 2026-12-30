@@ -101,3 +101,84 @@ unchanged. Use at most eight clients and four groups of eight reads
 per client, 512 MiB, two CPUs and 90 seconds. Require an initial
 worker set, at least one provably later start and a subsequent delta
 for that same worker. Keep the exercise separate from the 24 pairs.
+
+## Result
+
+The hypothesis did not hold in this run. Scans 1–8 accounted for at
+least half the signed SQL gap in **one of four** pairs above 5%.
+The three synchronous failures had their largest contribution in
+scans 25–32. Keep all 32 scans. Neither dropping early scans nor
+fixing the number of I/O workers follows from this evidence.
+
+The capture at c18e9df matched the width reference in all 256 untimed
+scans and all 1,536 measured scans. Both guest replays matched. The
+host recorded 144 boundaries, 870 samples and a maximum gap of 201 ms.
+Twenty pairs stayed within 5%. Median absolute variation was 0.902%
+and the maximum was 17.439%. Signed changes below use the first run
+as denominator. Positive means the second run took longer.
+
+| Method | Limit KiB | Profile | Pair 1 | Pair 2 | Pair 3 |
+|---|---:|---|---:|---:|---:|
+| sync | 8 | stream | +1.115 | -2.875 | -0.650 |
+| sync | 8 | cold | +5.343 | +0.769 | -0.324 |
+| sync | 128 | stream | +0.295 | -0.505 | +5.798 |
+| sync | 128 | cold | +1.040 | -0.338 | +17.439 |
+| worker | 8 | stream | -0.424 | -1.035 | -1.295 |
+| worker | 8 | cold | +0.468 | -0.248 | +0.013 |
+| worker | 128 | stream | +1.485 | +0.252 | -1.043 |
+| worker | 128 | cold | +0.638 | -15.524 | +3.737 |
+
+### Where the gap occurred
+
+These are milliseconds, slower full run minus faster full run.
+The first four columns of measurements sum to the SQL gap. CPU
+and queue differences cover the backend across all four intervals.
+
+| Pair above 5% | 1–8 | 9–16 | 17–24 | 25–32 | First share | CPU | Queue |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| sync 8 cold 1 | 13.238 | 19.378 | 17.875 | 37.012 | 15.13% | +88.027 | -0.056 |
+| sync 128 stream 3 | 23.208 | 20.455 | 6.739 | 32.298 | 28.06% | +82.857 | -0.106 |
+| sync 128 cold 3 | 59.341 | 71.426 | 46.163 | 78.551 | 23.23% | +255.910 | -0.071 |
+| worker 128 cold 2 | 466.541 | 116.853 | 5.211 | 9.036 | 78.06% | +355.243 | -92.082 |
+
+In worker 128 cold pair 2, all eight initial scans were slower in
+the slower full run, by 52.792 to 67.305 ms per scan. The first
+group contributed 466.541 ms of the 597.641 ms gap.
+
+All four slower members had higher backend CPU time and lower guest
+run queue time. In the three synchronous failures the queue difference
+was under 0.11 ms. No interval recorded container CPU throttling.
+The guest cannot explain why the same work used
+more CPU. Instrumentation may also change timing.
+
+### Worker creation
+
+The untimed worker 8 KiB stream member gained a worker during the first
+group. Four further starts occurred in the timed worker 8 KiB cold
+profile. The first member of pair 2 gained one worker in scans 9–16
+and two in scans 25–32. The second member of pair 3 gained one in
+scans 25–32. Both pairs stayed within 5%. The separate coverage
+exercise was unnecessary. The sample is too small to conclude that
+worker creation is cheap or harmless.
+
+Worker 3 in the first member of pair 2 illustrates the accounting.
+Its first reading was 13.9582 ms of lifetime CPU. The next two
+intervals added 60.9873 ms in total. The three workers first seen
+at the last snapshot have no later delta. The snapshots locate a
+birth within a group of eight scans. They cannot associate it with
+a specific read request.
+
+### Independent verification
+
+The ARM64 host recounted the earlier studies from archived SQL at
+87384c6. At d11909b it reproduced all three reports from the new
+guest archive byte for byte, checked the separate host transcript,
+and independently reconstructed task histories and signed changes.
+The following SHA-256 values refer to the reports including the
+terminal newline. No raw timing comparison spans machines.
+
+| Report | SHA-256 |
+|---|---|
+| Width | `898b2589a1a15f13762ba12bed2ff1116272e1b66818c07b34628c509a8f53a8` |
+| Untimed groups | `7b73cebe2ce7ff0da5edbad22188a4df8bbcbbd67f7b4d6c05de3b58765370e4` |
+| Timed groups | `967dbcf580925b998416c645a08e1d96b60e3a54f3e6ecec06f55edc47cdde1d` |

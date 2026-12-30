@@ -20,8 +20,8 @@
   <section id="plan" class="hero">
     <div class="eyebrow">Storage · 7b verified &nbsp; / &nbsp; 7c on hold</div>
     <h2>Read traces verified. Timing still uncertain.</h2>
-    <p>All 1,536 scans matched the reference and all 144 host checks agreed. Five of 24 comparisons between identical PostgreSQL builds still varied by more than 5%.</p>
-    <p>A separate CPU study was rejected when I/O worker counts changed. In all three pairs over 5%, the slower database process used more CPU and waited less in the guest queue. Next, check when workers start. The cost of binary capture remains unknown.</p>
+    <p>All 1,536 scans matched the reference. Four of 24 pairs varied by more than 5%. Only one of those four showed at least half the slowdown in the first eight scans.</p>
+    <p>Four new I/O workers appeared across two pairs. Both stayed within 5%. Next, check how much CPU time the database spends in the kernel. The cost of binary capture remains unknown.</p>
     <p id="milestone"></p>
     <details class="roadmap">
       <summary>Roadmap &amp; acceptance checks</summary>

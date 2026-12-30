@@ -34,6 +34,10 @@ all 144 host checks. Five of 24 pairs exceeded 5% in this separate run.
 The [guest scheduling diagnostic](experiments/observer-scheduling.md#rejected-run)
 was rejected when I/O worker counts changed. Three pairs exceeded 5%.
 The slower backends in those pairs used more CPU and waited less in the guest run queue.
+The [eight-scan follow-up](experiments/observer-groups.md#result) tracked
+four new I/O workers during timing. Neither pair with new workers
+exceeded 5%. Four other pairs did, and only one concentrated at least
+half its slowdown in the first eight scans.
 Timing remains unqualified.
 
 The [5b model](experiments/object-results.md) compared 10, 100 and 1,000

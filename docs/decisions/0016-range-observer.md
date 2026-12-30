@@ -68,6 +68,14 @@ opposite direction. Keep the CPU and queue counters separate, include
 early scans and leave the server's worker settings unchanged. A new task
 needs its own evidence before its contribution can be counted.
 
+The [eight-scan diagnostic](../../experiments/observer-groups.md#result)
+preserved the read profiles and identified four new workers during
+timing. Keep separate first-sighting counters and subsequent deltas.
+Neither affected pair failed. Only one of four failures concentrated
+half the slowdown in scans 1–8. Keep the full sequence and default
+worker scaling. Changing either would change the experiment without
+addressing the three synchronous failures. Keep forwarding blocked.
+
 * Backend counters and resident sets miss identities, ordering or
   outcomes. One record at submission cannot distinguish a successful
   read from a short completion, error or cancellation.

@@ -245,8 +245,12 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] Check [guest CPU and run queue time](experiments/observer-scheduling.md)
       on the backend and I/O workers. Retain the rejected study and
       distinguish two incomplete worker intervals from 48 intact backends.
-- [ ] Check worker creation and fixed eight-scan sampling boundaries
-      in an untimed fixture. Keep all 32 scans and the original settings.
+- [x] Verify [worker creation and eight-scan boundaries](experiments/observer-groups.md)
+      against 256 untimed and 1,536 measured scans. Keep all 32 scans
+      and the original settings. Four pairs exceeded 5%.
+- [ ] Check whether backend user and kernel CPU counters have enough
+      resolution to explain the synchronous variation. Quantify rounding
+      on a disposable fixture before registering more timing.
       Keep forwarding on hold under
       [0016](docs/decisions/0016-range-observer.md).
 
