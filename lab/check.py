@@ -37,6 +37,28 @@ def stop(process):
     process.wait(timeout=10)
 
 
+def gated_worker():
+    """Keep the target attempt observable even when it beats one polling interval."""
+    from unittest.mock import patch
+    from . import runner
+    from .__main__ import main
+
+    watched = runner.watched
+
+    def hold(directory, identity, request, check, *args, **kwargs):
+        result = watched(directory, identity, request, check, *args, **kwargs)
+        if (request["campaign"], request["job"]) in {("restart", 1), ("cancelled", 0)}:
+            # The parent kills this process or requests cancellation. Keep the
+            # real cancellation and resource checks active until then.
+            while True:
+                check()
+                time.sleep(0.05)
+        return result
+
+    with patch.object(runner, "watched", hold):
+        main()
+
+
 def exercise(root):
     prefix = [sys.executable, "-m", "lab", "--root", str(root)]
 
@@ -72,9 +94,13 @@ def exercise(root):
         with closing(sqlite3.connect(root / "history.sqlite")) as db:
             return db.execute("SELECT state,job FROM events ORDER BY seq DESC LIMIT 1").fetchone()
 
+    def interruptible(name):
+        return subprocess.Popen([sys.executable, "-c", "from lab.check import gated_worker; gated_worker()",
+                                 "--root", str(root), "run", name])
+
     try:
         wait_until(lambda: visible() == [])
-        worker = subprocess.Popen(prefix + ["run", "restart"])
+        worker = interruptible("restart")
         try:
             wait_until(lambda: current() == ("running", 1))
         finally:
@@ -116,7 +142,7 @@ def exercise(root):
         full = json.loads(cli("run", "disk"))
         check(full["state"] == "exhausted" and full["trials"] == 0, "storage cap")
         init("cancelled")
-        worker = subprocess.Popen(prefix + ["run", "cancelled"])
+        worker = interruptible("cancelled")
         try:
             wait_until(lambda: current() == ("running", 0))
             cli("cancel", "cancelled")
