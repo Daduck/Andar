@@ -1,7 +1,7 @@
 import unittest
 
-from bench.observer import check_stock
-from . import cpu_modes, evidence, scan_groups
+from bench.observer import check_limits, check_stock
+from . import activity, cpu_modes, evidence, limits, scan_groups
 
 
 def snapshots(start=102):
@@ -49,3 +49,28 @@ class Boundaries(unittest.TestCase):
                 shots = snapshots()
                 shots[index] = shots[index].replace(old, new)
                 self.reject(shots)
+
+    def test_worker_endpoints_and_strict_thresholds(self):
+        raw = snapshots()
+        groups, backend = check_stock.recount(raw, "worker", [], modes=True, fenced=True)
+        member = dict(width=8, groups=groups, cpu=backend, profile=[4425]*32, exposed=True)
+        self.assertEqual(limits.counters(member), check_limits.endpoints(raw, groups, backend))
+        self.assertEqual(limits.counters(member)["worker_user_ticks"], 4)
+        for drop, rise, expected in [(2, 7, False), (3, 6, False), (3, 7, True)]:
+            changed = dict(backend, kernel_ticks=backend["kernel_ticks"]-drop)
+            extra = dict(groups[0]["births"][0], kernel_ticks=rise)
+            high = dict(member, width=128, cpu=changed,
+                        groups=[dict(groups[0], births=[extra]), *groups[1:]])
+            for pair in ([member, high], [high, member]):
+                self.assertEqual(limits.compare(pair)["joint"], expected)
+        with self.assertRaises(evidence.Invalid):
+            limits.compare([member, dict(high, profile=[4424]*32)])
+
+    def test_receipts_follow_the_actual_setting(self):
+        nonce = "1"*32
+        keys = list(activity.tickets(nonce, "worker", 128, alternate=True))
+        self.assertEqual([k.split("-")[1] for k in keys[::3]], ["128", "8", "8", "128", "128", "8"]*2)
+        raw = "".join(k+" clear 1 1 1 1\n" for k in keys).encode()
+        self.assertEqual(activity.audit(raw, nonce, "worker", 128, alternate=True)["members"], 12)
+        with self.assertRaises(evidence.Invalid):
+            activity.audit(raw, nonce, "worker", 128)

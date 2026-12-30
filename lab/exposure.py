@@ -60,7 +60,8 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
     e.require(buffers is None or (observed and buffers in BUFFERS), "untimed width probe only")
     config = f"190000|{mb}MB|16|off|0|{method}|{width}kB\n"
     e.require(data.pop(label+".settings") == config.encode(), "settings")
-    timed = not observed and stage not in observer.PRECHECK.values()
+    limits = stage == "limit-check"
+    timed = not limits and not observed and stage not in observer.PRECHECK.values()
     scans = plans(data.pop(label+".sql"), timed, rows)
     pages = observer.HEAP_PAGES[rows]
     groups = ev.parse(data.pop(label+".events"), mapping, width//8)
@@ -88,11 +89,11 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
                exposed=min(profile) >= floor, operations=sum(map(len, groups.values())))
     if timed:
         row["us"] = sum(s[2] for s in scans[1:])
-    if stage in observer.PRECHECK or stage in observer.PRECHECK.values():
+    if limits or stage in observer.PRECHECK or stage in observer.PRECHECK.values():
         shots = [data.pop(f"{label}.at{n}") for n in scan_groups.EDGES]
-        modes = stage in ("cpu-check", "cpu-stock")
+        modes = limits or stage in ("cpu-check", "cpu-stock")
         row["groups"] = scan_groups.series(shots, method, [s[2] for s in scans[1:]], modes=modes,
-                                           diagnose_ties=diagnose_ties)
+                                           diagnose_ties=diagnose_ties, fenced=limits)
         if modes:
             row["cpu"] = cpu_modes.totals(row["groups"])
     if buffers is not None:
@@ -128,9 +129,10 @@ def sequence(data, method, width, profile):
 def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=False,
          diagnose_ties=False):
     data = observer.files(path)
-    rows = 1_000_000 if stage in ("million", "million-stock", "sequence", *observer.PRECHECK.values(),
+    limits = stage == "limit-check"
+    rows = 1_000_000 if stage in ("limit-check", "million", "million-stock", "sequence", *observer.PRECHECK.values(),
                                   *activity.GUARDED) else ROWS
-    observed = stage not in observer.STOCK
+    observed = not limits and stage not in observer.STOCK
     e.require(data.pop("stage") == (stage+"\n").encode() and
               data["builds"].decode().splitlines() == builds, "stage or build")
     count = ev.decode_cell(data) if observed else 0
@@ -141,8 +143,9 @@ def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=Fals
         report, raw, _ = frozen.inspect(frozen.unpack(archive), method, rows=rows)
         e.require(report["heap"] == observer.HEAP_PAGES[rows], "heap size")
         result = dict(method=method, width=width, generation=report["generation"])
-        if stage in activity.GUARDED:
-            result["activity"] = activity.audit(data.pop("activity"), nonce, method, width)
+        if limits or stage in activity.GUARDED:
+            result["activity"] = activity.audit(data.pop("activity"), nonce, method, width,
+                                                alternate=limits)
         mapping, catalog = {}, report["manifest"]
         for name, source in catalog["mapping"].items():
             _, db, rel = source.split("/")
@@ -162,8 +165,11 @@ def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=Fals
 
         def read(profile, i, side, buffers=None):
             label = f"{profile}-{i}-{side}"
-            row = member(data, label, method, width, mapping, indices,
+            size = activity.limit_width(width, i, side) if limits else width
+            row = member(data, label, method, size, mapping, indices,
                          observed, buffers=buffers, rows=rows, stage=stage, diagnose_ties=diagnose_ties)
+            if limits:
+                row["width"] = size
             if stage == "scheduler":
                 row["scheduler"] = scheduler.interval(data.pop(label+".before"),
                                                        data.pop(label+".after"), method,
@@ -172,7 +178,10 @@ def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=Fals
                           "short scheduler interval")
             return row
 
-        if stage in observer.PRECHECK.values():
+        if limits:
+            for profile in PROFILES:
+                result[profile] = [[read(profile, i, side) for side in range(2)] for i in range(3)]
+        elif stage in observer.PRECHECK.values():
             result.update({p: read(p, 0, 0) for p in PROFILES})
         elif stage == "sequence":
             for profile in PROFILES:
