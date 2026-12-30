@@ -212,7 +212,7 @@ Two guest replays agreed with the provisional result. ARM64 replay
 matched the four primary reports and host log byte for byte. Its
 independent recount rejected altered width, call count, decision and
 truncated host evidence. Two machines reproduced the overlap report,
-a third implementation checked the sequences and counts, and ARM64
+a third checked sequences and counts with a separate decoder, and ARM64
 also matched the window summary. SHA-256 includes the final LF.
 
 | Report | SHA-256 |
@@ -250,3 +250,22 @@ Show early and later groups and both process roles. Missing gates
 make this control inconclusive. The intervention also changes
 read-ahead and buffer management. Even a pass cannot isolate the
 cost of one wakeup or qualify SQL timing.
+
+### Replay the control
+
+Use a fresh root and the [same supervision and preflight](#reproduce).
+Substitute `serial-widths` for `read-widths` in both reference commands
+and `--serial` for `--reads` in **only** the `lab.limits` commands.
+The stock command checks the serial reference gate on capture and
+replay. Keep the two guest replays, independent recount, provisional
+report comparison and external transcript. After verification run
+
+```sh
+python3 bench/observer/check_widths.py runs/million runs/width.json --overlap > runs/overlap.json
+python3 -m lab.read_windows runs/review.json runs/width.json --control runs/stock > runs/decision.json
+```
+
+The `control` object holds the six primary checks. The `supported`
+field in the stock report refers to the original joint rule. The
+window analysis consumes verified reports and cannot validate the
+raw capture by itself.
