@@ -5,7 +5,7 @@ from statistics import median
 import tarfile
 import uuid
 
-from . import activity, capture, cpu_modes, evidence as e, exposure, isolated, observer, pressure, slot
+from . import activity, capture, cpu_modes, evidence as e, exposure, isolated, observer, pressure, read_calls, slot
 
 ORDER = (8, 128, 8, 128)
 STAGE = "limit-check"
@@ -59,16 +59,19 @@ def summarize(cells, reference):
     return dict(orders=results, shift=all(r["joint"] >= 4 for r in results.values()))
 
 
-def study(root, prior, widths, probe, *, archive=None, host=None):
+def study(root, prior, widths, probe, *, archive=None, host=None, reads=False):
     e.require((archive is None) != (host is None), "capture or replay")
+    stage = "read-check" if reads else STAGE
     ref = pressure.read(prior/"request.json")
     candidate = ref["candidate"]
     build = pressure.read(widths/"build.json")
     e.require(pressure.read(probe/"build.json") == build, "probe environment")
-    check = cpu_modes.read_probe((probe/"output").read_bytes(), "worker", fenced=True)
-    reference = exposure.study(widths, prior, "million")
+    check = cpu_modes.read_probe((probe/"output").read_bytes(), "worker", fenced=True, reads=reads)
+    reference = exposure.study(widths, prior, "read-widths" if reads else "million")
+    if reads:
+        read_calls.qualify(reference)
     e.require(reference["eligible_mib"] == [16], "width gate")
-    identity = dict(stage=STAGE, build=build, candidate=candidate, probe=e.digest(check),
+    identity = dict(stage=stage, build=build, candidate=candidate, probe=e.digest(check),
                     width_report=e.digest(reference))
     if archive is not None:
         packet = archive.read_bytes()
@@ -84,15 +87,16 @@ def study(root, prior, widths, probe, *, archive=None, host=None):
         path = root/f"cell-{index}"
         if archive is not None:
             observer.launch(path, "worker", width, True, packet, stock_only=True, binary=True,
-                            exposure=STAGE, nonce=nonce)
-        cell = exposure.cell(path, "worker", width, candidate["builds"], STAGE, nonce)
+                            exposure=stage, nonce=nonce)
+        cell = exposure.cell(path, "worker", width, candidate["builds"], stage, nonce)
         cells.append(cell)
         with tarfile.open(path/"output", "r:") as raw:
             receipts.append(raw.extractfile("activity").read())
     e.require(len({c["generation"] for c in cells}) == 4, "repeated fixture")
     if host is not None:
         e.require(host.read_bytes().replace(b"\r\n", b"\n") == b"".join(receipts), "host transcript")
-    return dict(cells=cells, summary=summarize(cells, reference))
+    summarize_cells = read_calls.summarize if reads else summarize
+    return dict(cells=cells, summary=summarize_cells(cells, reference))
 
 
 if __name__ == "__main__":
@@ -102,10 +106,11 @@ if __name__ == "__main__":
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--run", type=Path)
     mode.add_argument("--host-log", type=Path)
+    cli.add_argument("--reads", action="store_true", help="compare adjacent limits with process I/O")
     args = cli.parse_args()
     with slot.exclusive():
         report = study(args.root, args.prior, args.widths, args.probe,
-                       archive=args.run, host=args.host_log)
+                       archive=args.run, host=args.host_log, reads=args.reads)
         if args.run:
             pressure.save(args.root/"pending.json", report)
         else:

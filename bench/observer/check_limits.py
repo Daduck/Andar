@@ -8,16 +8,22 @@ import tarfile
 from .check_stock import counters, journal, recount, require, scans
 
 
-def endpoints(raw, groups, backend):
+def endpoints(raw, groups, backend, *, reads=False):
     # Workers present at warmup contribute their change. A later arrival
     # contributes its last lifetime reading. Do not sum intermediate readings.
     _, (first, last) = counters([s.partition(b"complete\n")[0]+b"complete\n"
-                                 for s in (raw[0], raw[-1])], modes=True)
+                                 for s in (raw[0], raw[-1])], modes=True, reads=reads)
     current = {k: v for k, v in last.items() if k[0] == "worker"}
     result = dict(worker_count=len(current), births=len(last)-len(first),
                   throttles=sum(r["throttles"] for r in groups))
-    for label, index in (("cpu_ns", 0), ("user_ticks", 3), ("kernel_ticks", 4)):
-        result["backend_"+label] = backend[label]
+    fields = [("cpu_ns", 0), ("user_ticks", 3), ("kernel_ticks", 4)]
+    if reads:
+        fields.extend([("calls", 5), ("returned", 6), ("voluntary", 7), ("involuntary", 8)])
+    pid, = [k for k in first if k[0] == "backend"]
+    for label, index in fields:
+        result["backend_"+label] = last[pid][index]-first[pid][index]
+        if label in backend:
+            require(result["backend_"+label] == backend[label], "backend endpoint")
         result["worker_"+label] = sum(v[index]-(first[k][index] if k in first else 0)
                                       for k, v in current.items())
     return result
@@ -29,15 +35,24 @@ def digest(obj):
 
 def check(root, report, reference, probe, host):
     meta = json.loads((root/"request.json").read_bytes())
-    require(meta["stage"] == "limit-check" and meta["build"] ==
+    reads = meta["stage"] == "read-check"
+    require((reads or meta["stage"] == "limit-check") and meta["build"] ==
             json.loads((root/"build.json").read_bytes()), "request")
     require(reference["eligible_mib"] == [16] and digest(reference) == meta["width_report"], "width")
     raw = (probe/"output").read_bytes().split(b"group ")
     require(len(raw) == 6 and not raw[0], "probe")
-    segments, total = recount([b"group "+s for s in raw[1:]], "worker", [], modes=True, fenced=True)
+    segments, total = recount([b"group "+s for s in raw[1:]], "worker", [], modes=True, fenced=True, reads=reads)
     require(digest(dict(method="worker", groups=segments, total=total)) == meta["probe"] and
             total["kernel_ticks"] and total["user_ticks"], "probe identity")
     refs = {c["width"]: c["buffers"]["16"] for c in reference["cells"] if c["method"] == "worker"}
+    if reads:
+        require(set(refs) == {8, 16, 24, 128}, "read widths")
+        for profile in ("stream", "cold"):
+            hist = [refs[w][profile]["histograms"] for w in sorted(refs)]
+            require(all(refs[w][profile]["profile"] == refs[8][profile]["profile"] for w in refs),
+                    "reference pages")
+            a, b, c, d = [sum(sum(row) for row in entries) for entries in hist]
+            require(a > b > c == d and [row[:3] for row in hist[3]] == hist[2], "mix")
     require(len(set(meta["nonces"])) == 4 and len({c["generation"] for c in report["cells"]}) == 4,
             "unique cells")
     transcript = []
@@ -51,7 +66,7 @@ def check(root, report, reference, probe, host):
                 return archive.extractfile(name).read()
 
             require(len(archive.getnames()) == len(set(archive.getnames())) and
-                    read("stage") == b"limit-check\n" and
+                    read("stage") == (meta["stage"]+"\n").encode() and
                     read("cell") == f"worker {initial} 1\n".encode(), "stage")
             records = read("activity")
             transcript.append(records)
@@ -61,6 +76,9 @@ def check(root, report, reference, probe, host):
                 for i, pair in zip(range(3), cell[profile], strict=True):
                     first = 8 if index % 2 == i % 2 else 128
                     order = (first, 136-first)
+                    if reads:
+                        order = ([(8, 16), (16, 24), (24, 128)] if index in (0, 2)
+                                 else [(128, 24), (24, 16), (16, 8)])[i]
                     results = {}
                     for side, (size, member) in enumerate(zip(order, pair, strict=True)):
                         label = f"{profile}-{i}-{side}"
@@ -77,11 +95,24 @@ def check(root, report, reference, probe, host):
                                 min(pages) >= (4425 if profile == "cold" else 3319) and
                                 member["reads"] == sum(pages) and member["exposed"], "page counts")
                         shots = [read(f"{label}.at{n}") for n in range(0, 33, 8)]
-                        groups, backend = recount(shots, "worker", times, modes=True, fenced=True)
+                        groups, backend = recount(shots, "worker", times, modes=True,
+                                                  fenced=True, reads=reads)
                         require(groups == member["groups"] and backend == member["cpu"], "samples")
-                        results[size] = endpoints(shots, groups, backend)
+                        results[size] = endpoints(shots, groups, backend, reads=reads)
                         starts += results[size]["births"]
                     require(pair[0]["profile"] == pair[1]["profile"], "pair mismatch")
+                    if reads:
+                        x, y = sorted(order)
+                        low, high = results[x], results[y]
+                        joint = True
+                        for metric in ("calls", "voluntary", "cpu_ns"):
+                            a = low["backend_"+metric]+low["worker_"+metric]
+                            b = high["backend_"+metric]+high["worker_"+metric]
+                            if not a or 20*(a-b) < a:
+                                joint = False
+                        bins.setdefault(f"{profile}-{x}-{y}", []).append(
+                            dict(first=order[0], low=low, high=high, joint=joint))
+                        continue
                     low, high = results[8], results[128]
                     b = high["backend_kernel_ticks"]-low["backend_kernel_ticks"]
                     w = high["worker_kernel_ticks"]-low["worker_kernel_ticks"]
@@ -89,6 +120,14 @@ def check(root, report, reference, probe, host):
                     bins.setdefault(f"{profile}-{first}", []).append(
                         dict(low=low, high=high, first=first, backend=b, worker=w, joint=joint))
     require(b"".join(transcript) == host.read_bytes().replace(b"\r\n", b"\n"), "host log")
+    if reads:
+        require(len(bins) == 6 and all(len(v) == 4 for v in bins.values()), "pair count")
+        joint = {k: sum(p["joint"] for p in v) for k, v in bins.items()}
+        supported = all(joint[f"{profile}-8-16"] >= 3 and joint[f"{profile}-16-24"] >= 3 and
+                        joint[f"{profile}-24-128"] <= 1 for profile in ("cold", "stream"))
+        expected = dict(pairs=bins, joint=joint, supported=supported)
+        require(report["summary"] == expected, "decision")
+        return dict(scans=1536, boundaries=240, receipts=144, births=starts, summary=expected)
     orders = {}
     for key, pairs in bins.items():
         require(len(pairs) == 6, "order size")

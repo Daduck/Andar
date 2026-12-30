@@ -17,17 +17,18 @@ STOCK = ("stock", "million-stock", "sequence", *PRECHECK.values(), *activity.GUA
 def launch(path, method, width, smoke, packet, *, stock_only=False, binary=False, exposure=None,
            nonce=None):
     prelude = ""
-    limits = exposure == "limit-check"
+    limits = exposure in ("limit-check", "read-check")
     e.require((limits or exposure in activity.GUARDED) == (nonce is not None), "activity channel")
     admission = None
     if exposure is not None:
-        e.require(exposure in (*STOCK, "check", "widths", "million", "read-widths", "limit-check") and
+        e.require(exposure in (*STOCK, "check", "widths", "million", "read-widths", "limit-check", "read-check") and
                   binary and smoke and stock_only == (limits or exposure in STOCK), "exposure stage")
         prelude = f"exposure={exposure}\n"+(HERE/"exposure.sh").read_text()+"\n"
         if limits or exposure in ("scheduler", *PRECHECK, *PRECHECK.values()):
             prelude += "cat >scheduler.sh <<'SAMPLE'\n"+(HERE/"scheduler.sh").read_text()+"\nSAMPLE\n"
         if nonce is not None:
-            admission = list(activity.tickets(nonce, method, width, alternate=limits))
+            admission = list(activity.tickets(nonce, method, width, alternate=limits,
+                                              reads=exposure == "read-check"))
             prelude += f"nonce={nonce}\npacket_size={len(packet)}\n"
     else:
         e.require(not binary or (smoke and not stock_only), "binary correctness only")

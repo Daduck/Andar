@@ -5,8 +5,9 @@ run_exposure() {
     case "$exposure" in
         stock) pairs=3; sides=2; server=postgres; summary=ON ;;
         million-stock|guarded-stock|scheduler|group-stock|cpu-stock) pairs=3; sides=2; server=postgres; summary=ON; sizes=(16) ;;
-        limit-check)
+        limit-check|read-check)
             pairs=3; sides=2; server=postgres; summary=OFF; sizes=(16)
+            if test "$exposure" = read-check; then export SCAN_READS=1; fi
             export SCAN_MODES=1 SCAN_FENCE=1 ;;
         group-check|cpu-check) pairs=1; sides=1; server=postgres; summary=OFF; sizes=(16) ;;
         sequence) test "$stock_only" = 1 || exit 1
@@ -95,10 +96,14 @@ admit_member() {
 
 run_profiles() {
     local first=$width
+    local -a steps=(8 16 24 128)
     for profile in stream cold; do
         for ((i=0; i<pairs; i++)); do
             for ((side=0; side<sides; side++)); do
-                if test "$exposure" = limit-check; then
+                if test "$exposure" = read-check; then
+                    if test "$first" = 8; then width=${steps[i+side]}
+                    else width=${steps[3-i-side]}; fi
+                elif test "$exposure" = limit-check; then
                     width=$first
                     if (((i+side)%2)); then width=$((136-first)); fi
                 fi

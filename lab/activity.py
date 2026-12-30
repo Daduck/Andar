@@ -14,17 +14,20 @@ from . import evidence as e
 GUARDED = ("guarded-stock", "scheduler", "group-stock", "cpu-stock")
 
 
-def limit_width(first, pair, side):
+def limit_width(first, pair, side, *, reads=False):
     e.require(first in (8, 128), "initial limit")
+    if reads:
+        steps = (8, 16, 24, 128)
+        return steps[pair+side if first == 8 else 3-pair-side]
     return first if (pair+side) % 2 == 0 else (128 if first == 8 else 8)
 
 
-def tickets(nonce, method, width, *, alternate=False):
+def tickets(nonce, method, width, *, alternate=False, reads=False):
     e.require(re.fullmatch("[0-9a-f]{32}", nonce), "activity run")
     for profile in ("stream", "cold"):
         for pair in range(3):
             for side in range(2):
-                size = limit_width(width, pair, side) if alternate else width
+                size = limit_width(width, pair, side, reads=reads) if alternate else width
                 for edge in ("open", "begin", "end"):
                     yield f"{nonce}:{method}-{size}-{profile}-{pair}-{side}:{edge}"
 
@@ -45,9 +48,9 @@ def validate(line, ticket):
     return count, gap, elapsed, cpu
 
 
-def audit(raw, nonce, method, width, *, alternate=False):
+def audit(raw, nonce, method, width, *, alternate=False, reads=False):
     lines = raw.decode("ascii").split("\n")
-    expected = list(tickets(nonce, method, width, alternate=alternate))
+    expected = list(tickets(nonce, method, width, alternate=alternate, reads=reads))
     e.require(lines.pop() == "" and len(lines) == len(expected), "missing host receipt")
     rows = [validate(line, key) for line, key in zip(lines, expected)]
     return dict(members=len(rows)//3, samples=sum(r[0] for r in rows),

@@ -61,7 +61,7 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
     e.require(buffers is None or (observed and buffers in BUFFERS), "untimed width probe only")
     config = f"190000|{mb}MB|16|off|0|{method}|{width}kB\n"
     e.require(data.pop(label+".settings") == config.encode(), "settings")
-    limits = stage == "limit-check"
+    limits = stage in ("limit-check", "read-check")
     timed = not limits and not observed and stage not in observer.PRECHECK.values()
     scans = plans(data.pop(label+".sql"), timed, rows)
     pages = observer.HEAP_PAGES[rows]
@@ -94,7 +94,8 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
         shots = [data.pop(f"{label}.at{n}") for n in scan_groups.EDGES]
         modes = limits or stage in ("cpu-check", "cpu-stock")
         row["groups"] = scan_groups.series(shots, method, [s[2] for s in scans[1:]], modes=modes,
-                                           diagnose_ties=diagnose_ties, fenced=limits)
+                                           diagnose_ties=diagnose_ties, fenced=limits,
+                                           reads=stage == "read-check")
         if modes:
             row["cpu"] = cpu_modes.totals(row["groups"])
     if buffers is not None:
@@ -130,8 +131,8 @@ def sequence(data, method, width, profile):
 def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=False,
          diagnose_ties=False):
     data = observer.files(path)
-    limits = stage == "limit-check"
-    rows = 1_000_000 if stage in ("limit-check", "read-widths", "million", "million-stock", "sequence", *observer.PRECHECK.values(),
+    limits = stage in ("limit-check", "read-check")
+    rows = 1_000_000 if stage in ("limit-check", "read-check", "read-widths", "million", "million-stock", "sequence", *observer.PRECHECK.values(),
                                   *activity.GUARDED) else ROWS
     observed = not limits and stage not in observer.STOCK
     e.require(data.pop("stage") == (stage+"\n").encode() and
@@ -146,7 +147,7 @@ def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=Fals
         result = dict(method=method, width=width, generation=report["generation"])
         if limits or stage in activity.GUARDED:
             result["activity"] = activity.audit(data.pop("activity"), nonce, method, width,
-                                                alternate=limits)
+                                                alternate=limits, reads=stage == "read-check")
         mapping, catalog = {}, report["manifest"]
         for name, source in catalog["mapping"].items():
             _, db, rel = source.split("/")
@@ -166,7 +167,7 @@ def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=Fals
 
         def read(profile, i, side, buffers=None):
             label = f"{profile}-{i}-{side}"
-            size = activity.limit_width(width, i, side) if limits else width
+            size = activity.limit_width(width, i, side, reads=stage == "read-check") if limits else width
             row = member(data, label, method, size, mapping, indices,
                          observed, buffers=buffers, rows=rows, stage=stage, diagnose_ties=diagnose_ties)
             if limits:

@@ -80,7 +80,7 @@ try {
         } until ($ready)
         $key = $next.Result
         if ($null -eq $key) { break }
-        if ($key -cnotmatch '^[a-f0-9]{32}:(sync|worker)-(8|128)-(stream|cold)-[0-2]-[01]:(open|begin|end)$') {
+        if ($key -cnotmatch '^[a-f0-9]{32}:(sync|worker)-(8|16|24|128)-(stream|cold)-[0-2]-[01]:(open|begin|end)$') {
             throw 'Unexpected activity request'
         }
         if ([bool]$Probe -ne $key.StartsWith(('0'*32)+':')) { throw 'Wrong activity mode' }
