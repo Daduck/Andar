@@ -355,7 +355,7 @@ function exposureResults({cells,day,activity}, host, guest=false) {
   savedTable(["Method and limit","Profile","Blocks read","Pair 1","Pair 2","Pair 3","Passed"],
     rows.map(({name,profile,data,passed})=>[name,profile,
       data.low===data.high?fmt(data.low):fmt(data.low)+"–"+fmt(data.high),
-      ...data.noise.map((n,i)=>fmt(n,2)+"%"+(!data.matched[i]?" · work mismatch":n>5?" · fail":"")),passed+" / 3"]));
+      ...data.noise.map((n,i)=>fmt(n,activity?3:2)+"%"+(!data.matched[i]?" · work mismatch":n>5?" · fail":"")),passed+" / 3"]));
   host.append(el("p",total("records")+" binary records · "+total("replayed")+" pages replayed separately. No candidate timing. A configured read limit does not tell us how many pages PostgreSQL actually combined."));
 }
 function visibilityResults(cells, observer, followup, exposure, guest, guarded) {

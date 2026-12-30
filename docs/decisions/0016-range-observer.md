@@ -54,6 +54,12 @@ check](../../experiments/observer-guest-results.md#untimed-sequence-result)
 found that all 128 repeated stream scans lost exposure without a restart.
 Retain separate starts and check host activity around each member.
 
+The [guarded control](../../experiments/observer-activity.md#result)
+matched all 144 host receipts and all 1,536 measured scans. Five pairs
+still exceeded 5%. Retain the checks as admission evidence only. Keep
+the cost study and forwarding blocked. A short gap between samples
+does not establish why a backend or worker spent time waiting.
+
 * Backend counters and resident sets miss identities, ordering or
   outcomes. One record at submission cannot distinguish a successful
   read from a short completion, error or cancellation.

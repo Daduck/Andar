@@ -239,9 +239,11 @@ and diagnosis. The performance target remains unresolved across depths.
       independent ARM64 verification. No candidate timing.
 - [x] Compare [repeated and restarted scan sequences](experiments/observer-guest-results.md#untimed-sequence-result).
       All 128 retained stream scans missed the floor. Keep restarts.
-- [ ] Design and test per-member host activity checks with synthetic
-      events before registering another timing study. Record busy and
-      unknown states and preserve affected attempts without retries.
+- [x] Test [per-member host activity checks](experiments/observer-activity.md)
+      with synthetic events. Verify 144 host receipts against the guest
+      and retain all five failures and both setup attempts.
+- [ ] Check guest scheduler counter availability for the backend and
+      I/O workers before designing a new timing diagnostic.
       Keep forwarding on hold under
       [0016](docs/decisions/0016-range-observer.md).
 

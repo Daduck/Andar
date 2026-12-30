@@ -98,3 +98,57 @@ The count covers acknowledged ends only. A complete log still reports
 `awaiting verification` until checked separately against the archives.
 Truncated records, reordered requests and continued work after a refusal
 are errors. A rejected or empty transcript cannot qualify an experiment.
+
+## Result
+
+The [protocol](observer-activity.md#fixed-schedule) was registered at
+b396df2 before capture at 114a1a4. The Windows host and guest agreed on
+**144 of 144 boundaries** across 48 members. The 850 recorded samples
+had a maximum gap of 214 ms. No configured competitor, user activity
+or missing reading was reported during those intervals. The timing
+gate **failed**. Keep [7c on hold](../docs/decisions/0016-range-observer.md).
+
+Before timing, the guest repeated the width study. It qualified all
+256 scans with 710,294 operations and 1,065,216 pages. All 1,536 stock
+scans then matched that reference. The table shows absolute variation
+relative to the first run in each pair. The median was 1.44%. The
+decision used unrounded values, retaining all pairs.
+
+| Method | Limit KiB | Profile | Pair 1 | Pair 2 | Pair 3 | Within 5% |
+|---|---:|---|---:|---:|---:|---:|
+| sync | 8 | stream | 1.845% | 3.223% | 2.534% | 3/3 |
+| sync | 8 | cold | 14.162% | 2.705% | 0.816% | 2/3 |
+| sync | 128 | stream | 1.869% | 0.001% | 0.158% | 3/3 |
+| sync | 128 | cold | 1.351% | 1.322% | 0.612% | 3/3 |
+| worker | 8 | stream | 0.346% | 8.134% | 0.863% | 2/3 |
+| worker | 8 | cold | 0.629% | 36.148% | 12.603% | 1/3 |
+| worker | 128 | stream | 0.184% | 0.003% | 1.194% | 3/3 |
+| worker | 128 | cold | 2.839% | 1.532% | 17.050% | 2/3 |
+
+The largest gap occurred in worker 8 cold pair 2. The second member
+was faster on all 32 scans. SQL execution totals fell from 3,842,730
+to 2,453,655 microseconds. The corresponding host intervals fell from
+4,125 to 2,672 milliseconds. Those intervals include the warmup, client
+and control traffic. They are a cross-check on direction only. In
+worker 128 cold pair 3 the last eight scans alone differed by 84.23%.
+Neither pattern identifies why the work took different amounts of time.
+
+Two guest replays reproduced the complete report. A separate ARM64
+host matched the width and stock reports byte for byte, verified the
+Windows transcript and independently recomputed the SQL comparisons.
+The controller also verified the transcript, replayed both journals
+and regenerated the dashboard projection. No candidate was timed.
+
+Two setup attempts ended before any timed member. The first produced
+no guest report. On the second the first admission timed out. A duplex
+pipe test reproduced the transport problem. A different installed SSH
+client completed all 144 test exchanges using the same pinned host key.
+The successful run used a fresh boot, the same packet and the original
+deadline. The reusable probe and stricter offline transcript checks
+were added after the capture revision.
+
+**Decision.** Keep the host checks. They close the previous ambiguity
+at the measurement boundaries but cannot distinguish CPU execution,
+waiting for a virtual CPU and database waits. Before another timed
+study, check whether guest scheduling counters are available for the
+database backend and I/O workers without changing the workload.
