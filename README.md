@@ -38,6 +38,10 @@ The [eight-scan follow-up](experiments/observer-groups.md#result) tracked
 four new I/O workers during timing. Neither pair with new workers
 exceeded 5%. Four other pairs did, and only one concentrated at least
 half its slowdown in the first eight scans.
+The [CPU study](experiments/observer-cpu.md#result) was rejected when
+a worker start shared a clock tick with the previous snapshot. Five
+of 24 pairs exceeded 5%. In three of four worker-mode failures the
+backend recorded a larger increase in kernel time than in user time.
 Timing remains unqualified.
 
 The [5b model](experiments/object-results.md) compared 10, 100 and 1,000

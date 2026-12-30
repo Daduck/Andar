@@ -76,6 +76,15 @@ half the slowdown in scans 1–8. Keep the full sequence and default
 worker scaling. Changing either would change the experiment without
 addressing the three synchronous failures. Keep forwarding blocked.
 
+The [CPU study](../../experiments/observer-cpu.md#result) exposed
+an ambiguity at 10 ms resolution. A worker first seen at scan 16
+had the same start tick as the close of the scan 8 snapshot.
+Treating equality as a later start could assign CPU to the wrong
+interval. Keep strict rejection. Only an offline rejected report
+may retain that first lifetime reading with an unknown start offset.
+Require the independent reader to reproduce the rejection. Account
+for backend and worker CPU separately and keep the original SQL gate.
+
 * Backend counters and resident sets miss identities, ordering or
   outcomes. One record at submission cannot distinguish a successful
   read from a short completion, error or cancellation.

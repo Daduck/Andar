@@ -248,9 +248,18 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] Verify [worker creation and eight-scan boundaries](experiments/observer-groups.md)
       against 256 untimed and 1,536 measured scans. Keep all 32 scans
       and the original settings. Four pairs exceeded 5%.
-- [ ] Check whether backend user and kernel CPU counters have enough
-      resolution to explain the synchronous variation. Quantify rounding
-      on a disposable fixture before registering more timing.
+- [x] [Check CPU counter resolution](experiments/observer-cpu.md#resolution-result)
+      on a disposable fixture. Preserve the [rejected study](experiments/observer-cpu.md#result)
+      and verify the single tied start independently. Only one sync
+      pair exceeded 5%. The source of variation remains open.
+- [ ] Before further timing, test an untimed worker boundary check.
+      Cover starts immediately before, within and just after the closing
+      tick, lost identities and a worker appearing during enumeration.
+      Require agreement between both readers. Keep ambiguous cases rejected.
+- [ ] On untimed stock inputs, test whether backend kernel CPU and
+      separate I/O worker CPU shift with the read limit. Alternate the
+      order of 8 and 128 KiB and verify matching read counts. Register
+      the budget, comparison and interpretation before running.
       Keep forwarding on hold under
       [0016](docs/decisions/0016-range-observer.md).
 

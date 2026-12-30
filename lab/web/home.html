@@ -20,8 +20,8 @@
   <section id="plan" class="hero">
     <div class="eyebrow">Storage · 7b verified &nbsp; / &nbsp; 7c on hold</div>
     <h2>Read traces verified. Timing still uncertain.</h2>
-    <p>All 1,536 scans matched the reference. Four of 24 pairs varied by more than 5%. Only one of those four showed at least half the slowdown in the first eight scans.</p>
-    <p>Four new I/O workers appeared across two pairs. Both stayed within 5%. Next, check how much CPU time the database spends in the kernel. The cost of binary capture remains unknown.</p>
+    <p>The latest CPU study was rejected. One new I/O worker started in the same clock tick as a snapshot closed. All 1,536 scans matched the reference, but five of 24 pairs varied by more than 5%.</p>
+    <p>Next, test how to locate worker starts at snapshot boundaries before measuring again. The cost of binary capture remains unknown.</p>
     <p id="milestone"></p>
     <details class="roadmap">
       <summary>Roadmap &amp; acceptance checks</summary>
