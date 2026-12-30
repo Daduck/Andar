@@ -94,6 +94,25 @@ class AccessTests(unittest.TestCase):
             self.assertIn(edition.digest(b"old"), code)
             self.assertNotIn('"machines"', code)
             self.assertNotIn("/* review */", code)
+            self.assertNotIn("/* collect */", code)
         for target in [dict(host=HOST, port=8791), dict(port=0), dict(host=HOST+"/app")]:
             with self.assertRaises(ValueError):
                 check.reader(self.site, path, **target)
+
+    def test_receipt_binds_the_paths_and_content_including_the_exact_sample(self):
+        private = {f.relative_to(self.site).as_posix():f.read_bytes()
+                   for f in self.site.rglob("*") if f.is_file()}
+        split = edition.split_site(private)
+        site = edition.install(split, self.site.parent)
+        path = self.site.parent/"status.json"
+        sample = check.preview.signal(path)
+        path.write_text(json.dumps(sample))
+        hashes = {p:edition.digest(data) for p, data in check.preview.routes(site).items()}
+        for route in hashes:
+            self.assertIn(edition.encode(route), split["dashboard/dashboard.js"])
+        hashes["/status.json"] = edition.digest(edition.encode(sample))
+        expected = f"{len(hashes)} files · sample 1 · SHA-256 " + edition.digest(edition.encode(hashes))
+        self.assertEqual(check.receipt(site, path), expected)
+        self.assertNotEqual(check.receipt(site, path, local=True), expected)
+        path.write_bytes(edition.encode(dict(sample, checked=2)))
+        self.assertNotEqual(check.receipt(site, path), expected)

@@ -37,6 +37,20 @@ def public_page(site, host):
         conn.close()
 
 
+def inventory(site, status, local=False):
+    sample = dashboard.read_status(status)
+    raw = json.dumps(sample, allow_nan=False).encode() if local else edition.encode(sample)
+    paths = {"/status.json":raw, **preview.routes(site)}
+    return dict(checked=sample["checked"], paths={p:edition.route_type(p) for p in paths},
+                expected={p:edition.digest(data) for p, data in paths.items()})
+
+
+def receipt(site, status, local=False):
+    spec = inventory(site, status, local)
+    return (f"{len(spec['paths'])} files · sample {spec['checked']} · SHA-256 "
+            + edition.digest(edition.encode(spec["expected"])))
+
+
 def reader(site, status, host=None, port=None):
     if host is not None and port is None:
         relay.check_host(host)
@@ -45,16 +59,10 @@ def reader(site, status, host=None, port=None):
         origin = f"http://127.0.0.1:{port}"
     else:
         raise ValueError("choose a single reader origin")
-    sample = dashboard.read_status(status)
-    # The preview serializes the same validated sample differently from the relay.
-    raw = edition.encode(sample) if host else json.dumps(sample, allow_nan=False).encode()
-    expected = {}
-    for path, data in {"/status.json": raw, **preview.routes(site)}.items():
-        suffix = ".html" if path.endswith("/") else Path(path).suffix
-        expected[path] = [edition.digest(data), dashboard.MIME.get(suffix, "application/json")]
-    spec = dict(origin=origin, checked=sample["checked"], expected=expected)
+    spec = dict(origin=origin, **inventory(site, status, local=host is None))
     template = Path(__file__).with_name("reader-check.js").read_text(encoding="utf-8")
-    return template.replace("/* review */ null", edition.encode(spec).decode())
+    return (template.replace("/* review */ null", edition.encode(spec).decode())
+            .replace("/* collect */ null", edition.asset("receipt.js").decode().strip()))
 
 
 if __name__ == "__main__":
@@ -65,6 +73,9 @@ if __name__ == "__main__":
     public.add_argument("host")
     public.add_argument("team")
     public.add_argument("--public", action="store_true", help="Also verify the signed-out landing page")
+    offline = modes.add_parser("receipt", help="Compute the expected browser receipt offline")
+    offline.add_argument("status", type=Path)
+    offline.add_argument("--preview", action="store_true", help="Use local preview status encoding")
     private = modes.add_parser("reader", help="Write a private Playwright check offline")
     private.add_argument("status", type=Path)
     private.add_argument("output", type=Path)
@@ -77,6 +88,8 @@ if __name__ == "__main__":
         if args.public:
             public_page(args.site, args.host)
             print("Public page verified")
+    elif args.mode == "receipt":
+        print(receipt(args.site, args.status, args.preview))
     else:
         code = reader(args.site, args.status, args.host, args.port)
         with args.output.open("x", encoding="utf-8") as out:

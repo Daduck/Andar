@@ -244,6 +244,10 @@ def package(roots, approval):
     return files
 
 
+def route_type(path):
+    return d.MIME.get(".html" if path.endswith("/") else Path(path).suffix, "application/json")
+
+
 def split_site(files):
     """Only the fixed presentation page can occupy the public path."""
     page = asset("public.html")
@@ -257,6 +261,12 @@ def split_site(files):
         if path.endswith(".html"):
             data = data.replace(b'href="/', b'href="/dashboard/').replace(b'src="/', b'src="/dashboard/')
         site["dashboard/"+path] = data
+    script = "dashboard/dashboard.js"
+    if script in site:
+        paths = ["/"+p.removesuffix("index.html") for p in site if p != "_headers"]
+        inventory = encode({p:route_type(p) for p in [*paths, "/status.json"]})
+        site[script] += b"\n" + asset("receipt.js") + b"\n" + asset("receipt-ui.js").replace(
+            b"/* inventory */ null", inventory)
     return site
 
 

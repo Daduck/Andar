@@ -20,6 +20,20 @@ async page => {
   if (studies.length !== 8 || studies.some(p=>!p.startsWith("/dashboard/"))) throw Error("Studies");
   const snapshots = await page.locator("#timeline a[download]").evaluateAll(links => links.map(a => a.pathname));
   if (!snapshots.length || snapshots.some(p=>!p.startsWith("/dashboard/history/"))) throw Error("Snapshots");
+  await page.locator("#check-edition summary").click();
+  const check = page.getByRole("button",{name:"Check served files"});
+  const output = page.locator("#check-edition p[role=status]");
+  await check.click();
+  await page.waitForFunction(()=>!document.querySelector("#check-edition button").disabled);
+  const receipt = await output.innerText();
+  if (!/^\d+ files · sample \d+ · SHA-256 [0-9a-f]{64}$/.test(receipt)) throw Error(receipt);
+  if (await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)) throw Error("Receipt overflow");
+  const target = base + snapshots[0];
+  await page.route(target, route=>route.fulfill({status:200,body:"{}",contentType:"text/html"}));
+  await check.click();
+  await page.waitForFunction(()=>!document.querySelector("#check-edition button").disabled);
+  if (!(await output.innerText()).includes("Unexpected response at "+snapshots[0])) throw Error("Bad type accepted");
+  await page.unroute(target);
   for (const path of studies) {
     await page.goto(base + path);
     await page.waitForFunction(()=> document.querySelector(".homeLink") ||
@@ -31,5 +45,5 @@ async page => {
   if (requests.some(u=>u!==base+"/" && u!==base+"/status.json" && !u.startsWith(base+"/dashboard/")))
     throw Error("Request escaped the dashboard");
   if (errors.length) throw Error(errors.join(", "));
-  return {studies:studies.length,snapshots:snapshots.length};
+  return {studies:studies.length,snapshots:snapshots.length,receipt};
 }
