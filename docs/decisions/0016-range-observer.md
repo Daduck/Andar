@@ -49,8 +49,10 @@ original stability criteria. Never describe these results as sustained
 The [guest control](../../experiments/observer-guest-results.md)
 matched every measured scan. Four pairs exceeded 5% and overlap at
 the start of timing remains uncertain. Two sync pairs showed a shift
-throughout the run. Keep the original thresholds. Test the effect of
-restarting on scan counts before proposing a different timing schedule.
+throughout the run. Keep the original thresholds. The [untimed sequence
+check](../../experiments/observer-guest-results.md#untimed-sequence-result)
+found that all 128 repeated stream scans lost exposure without a restart.
+Retain separate starts and check host activity around each member.
 
 * Backend counters and resident sets miss identities, ordering or
   outcomes. One record at submission cannot distinguish a successful

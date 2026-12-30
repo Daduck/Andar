@@ -111,3 +111,38 @@ restarted control to agree and every block to meet the existing exposure
 floor. Report any mismatch in the retained connection. A single
 mismatch rejects that schedule for the current workload. This test
 does not identify the source of any timing variation.
+
+## Untimed sequence result
+
+The protocol at 42490b5 preceded capture at 9ae4113. All four cells
+gave the same result. Each row below summarizes 128 scans across
+the four cells. Counts are PostgreSQL shared blocks per scan.
+
+| Profile | First block | Same connection | After restart | Changes in same connection |
+|---|---:|---:|---:|---:|
+| Stream | 3,401–4,393 | 2,409–3,305 | 3,401–4,393 | 128/128 |
+| Cold | 4,425 | 4,425 | 4,425 | 0/128 |
+
+All 256 restarted scans matched their first block and the previous
+guest reference in order. All 128 retained stream scans fell below
+3,319 shared reads. The result rejects reusing one connection across
+both blocks for this workload. It does not isolate the effect of the
+backend from the shared state retained by a running server. Cold
+alone cannot qualify both profiles. Keep separate starts.
+
+The guest replayed the reports twice and powered off. An ARM64 host
+reproduced the exact report and independently checked 768 scans from
+the raw plans. The procedure below uses the same packet and binary
+reference as the stock control. Only the first command launches
+containers. Use a fresh directory, retain the first report and compare
+the complete reports after two offline runs.
+
+```sh
+python -m lab.exposure sequence runs/sequence runs/capture --run runs/binary-build/binary.tar
+python -m lab.exposure sequence runs/sequence runs/capture
+```
+
+Before any further timing, design a host-side check at the start and
+end of each member. Record scheduling and competing activity outside
+the SQL session. Test its handling of a busy or unavailable host using
+synthetic events. Preserve the restart schedule and 5% threshold.

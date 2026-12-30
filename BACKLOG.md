@@ -237,9 +237,11 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] Run all [24 independent guest pairs](experiments/observer-guest-results.md).
       Keep the diagnostic result, four failures, two guest replays and
       independent ARM64 verification. No candidate timing.
-- [ ] Compare same-backend and restarted scan sequences without timing.
-      Require matched work before registering any timing diagnostic.
-      Check host admission immediately before each measured member.
+- [x] Compare [repeated and restarted scan sequences](experiments/observer-guest-results.md#untimed-sequence-result).
+      All 128 retained stream scans missed the floor. Keep restarts.
+- [ ] Design and test per-member host activity checks with synthetic
+      events before registering another timing study. Record busy and
+      unknown states and preserve affected attempts without retries.
       Keep forwarding on hold under
       [0016](docs/decisions/0016-range-observer.md).
 
