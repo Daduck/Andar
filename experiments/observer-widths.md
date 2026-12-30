@@ -125,6 +125,22 @@ floors and differ by at most 5% relative to the first member. Record
 the complete reports twice offline. Only a separate review can approve
 a candidate study. The six historical failures remain part of the record.
 
+### Independent guest control
+
+Before collecting times, move the entire experiment to one idle x86-64
+host with a dedicated Linux VM. Give the guest four virtual CPUs and
+8 GiB for this run. Keep the two-CPU, 512 MiB container limits and all
+other budgets above. Verify the pinned image and packet in the guest.
+First repeat the untimed million-row study there. Require its own
+qualified journal and independent recount before launching all 24
+stock pairs on that same guest. Use a single boot for both stages.
+Reject a run interrupted by household use or competing work.
+
+The hypothesis and 5% threshold apply within this guest only. A pass
+can support a cost study on this setup alone. It cannot qualify another
+host. Preserve each pair, the two full offline replays and a separate
+ARM64 replay where available. Do not select the better of two hosts.
+
 ## Reproduce
 
 Use the [binary packet and reference journal](observer-binary.md#reproduce)
