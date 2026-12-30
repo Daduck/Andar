@@ -20,20 +20,26 @@ def tickets(nonce, method, width):
                     yield f"{nonce}:{method}-{width}-{profile}-{pair}-{side}:{edge}"
 
 
-def validate(line, ticket):
+def sample(line, ticket):
     fields = line.split(" ")
-    e.require(len(fields) == 6 and fields[0] == ticket and fields[1] == "clear"
+    e.require(len(fields) == 6 and fields[0] == ticket
+              and fields[1] in ("clear", "unknown", "gap", "busy", "active")
               and all(re.fullmatch("[0-9]{1,10}", n) for n in fields[2:]), "host admission")
     count, gap, elapsed, cpu = map(int, fields[2:])
-    e.require(count >= 1 and gap <= 500 and elapsed <= count*gap and cpu <= 100,
-              "host sampling gap")
+    e.require(count >= 1 and gap <= elapsed <= count*gap and cpu <= 100, "host sample")
+    return fields[1], count, gap, elapsed, cpu
+
+
+def validate(line, ticket):
+    state, count, gap, elapsed, cpu = sample(line, ticket)
+    e.require(state == "clear" and gap <= 500, "host admission")
     return count, gap, elapsed, cpu
 
 
 def audit(raw, nonce, method, width):
-    lines = raw.decode("ascii").splitlines()
+    lines = raw.decode("ascii").split("\n")
     expected = list(tickets(nonce, method, width))
-    e.require(len(lines) == len(expected), "missing host receipt")
+    e.require(lines.pop() == "" and len(lines) == len(expected), "missing host receipt")
     rows = [validate(line, key) for line, key in zip(lines, expected)]
     return dict(members=len(rows)//3, samples=sum(r[0] for r in rows),
                 max_gap_ms=max(r[1] for r in rows), peak_cpu_pct=max(r[3] for r in rows))
@@ -44,13 +50,43 @@ def confirm(root, journal):
     from . import observer, pressure
     request = pressure.read(root/"request.json")
     e.require(request["stage"] == "guarded-stock", "guarded control required")
-    lines = []
+    records = []
     for method, width in observer.CELLS:
         raw = observer.files(root/f"{method}-{width}")["activity"]
         audit(raw, request["nonce"], method, width)
-        lines.extend(raw.decode("ascii").splitlines())
-    e.require(journal.read_text("ascii").splitlines() == lines, "different host transcript")
-    return len(lines)
+        records.append(raw)
+    transcript = journal.read_bytes().replace(b"\r\n", b"\n")
+    e.require(transcript == b"".join(records), "different host transcript")
+    return transcript.count(b"\n")
+
+
+def diagnose(journal):
+    """Describe a stopped host without treating its log as a verified run."""
+    from . import observer
+    raw = journal.read_bytes().replace(b"\r\n", b"\n")
+    if not raw:
+        return dict(state="empty", completed=0)
+    rows = raw.decode("ascii").split("\n")
+    e.require(rows.pop() == "", "truncated host record")
+    nonce = rows[0].partition(":")[0]
+    keys = [k for m, w in observer.CELLS for k in tickets(nonce, m, w)]
+    e.require(len(rows) <= len(keys), "extra host record")
+    completed = samples = largest = 0
+    state = "incomplete"
+    for i, line in enumerate(rows):
+        key = keys[i]
+        decision, count, gap, _, _ = sample(line, key)
+        samples += count
+        largest = max(largest, gap)
+        if decision != "clear" or gap > 500:
+            e.require(i == len(rows)-1, "continued after refusal")
+            state = decision if decision != "clear" else "gap"
+        elif key.endswith(":end"):
+            completed += 1
+    if len(rows) == len(keys) and completed == 48:
+        state = "awaiting verification"
+    return dict(state=state, completed=completed, last=keys[len(rows)-1].split(":", 1)[1],
+                samples=samples, max_gap_ms=largest)
 
 
 def reply(ticket):
@@ -108,7 +144,13 @@ def exchange(cmd, packet, out, err, seconds, expected):
 if __name__ == "__main__":
     import argparse
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("root", type=Path)
+    cli.add_argument("--diagnose", action="store_true", help="inspect only the private host log")
+    cli.add_argument("root", type=Path, nargs="?")
     cli.add_argument("journal", type=Path)
     args = cli.parse_args()
-    print("Matching host receipts", confirm(args.root, args.journal))
+    if args.diagnose == bool(args.root):
+        cli.error("provide either a stock root or --diagnose")
+    if args.diagnose:
+        print(e.encode(diagnose(args.journal)))
+    else:
+        print("Matching host receipts", confirm(args.root, args.journal))

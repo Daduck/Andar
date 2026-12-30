@@ -85,3 +85,10 @@ python3 bench/observer/check_stock.py runs/stock runs/replay-a.json runs/width.j
 The independent SQL recount checks the original timing rule. It cannot
 replace the host comparison. Require both checks. Never export the
 private transcripts, raw plans or machine identity to the website.
+
+For a stopped job without a complete stock archive, inspect the Windows
+file alone with `python3 -m lab.activity --diagnose runs/host.log`.
+The count covers acknowledged ends only. A complete log still reports
+`awaiting verification` until checked separately against the archives.
+Truncated records, reordered requests and continued work after a refusal
+are errors. A rejected or empty transcript cannot qualify an experiment.

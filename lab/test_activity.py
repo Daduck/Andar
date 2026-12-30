@@ -18,7 +18,7 @@ class ActivityTests(unittest.TestCase):
         lines = [k+" clear 2 500 1000 100" for k in KEYS]
 
         def audit(rows):
-            return activity.audit("\n".join(rows).encode(), NONCE, "sync", 8)
+            return activity.audit(("\n".join(rows)+"\n").encode(), NONCE, "sync", 8)
 
         self.assertEqual(audit(lines), dict(members=12, samples=72, max_gap_ms=500, peak_cpu_pct=100))
         for bad in (lines[1:], lines[::-1], lines+[lines[-1]], [lines[1]]+lines[1:]):
@@ -67,10 +67,28 @@ print('archive')
             with patch("lab.pressure.read", return_value=request), \
                     patch.object(observer, "files", side_effect=cells.get):
                 host.write_text("".join(rows))
+                self.assertEqual(activity.diagnose(host)["state"], "awaiting verification")
                 self.assertEqual(activity.confirm(root, host), 144)
+                host.write_bytes("".join(rows).rstrip().encode())
+                with self.assertRaises(evidence.Invalid):
+                    activity.confirm(root, host)
                 host.write_text("".join(rows).replace("1 1 1 0", "1 1 1 2", 1))
                 with self.assertRaises(evidence.Invalid):
                     activity.confirm(root, host)
+
+    def test_partial_log_cannot_clear_a_refusal(self):
+        with tempfile.TemporaryDirectory() as folder:
+            host = Path(folder)/"host.log"
+            prefix = "".join(k+" clear 2 170 320 8\n" for k in KEYS[:5])
+            host.write_text(prefix)
+            self.assertEqual(activity.diagnose(host)["state"], "incomplete")
+            denied = prefix+KEYS[5]+" busy 4 200 650 12\n"
+            host.write_text(denied)
+            self.assertEqual(activity.diagnose(host), dict(state="busy", completed=1,
+                             last="sync-8-stream-0-1:end", samples=14, max_gap_ms=200))
+            host.write_text(denied+KEYS[6]+" clear 1 1 1 0\n")
+            with self.assertRaises(evidence.Invalid):
+                activity.diagnose(host)
 
     @unittest.skipUnless(os.name == "nt", "Windows host process")
     def test_windows_sticky_refusal(self):
