@@ -97,3 +97,71 @@ recounts deltas from task identities and compares the half-gap test
 using integer nanoseconds. A timing pass refers only to the 5% rule
 and matching work in this diagnostic. Keep private logs, process
 identities and raw snapshots out of the website.
+
+## Rejected run
+
+The protocol was registered at d159501. The first setup probe tried
+an unavailable setting, `io_workers`. A separate probe enumerated the
+settings and found `io_min_workers = 2` and `io_max_workers = 8`.
+CPU and queue counters advanced for both the backend and an I/O worker.
+The capture at 6de5ca2 used the same preflight payload later packaged
+as `lab.scheduler` and tested separately at 6f13f95.
+
+**The run failed the process identity gate.** Worker 8 KiB stream pair
+2, second member, and cold pair 1, first member, each went from two
+workers to five. Both original workers and the backend remained.
+Strict replay must fail with `task change`. There is no provisional
+report. Retain the error and the archive. No member was repeated.
+
+After capture, 1ff6ec0 added a separate offline diagnosis. It accepts
+only additional workers from the same parent with all initial identities
+and counters intact. It keeps both incomplete worker totals null, sets
+`rejected` to `worker growth` and forces `passed` to false. Use the
+following commands on that archive after checking the strict failure.
+
+```sh
+python3 -m lab.exposure scheduler runs/stock runs/capture --width-journal runs/million --host-log runs/host.log --diagnose-growth > runs/rejected.json
+python3 bench/observer/check_stock.py runs/stock runs/rejected.json runs/width.json --details
+```
+
+### Descriptive findings
+
+All 1,536 measured scans matched the 256-scan width reference.
+All 144 host receipts matched, with 853 samples and a maximum gap
+of 207 ms. No block recorded a container throttling event. All 48
+backend intervals were intact. Three of 24 pairs exceeded 5%, all
+at worker 128 KiB with unchanged worker identities. The median absolute
+variation was 1.736%. The table shows signed changes for every pair
+as a percentage of the first SQL time. Positive means the second run
+took longer.
+
+| Method | Limit KiB | Profile | Pair 1 | Pair 2 | Pair 3 |
+|---|---:|---|---:|---:|---:|
+| sync | 8 | stream | +0.133 | -1.700 | +3.167 |
+| sync | 8 | cold | -1.772 | -0.480 | +1.331 |
+| sync | 128 | stream | -2.522 | +2.712 | +1.658 |
+| sync | 128 | cold | +0.377 | +1.418 | -1.833 |
+| worker | 8 | stream | +1.413 | +0.463 | -0.193 |
+| worker | 8 | cold | +2.751 | -1.449 | +0.653 |
+| worker | 128 | stream | -21.862 | +2.715 | -9.371 |
+| worker | 128 | cold | +5.405 | -4.729 | +3.400 |
+
+For the three failures below, every difference is **slower minus
+faster** in milliseconds. Worker CPU sums the I/O processes only.
+
+| Worker 128 KiB | SQL gap | Backend CPU | Backend queue | Worker CPU |
+|---|---:|---:|---:|---:|
+| Stream 1 | 787.729 | +457.975 | -124.206 | +423.901 |
+| Stream 3 | 329.700 | +263.948 | -41.328 | +136.423 |
+| Cold 1 | 203.500 | +142.005 | -19.354 | +92.756 |
+
+The slower backend spent **less** time runnable in the guest queue
+in all three cases. Queue time met the half-gap threshold in zero of
+three pairs. Backend CPU met it in three of three. These observations
+do not establish why more CPU time was charged. Keep 7c blocked.
+
+The largest absolute relative change in each failure was in the
+first eight scans. This exploratory observation does not justify
+dropping early scans. Before another timed study, test whether fixed
+eight-scan boundaries can retain the original read profile and whether
+worker creation can be tracked without changing PostgreSQL settings.

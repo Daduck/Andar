@@ -242,8 +242,11 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] Test [per-member host activity checks](experiments/observer-activity.md)
       with synthetic events. Verify 144 host receipts against the guest
       and retain all five failures and both setup attempts.
-- [ ] Check guest scheduler counter availability for the backend and
-      I/O workers before designing a new timing diagnostic.
+- [x] Check [guest CPU and run queue time](experiments/observer-scheduling.md)
+      on the backend and I/O workers. Retain the rejected study and
+      distinguish two incomplete worker intervals from 48 intact backends.
+- [ ] Check worker creation and fixed eight-scan sampling boundaries
+      in an untimed fixture. Keep all 32 scans and the original settings.
       Keep forwarding on hold under
       [0016](docs/decisions/0016-range-observer.md).
 

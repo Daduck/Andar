@@ -31,6 +31,9 @@ control](experiments/observer-guest-results.md), all 1,536 measured scans
 matched the reference but four of 24 pairs exceeded 5% variation.
 The [guarded follow-up](experiments/observer-activity.md#result) matched
 all 144 host checks. Five of 24 pairs exceeded 5% in this separate run.
+The [guest scheduling diagnostic](experiments/observer-scheduling.md#rejected-run)
+was rejected when I/O worker counts changed. Three pairs exceeded 5%.
+The slower backends in those pairs used more CPU and waited less in the guest run queue.
 Timing remains unqualified.
 
 The [5b model](experiments/object-results.md) compared 10, 100 and 1,000

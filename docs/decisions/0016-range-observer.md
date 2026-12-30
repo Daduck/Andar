@@ -60,6 +60,14 @@ still exceeded 5%. Retain the checks as admission evidence only. Keep
 the cost study and forwarding blocked. A short gap between samples
 does not establish why a backend or worker spent time waiting.
 
+The [scheduling diagnostic](../../experiments/observer-scheduling.md#rejected-run)
+lost complete worker coverage when two blocks gained workers. Preserve
+the rejection. The three pairs over 5% had intact worker sets and higher
+backend CPU time in the slower member. Guest queue time moved in the
+opposite direction. Keep the CPU and queue counters separate, include
+early scans and leave the server's worker settings unchanged. A new task
+needs its own evidence before its contribution can be counted.
+
 * Backend counters and resident sets miss identities, ordering or
   outcomes. One record at submission cannot distinguish a successful
   read from a short completion, error or cancellation.

@@ -71,7 +71,7 @@ and next check here when evidence changes.
 | Storage | 7a | Verified | Read frozen pages byte for byte |
 | Storage | 7b | Verified | Trace coverage passed, timing failed |
 | Storage | 7b.1 | Verified | Binary replay passed. Five of twelve stock pairs failed |
-| Storage | 7b.2 | Open | All 144 host checks matched. Five of 24 guarded pairs exceeded 5%. Check guest scheduling |
+| Storage | 7b.2 | Open | [Guest diagnostic rejected](experiments/observer-scheduling.md#rejected-run). Check changing I/O worker counts and early CPU variation |
 | Storage | 7c | Blocked | Qualify a cheaper observer before forwarding |
 | Storage | 7d–e | Planned | Shadow reads and review |
 | Platform | E1–3 | Verified | Local recovery and private pool |
