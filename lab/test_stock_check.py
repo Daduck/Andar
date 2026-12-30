@@ -23,6 +23,7 @@ class StockCheckTests(unittest.TestCase):
         right = sample(target, b"0.325")
         pair = check_stock.compare([left, right], target, 3319)
         self.assertEqual(pair["us"], [4000, 4200])
+        self.assertEqual(pair["drift"], dict(same_direction=1, groups=[20, 0, 0, 0]))
         self.assertEqual(pair["exposed"], [True, True])
         self.assertTrue(pair["stable"])
         over = sample(target, b"0.326")
@@ -73,8 +74,10 @@ class StockCheckTests(unittest.TestCase):
             request = dict(stage="million-stock", width_report=evidence.digest(ref))
             (root/"request.json").write_text(json.dumps(request))
             result = exposure.stock_result(cells, ref)
-            audit = check_stock.check(root, result, ref)
+            audit = check_stock.check(root, result, ref, details=True)
             self.assertEqual((audit["scans"], audit["unstable"], audit["passed"]), (1536, 1, False))
+            self.assertEqual(len(audit["details"]), 24)
+            self.assertEqual(audit["details"][-1]["drift"]["groups"], [20.1, 0, 0, 0])
             with self.assertRaisesRegex(ValueError, "verdict"):
                 check_stock.check(root, dict(result, passed=True), ref)
             with self.assertRaisesRegex(ValueError, "reference"):

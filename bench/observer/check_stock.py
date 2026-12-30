@@ -39,17 +39,25 @@ def scans(raw):
     return times[1:], reads[1:]  # Exclude exactly one warmup, regardless of cost.
 
 
+def drift(left, right):
+    """Descriptive only. Never split the 32-scan sum for qualification."""
+    delta = [b-a for a, b in zip(left, right, strict=True)]
+    total = sum(delta)
+    return dict(same_direction=sum(n*total > 0 for n in delta),
+                groups=[round(100*sum(delta[i:i+8])/sum(left[i:i+8]), 2) for i in range(0, 32, 8)])
+
+
 def compare(raw, target, floor):
     times, profiles = zip(*(scans(data) for data in raw), strict=True)
     left, right = map(sum, times)
     matched = sum(profiles[0]) == sum(profiles[1])
-    return dict(us=[left, right], profiles=list(profiles), matched=matched,
+    return dict(us=[left, right], profiles=list(profiles), matched=matched, drift=drift(*times),
                 stable=matched and 20*abs(right-left) <= left,
                 exposed=[min(seq) >= floor for seq in profiles],
                 same_scans=all(seq == target for seq in profiles))
 
 
-def check(root, report, reference):
+def check(root, report, reference, *, details=False):
     request = json.loads((root/"request.json").read_bytes())
     encoded = json.dumps(reference, sort_keys=True, separators=(",", ":")).encode()
     require(request["stage"] == "million-stock" and reference["eligible_mib"] == [16]
@@ -83,13 +91,16 @@ def check(root, report, reference):
                     a, b = row["us"]
                     require(pair["noise"] == 100*abs(b-a)/a and
                             all(pair[k] == row[k] for k in ("matched", "stable", "same_scans")), "pair")
-                    pairs.append(row)
+                    pairs.append(dict(row, method=method, width=width, profile=profile, pair=i+1))
     verdict = dict(stable=all(p["stable"] for p in pairs),
                    same_scans=all(p["same_scans"] for p in pairs),
                    exposed=all(all(p["exposed"]) for p in pairs))
     verdict["passed"] = all(verdict.values())
     require(all(report[k] == v for k, v in verdict.items()), "verdict")
-    return dict(verdict, pairs=len(pairs), scans=len(pairs)*64, unstable=sum(not p["stable"] for p in pairs))
+    result = dict(verdict, pairs=len(pairs), scans=len(pairs)*64, unstable=sum(not p["stable"] for p in pairs))
+    if details:
+        result["details"] = [{k: v for k, v in p.items() if k != "profiles"} for p in pairs]
+    return result
 
 
 if __name__ == "__main__":
@@ -97,6 +108,7 @@ if __name__ == "__main__":
     cli.add_argument("root", type=Path)
     cli.add_argument("report", type=Path)
     cli.add_argument("reference", type=Path)
+    cli.add_argument("--details", action="store_true", help="include signed changes for four groups of eight scans")
     args = cli.parse_args()
     print(json.dumps(check(args.root, json.loads(args.report.read_bytes()),
-                           json.loads(args.reference.read_bytes())), sort_keys=True))
+                           json.loads(args.reference.read_bytes()), details=args.details), sort_keys=True))
