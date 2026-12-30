@@ -15,6 +15,10 @@ task() {
     local -a fields
     read -ra fields < "/proc/$pid/stat"
     test "${fields[1]}" = '(postgres)'
+    if [[ "${confirm:-}" = 1 ]]; then
+        echo "verify $role $pid ${fields[3]} ${fields[21]}"
+        return
+    fi
     read -r run wait slices < "/proc/$pid/schedstat"
     local record="$role $pid ${fields[3]} ${fields[21]} $run $wait $slices"
     if [[ "${SCAN_MODES:-}" = 1 ]]; then
@@ -24,17 +28,30 @@ task() {
     echo "$record"
 }
 
-task backend "$SCAN_PID"
-for dir in /proc/[0-9]*; do
-    if [[ -r "$dir/comm" && $(<"$dir/comm") = postgres ]]; then
-        IFS= read -r -d '' name < "$dir/cmdline" || true
-        if [[ "$name" = "postgres: io worker "* ]]; then
-            task worker "${dir##*/}"
+enumerate_tasks() {
+    task backend "$SCAN_PID"
+    for dir in /proc/[0-9]*; do
+        if [[ -r "$dir/comm" && $(<"$dir/comm") = postgres ]]; then
+            IFS= read -r -d '' name < "$dir/cmdline" || true
+            if [[ "$name" = "postgres: io worker "* ]]; then
+                task worker "${dir##*/}"
+            fi
         fi
-    fi
-done
+    done
+}
+
+enumerate_tasks
 echo complete
 if test "$#" -eq 1; then
+    if [[ "${SCAN_FENCE:-}" = 1 ]]; then
+        confirm=1 enumerate_tasks
+        read -r close _ < /proc/uptime
+        sleep 0.012
+        read -r released _ < /proc/uptime
+        test "${released/./}" -gt "${close/./}"
+        echo "boundary $1 $SCAN_HZ ${close/./} ${released/./}"
+        exit
+    fi
     read -r close _ < /proc/uptime
     echo "boundary $1 $SCAN_HZ ${close/./}"
 fi

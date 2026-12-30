@@ -4,26 +4,36 @@ from . import evidence as e, scheduler
 EDGES = (0, 8, 16, 24, 32)
 
 
-def boundary(raw, edge, method, *, modes=False):
+def boundary(raw, edge, method, *, modes=False, fenced=False):
     body, sep, close = raw.partition(b"complete\n")
     group, tasks = scheduler.snapshot(body+sep, modes=modes)
+    if fenced:
+        records = close.splitlines(keepends=True)
+        checks = [f"verify {role} {pid} {parent} {start}\n".encode()
+                  for pid, (role, parent, start, _) in tasks.items()]
+        e.require(records and sorted(records[:-1]) == sorted(checks), "worker census changed")
+        prefix, _, released = records[-1].rpartition(b" ")
+        e.require(released.endswith(b"\n") and released[:-1].isdigit(), "release tick")
+        close = prefix+b"\n"
     tick = close.removeprefix(f"boundary {edge} 100 ".encode()).removesuffix(b"\n")
     e.require(tick.isdigit() and close == f"boundary {edge} 100 ".encode()+tick+b"\n"
               and group[0] <= int(tick), "snapshot boundary")
     e.require((method == "worker" and 3 <= len(tasks) <= 9) or
               (method == "sync" and len(tasks) == 1), "worker count")
     e.require(all(t[2] <= group[0] for t in tasks.values()), "task born inside snapshot")
-    return group, tasks, int(tick)
+    if fenced:
+        e.require(int(released) > int(tick), "same-tick release")
+    return group, tasks, int(tick), int(released) if fenced else int(tick)
 
 
-def series(raw, method, times, *, modes=False, diagnose_ties=False):
+def series(raw, method, times, *, modes=False, diagnose_ties=False, fenced=False):
     e.require(len(raw) == 5 and len(times) == 32, "group matrix")
-    shots = [boundary(data, n, method, modes=modes) for data, n in zip(raw, EDGES)]
+    shots = [boundary(data, n, method, modes=modes, fenced=fenced) for data, n in zip(raw, EDGES)]
     # Private PIDs never enter the report. Allocate stable ordinals by first sight.
     ids = {}
     rows = []
-    for i, ((first, a, closed), (last, b, _)) in enumerate(zip(shots, shots[1:])):
-        e.require(a.keys() <= b.keys() and closed < last[0], "lost task or overlapping snapshots")
+    for i, ((first, a, closed, released), (last, b, _, _)) in enumerate(zip(shots, shots[1:])):
+        e.require(a.keys() <= b.keys() and released < last[0], "lost task or overlapping snapshots")
         elapsed, cpu, count, throttled = scheduler.difference(first, last)
         e.require(cpu > 0, "empty group")
         row = dict(first=EDGES[i]+1, elapsed_cs=elapsed, group_us=cpu, throttles=count,
@@ -34,7 +44,7 @@ def series(raw, method, times, *, modes=False, diagnose_ties=False):
                 run, wait, slices, *ticks = scheduler.difference(a[pid][3], stats)
             else:
                 e.require(role == "worker" and (start > closed or
-                          (modes and diagnose_ties and start == closed)), "ambiguous worker birth")
+                          (modes and diagnose_ties and not fenced and start == closed)), "ambiguous worker birth")
                 run, wait, slices, *ticks = stats
             counters = dict(cpu_ns=run, queue_ns=wait, slices=slices)
             if modes:

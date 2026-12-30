@@ -130,17 +130,30 @@ def scheduling_counts(pairs):
     return result
 
 
-def recount(raw, method, times, *, modes=False, diagnose_ties=False):
+def recount(raw, method, times, *, modes=False, diagnose_ties=False, fenced=False):
     """Rebuild worker histories by full process identity, including first sightings."""
-    data, close = [], []
+    data, close, release = [], [], []
     require(len(times) in (0, 32), "group scan count")
     for edge, shot in zip(range(0, 33, 8), raw, strict=True):
         body, sep, suffix = shot.partition(b"complete\n")
+        if fenced:
+            *census, marker = suffix.splitlines(keepends=True)
+            tasks = [b"verify "+b" ".join(line.split()[:4])+b"\n"
+                     for line in body.splitlines()[1:]]
+            require(sorted(census) == sorted(tasks), "changed census")
+            suffix, _, end = marker.rpartition(b" ")
+            require(end.endswith(b"\n") and end[:-1].isdigit(), "release")
+            suffix += b"\n"
+            release.append(int(end))
         key, n, hz, tick = suffix.split()
         require(key == b"boundary" and n == str(edge).encode() and hz == b"100"
                 and tick.isdigit() and suffix.endswith(b"\n"), "boundary clock")
         data.append(body+sep)
         close.append(int(tick))
+        if fenced:
+            require(release[-1] > close[-1], "early release")
+        else:
+            release.append(close[-1])
     totals, history = counters(data, modes=modes)
     identities = {}
     result = []
@@ -153,7 +166,7 @@ def recount(raw, method, times, *, modes=False, diagnose_ties=False):
         if not i:
             continue
         previous = history[i-1]
-        require(set(previous) <= set(current) and close[i-1] < now, "lost identity")
+        require(set(previous) <= set(current) and release[i-1] < now, "lost identity")
         delta = [v-u for u, v in zip(totals[i-1], totals[i], strict=True)]
         require(min(delta) >= 0 and delta[1] > 0, "group regression")
         row = dict(first=i*8-7, elapsed_cs=delta[0], group_us=delta[1], throttles=delta[2],
@@ -177,7 +190,7 @@ def recount(raw, method, times, *, modes=False, diagnose_ties=False):
                 if key in previous:
                     row["workers"].append(value)
                 else:
-                    if modes and diagnose_ties and key[3] == close[i-1]:
+                    if modes and diagnose_ties and not fenced and key[3] == close[i-1]:
                         value["start_cs"] = None
                     else:
                         require(key[3] > close[i-1], "birth before sampling")
