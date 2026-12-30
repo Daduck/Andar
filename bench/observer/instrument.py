@@ -23,6 +23,10 @@ def load(name, sha):
 smgr = load("smgr/smgr.c", "fdc06ead7eb9e413f420cc12c016fa4052a6e56cea52504616683c96dbd4418c")
 aio = load("aio/aio.c", "95ae0fb7471e53d3845cfb595482e88315d511ef869d252e523a5b2c6a4d467e")
 common = (HERE/"events.h").read_text()
+if sys.argv[2:] == ["--binary"]:
+    common = common[:common.index("/* One append")] + (HERE/"binary.h").read_text()
+elif sys.argv[2:]:
+    raise ValueError("unexpected capture mode")
 aio = insert(aio, "static inline void pgaio_io_update_state", common+(HERE/"ranges.h").read_text()+"\n")
 aio = insert(aio, "\tpgaio_io_call_stage(ioh);",
              '\tif (andar_aio(ioh)) andar_range(ioh, \'B\');\n')

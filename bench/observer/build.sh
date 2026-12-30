@@ -2,6 +2,10 @@
 # Run in a disposable Linux build directory. Never install on the host.
 set -euo pipefail
 export LC_ALL=C
+if [[ $# != 2 && !( $# == 3 && $3 == --binary ) ]]; then
+    echo "Usage: build.sh SOURCE_ARCHIVE NEW_DIRECTORY [--binary]" >&2
+    exit 2
+fi
 here=$(dirname "$(realpath "$0")")
 archive=$(realpath "$1")
 mkdir "$2"
@@ -16,9 +20,14 @@ make install DESTDIR="$out/stock"
 for ext in pg_prewarm pg_buffercache; do
     make -C "contrib/$ext" -j2 install DESTDIR="$out/stock"
 done
-python3 "$here/instrument.py" .
+python3 "$here/instrument.py" . "${@:3}"
 make -C src/backend -j4
 cp src/backend/postgres "$out/stock/var/lib/postgresql/local/bin/observed"
 cd "$out/stock/var/lib/postgresql"
 sha256sum local/bin/{postgres,observed} > builds
-tar -cf "$out/observer.tar" local builds
+if [[ ${3:-} == --binary ]]; then
+    echo A1 > capture
+    tar -cf "$out/binary.tar" local builds capture
+else
+    tar -cf "$out/observer.tar" local builds
+fi
