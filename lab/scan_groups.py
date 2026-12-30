@@ -4,9 +4,9 @@ from . import evidence as e, scheduler
 EDGES = (0, 8, 16, 24, 32)
 
 
-def boundary(raw, edge, method):
+def boundary(raw, edge, method, *, modes=False):
     body, sep, close = raw.partition(b"complete\n")
-    group, tasks = scheduler.snapshot(body+sep)
+    group, tasks = scheduler.snapshot(body+sep, modes=modes)
     tick = close.removeprefix(f"boundary {edge} 100 ".encode()).removesuffix(b"\n")
     e.require(tick.isdigit() and close == f"boundary {edge} 100 ".encode()+tick+b"\n"
               and group[0] <= int(tick), "snapshot boundary")
@@ -16,9 +16,9 @@ def boundary(raw, edge, method):
     return group, tasks, int(tick)
 
 
-def series(raw, method, times):
+def series(raw, method, times, *, modes=False):
     e.require(len(raw) == 5 and len(times) == 32, "group matrix")
-    shots = [boundary(data, n, method) for data, n in zip(raw, EDGES)]
+    shots = [boundary(data, n, method, modes=modes) for data, n in zip(raw, EDGES)]
     # Private PIDs never enter the report. Allocate stable ordinals by first sight.
     ids = {}
     rows = []
@@ -31,11 +31,13 @@ def series(raw, method, times):
         for pid, (role, parent, start, stats) in sorted(b.items()):
             if pid in a:
                 e.require(a[pid][:3] == (role, parent, start), "changed task identity")
-                run, wait, slices = scheduler.difference(a[pid][3], stats)
+                run, wait, slices, *ticks = scheduler.difference(a[pid][3], stats)
             else:
                 e.require(role == "worker" and start > closed, "ambiguous worker birth")
-                run, wait, slices = stats
+                run, wait, slices, *ticks = stats
             counters = dict(cpu_ns=run, queue_ns=wait, slices=slices)
+            if modes:
+                counters.update(user_ticks=ticks[0], kernel_ticks=ticks[1])
             if role == "backend":
                 e.require(run > 0 and slices > 0, "idle backend")
                 row["backend"] = counters

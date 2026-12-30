@@ -16,7 +16,12 @@ task() {
     read -ra fields < "/proc/$pid/stat"
     test "${fields[1]}" = '(postgres)'
     read -r run wait slices < "/proc/$pid/schedstat"
-    echo "$role $pid ${fields[3]} ${fields[21]} $run $wait $slices"
+    local record="$role $pid ${fields[3]} ${fields[21]} $run $wait $slices"
+    if [[ "${SCAN_MODES:-}" = 1 ]]; then
+        # utime and stime, excluding waited-for children.
+        record+=" ${fields[13]} ${fields[14]}"
+    fi
+    echo "$record"
 }
 
 task backend "$SCAN_PID"

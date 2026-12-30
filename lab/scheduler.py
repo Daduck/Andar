@@ -4,7 +4,7 @@ import re
 from . import evidence as e
 
 
-def snapshot(raw):
+def snapshot(raw, *, modes=False):
     rows = raw.decode("ascii").split("\n")
     e.require(rows.pop() == "" and len(rows) >= 3, "missing scheduler data")
 
@@ -18,7 +18,7 @@ def snapshot(raw):
     e.require(tag == "group", "group counters")
     tasks = {}
     for row in rows[1:-1]:
-        name, counters = fields(row, 6)
+        name, counters = fields(row, 8 if modes else 6)
         e.require(name in ("backend", "worker") and all(counters[:3]), "task counters")
         pid, parent, start, *stats = counters
         e.require(pid not in tasks and pid != parent, "duplicate task")
@@ -98,8 +98,7 @@ def summarize(cells):
     return result
 
 
-def probe(root, prior, archive):
-    """Check counter movement before scheduling a study. Never run EXPLAIN here."""
+def prepare_probe(root, prior, archive):
     from . import capture, isolated, pressure
     ref = pressure.read(prior/"request.json")
     packet = archive.read_bytes()
@@ -108,11 +107,20 @@ def probe(root, prior, archive):
               capture.inspect_packet(packet, ref["original"]) == ref["candidate"], "probe packet")
     isolated.prepare(root)
     sample = (e.ROOT/"bench/observer/scheduler.sh").read_text()
-    script = "cat >scheduler.sh <<'SCRIPT'\n"+sample+"\nSCRIPT\n"+r"""
+    setup = "cat >scheduler.sh <<'SCRIPT'\n"+sample+"\nSCRIPT\n"+r"""
 tar xf -
 sha256sum --check builds >&2
 export PATH="$PWD/local/bin:$PATH" LD_LIBRARY_PATH="$PWD/local/lib" PGDATA="$PWD/db" PGHOST=/tmp
 initdb --auth=trust --no-sync >/dev/null
+"""
+    return setup, packet
+
+
+def probe(root, prior, archive):
+    """Check counter movement before scheduling a study. Never run EXPLAIN here."""
+    from . import isolated
+    setup, packet = prepare_probe(root, prior, archive)
+    script = setup+r"""
 pg_ctl -s -w -l server.log -o "-c listen_addresses='' -k /tmp -c shared_buffers=16MB -c autovacuum=off -c max_parallel_workers_per_gather=0 -c io_method=worker" start
 psql -X -v ON_ERROR_STOP=1 -Atq postgres <<'SQL'
 create table test as select i from generate_series(1,600000) as i;

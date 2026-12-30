@@ -1,0 +1,67 @@
+"""Reconcile user and kernel CPU ticks with scheduled backend time."""
+from . import evidence as e, isolated, scan_groups, scheduler
+
+TICK_NS = 10_000_000  # The snapshot reader requires CLK_TCK = 100.
+
+
+def totals(groups):
+    e.require(len(groups) == 4, "CPU groups")
+    values = [g["backend"] for g in groups]
+    fields = ("user_ticks", "kernel_ticks", "cpu_ns")
+    result = {k: sum(row[k] for row in values) for k in fields}
+    for row in [*values, result]:
+        residual = (row["user_ticks"]+row["kernel_ticks"])*TICK_NS-row["cpu_ns"]
+        e.require(abs(residual) <= 2*TICK_NS, "backend CPU accounting")
+    return result
+
+
+def read_probe(raw, method):
+    records = raw.split(b"group ")
+    e.require(len(records) == 6 and not records[0], "probe snapshots")
+    shots = [b"group "+s for s in records[1:]]
+    groups = scan_groups.series(shots, method, [None]*32, modes=True)
+    total = totals(groups)
+    e.require(total["user_ticks"] and total["kernel_ticks"], "CPU mode movement unconfirmed")
+    return dict(method=method, groups=groups, total=total)
+
+
+def probe(root, prior, archive, method):
+    e.require(method in ("sync", "worker"), "probe method")
+    setup, packet = scheduler.prepare_probe(root, prior, archive)
+    script = setup+f"method={method}\n"+r"""
+export SCAN_MODES=1
+SCAN_HZ=$(getconf CLK_TCK)
+test "$SCAN_HZ" = 100
+export SCAN_HZ
+pg_ctl -s -w -l server.log -o "-c listen_addresses='' -k /tmp -c shared_buffers=16MB -c autovacuum=off -c max_parallel_workers_per_gather=0 -c io_method=$method" start
+{
+    echo 'create table test as select i from generate_series(1,600000) as i;'
+    echo 'SELECT pg_backend_pid() AS scan_pid \gset'
+    echo '\setenv SCAN_PID :scan_pid'
+    for i in {0..32}; do
+        echo 'select sum(i) from test;'
+        if ((i%8 == 0)); then echo "\! bash scheduler.sh $i > at$i"; fi
+    done
+} | psql -X -v ON_ERROR_STOP=1 -Atq postgres > answers
+pg_ctl -s -w -m fast stop
+test "$(wc -l <answers)" = 33
+test "$(sort -u answers)" = 180000300000
+cat at0 at8 at16 at24 at32
+"""
+    isolated.execute(root, 512, 90, script, packet)
+    return read_probe((root/"output").read_bytes(), method)
+
+
+if __name__ == "__main__":
+    import argparse
+    from pathlib import Path
+    from . import slot
+
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("method", choices=("sync", "worker"))
+    cli.add_argument("root", type=Path)
+    cli.add_argument("prior", type=Path)
+    cli.add_argument("--run", type=Path, required=True, help="reviewed stock and observer packet")
+    args = cli.parse_args()
+    with slot.exclusive():
+        print(e.encode(probe(args.root, args.prior, args.run, args.method)))
