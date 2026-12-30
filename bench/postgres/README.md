@@ -21,6 +21,30 @@ pgbench schedules arrivals with seed 42. Processes start independently so
 overlap is approximate. Deltas include monitoring and background work. This
 short functional control cannot estimate an engine benefit or host disk reads.
 
+## Dedicated Linux guest smoke test
+
+The guest ran the pinned PostgreSQL 19.0 fixture and trial scripts from
+`68d4493` with the same five-second trials, seed and offered rate. The
+disposable container had two CPUs, a 1 GiB memory limit and no swap,
+network or host mounts. It used the image's postgres user. The host
+retrieved the complete trial log and checked it against the guest's
+SHA-256. The script, source revision and image digest also matched.
+
+| Lookup clients | Concurrent scan | Lookups completed | Scans completed | Failures |
+|---:|:---:|---:|---:|---:|
+| 1 | No | 9,959 | 0 | 0 |
+| 1 | Yes | 9,958 | 153 | 0 |
+| 8 | No | 9,908 | 0 | 0 |
+| 8 | Yes | 9,867 | 154 | 0 |
+
+The answer was `294|900000|44550000`. Both plan checks and all four
+relation I/O snapshots passed. The guest shut down automatically after
+the successful trial. Two earlier attempts stalled during guest checks
+before the workload arrived. Both were excluded and retained. Returning
+the result as a file worked. This establishes functional SQL support.
+The guest has two virtual CPUs and 4 GiB of RAM, below the four CPUs
+and 6 GiB required by the pressure harness. Keep that admission check.
+
 ## Pressure control
 
 Use the [5a protocol](../../experiments/pressure-study.md) and
