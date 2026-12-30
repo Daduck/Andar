@@ -55,7 +55,7 @@ def widths(groups, profile, width):
 
 
 def member(data, label, method, width, mapping, indices, observed, *, buffers=None, rows=ROWS,
-           stage=None):
+           stage=None, diagnose_ties=False):
     mb = buffers if buffers is not None else (16 if rows == 1_000_000 else 2)
     e.require(buffers is None or (observed and buffers in BUFFERS), "untimed width probe only")
     config = f"190000|{mb}MB|16|off|0|{method}|{width}kB\n"
@@ -91,7 +91,8 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
     if stage in observer.PRECHECK or stage in observer.PRECHECK.values():
         shots = [data.pop(f"{label}.at{n}") for n in scan_groups.EDGES]
         modes = stage in ("cpu-check", "cpu-stock")
-        row["groups"] = scan_groups.series(shots, method, [s[2] for s in scans[1:]], modes=modes)
+        row["groups"] = scan_groups.series(shots, method, [s[2] for s in scans[1:]], modes=modes,
+                                           diagnose_ties=diagnose_ties)
         if modes:
             row["cpu"] = cpu_modes.totals(row["groups"])
     if buffers is not None:
@@ -124,7 +125,8 @@ def sequence(data, method, width, profile):
                 differences=[i for i, (a, b) in enumerate(zip(first, retained), 1) if a != b])
 
 
-def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=False):
+def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=False,
+         diagnose_ties=False):
     data = observer.files(path)
     rows = 1_000_000 if stage in ("million", "million-stock", "sequence", *observer.PRECHECK.values(),
                                   *activity.GUARDED) else ROWS
@@ -161,7 +163,7 @@ def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=Fals
         def read(profile, i, side, buffers=None):
             label = f"{profile}-{i}-{side}"
             row = member(data, label, method, width, mapping, indices,
-                         observed, buffers=buffers, rows=rows, stage=stage)
+                         observed, buffers=buffers, rows=rows, stage=stage, diagnose_ties=diagnose_ties)
             if stage == "scheduler":
                 row["scheduler"] = scheduler.interval(data.pop(label+".before"),
                                                        data.pop(label+".after"), method,
@@ -253,10 +255,13 @@ def qualify_groups(cells, reference):
     return dict(cells=cells, same_scans=True)
 
 
-def study(root, prior, stage, archive=None, *, widths_root=None, groups_root=None, diagnose_growth=False):
+def study(root, prior, stage, archive=None, *, widths_root=None, groups_root=None,
+          diagnose_growth=False, diagnose_ties=False):
     e.require(stage in STAGES, "unknown stage")
     e.require(not diagnose_growth or (stage == "scheduler" and archive is None),
               "offline scheduler diagnosis only")
+    e.require(not diagnose_ties or (stage == "cpu-stock" and archive is None),
+              "offline CPU diagnosis only")
     guarded = stage in activity.GUARDED
     e.require((stage in observer.PRECHECK) == (groups_root is not None), "group check required")
     e.require((stage in ("million-stock", *observer.PRECHECK.values(), *activity.GUARDED)) == (widths_root is not None),
@@ -295,7 +300,7 @@ def study(root, prior, stage, archive=None, *, widths_root=None, groups_root=Non
     if guarded or stage in observer.PRECHECK.values():
         e.require(build == pressure.read(widths_root/"build.json"), "different width environment")
     cells = [cell(root/f"{m}-{w}", m, w, candidate["builds"], stage, identity.get("nonce"),
-                  diagnose_growth=diagnose_growth)
+                  diagnose_growth=diagnose_growth, diagnose_ties=diagnose_ties)
              for m, w in observer.CELLS]
     e.require(len({c["generation"] for c in cells}) == 4, "repeated generation")
     if stage in SWEEPS:
@@ -313,6 +318,11 @@ def study(root, prior, stage, archive=None, *, widths_root=None, groups_root=Non
             report["groups"] = scan_groups.summary(cells)
         if stage == "cpu-stock":
             report["cpu"] = cpu_modes.summary(cells)
+            if diagnose_ties:
+                ties = sum(w["start_cs"] is None for c in cells for p in PROFILES for pair in c[p]
+                           for m in pair["members"] for g in m["groups"] for w in g["births"])
+                e.require(ties, "no ambiguous worker birth")
+                report.update(passed=False, rejected="ambiguous worker birth", boundary_ties=ties)
         if stage == "scheduler":
             report["diagnostic"] = scheduler.summarize(cells)
             if diagnose_growth:
@@ -334,12 +344,15 @@ if __name__ == "__main__":
     cli.add_argument("--host-log", type=Path, help="required for offline guarded replay")
     cli.add_argument("--diagnose-growth", action="store_true",
                      help="offline only, retain a rejected scheduler run with extra workers")
+    cli.add_argument("--diagnose-ties", action="store_true",
+                     help="offline only, retain a rejected CPU run with tied worker start ticks")
     args = cli.parse_args()
     if (args.stage in activity.GUARDED and not args.run) != bool(args.host_log):
         cli.error("--host-log is required only for guarded replay")
     with slot.exclusive():
         report = study(args.root, args.prior, args.stage, args.run, widths_root=args.width_journal,
-                       groups_root=args.group_journal, diagnose_growth=args.diagnose_growth)
+                       groups_root=args.group_journal, diagnose_growth=args.diagnose_growth,
+                       diagnose_ties=args.diagnose_ties)
         if args.host_log:
             activity.confirm(args.root, args.host_log)
         if args.stage in activity.GUARDED and args.run:

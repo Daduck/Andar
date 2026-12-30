@@ -44,6 +44,22 @@ class CpuModes(unittest.TestCase):
         later = groups[1]["workers"][-1]
         self.assertEqual((born["id"], born["user_ticks"], born["kernel_ticks"]), (3, 2, 1))
         self.assertEqual((later["id"], later["user_ticks"], later["kernel_ticks"]), (3, 2, 0))
+        tied = [s.replace(b"12 2 140", b"12 2 101") for s in shots]
+        with self.assertRaisesRegex(evidence.Invalid, "ambiguous worker birth"):
+            cpu.read_probe(b"".join(tied), "worker")
+        with self.assertRaises(ValueError):
+            check_stock.recount(tied, "worker", [], modes=True)
+        diagnostic = scan_groups.series(tied, "worker", [None]*32, modes=True, diagnose_ties=True)
+        self.assertIsNone(diagnostic[0]["births"][0]["start_cs"])
+        self.assertEqual(check_stock.recount(tied, "worker", [], modes=True, diagnose_ties=True),
+                         (diagnostic, observed["total"]))
+        earlier = [s.replace(b"12 2 101", b"12 2 100") for s in tied]
+        with self.assertRaises(evidence.Invalid):
+            scan_groups.series(earlier, "worker", [None]*32, modes=True, diagnose_ties=True)
+        with self.assertRaises(ValueError):
+            check_stock.recount(earlier, "worker", [], modes=True, diagnose_ties=True)
+        with self.assertRaisesRegex(evidence.Invalid, "offline CPU"):
+            exposure.study(None, None, "cpu-stock", object(), diagnose_ties=True)
         shots[2] = shots[2].replace(b"50000000 0 2 4 1", b"50000000 0 2 5 0")
         with self.assertRaises(evidence.Invalid):
             cpu.read_probe(b"".join(shots), "worker")

@@ -130,7 +130,7 @@ def scheduling_counts(pairs):
     return result
 
 
-def recount(raw, method, times, *, modes=False):
+def recount(raw, method, times, *, modes=False, diagnose_ties=False):
     """Rebuild worker histories by full process identity, including first sightings."""
     data, close = [], []
     require(len(times) in (0, 32), "group scan count")
@@ -177,8 +177,11 @@ def recount(raw, method, times, *, modes=False):
                 if key in previous:
                     row["workers"].append(value)
                 else:
-                    require(key[3] > close[i-1], "birth before sampling")
-                    value["start_cs"] = key[3]-totals[i-1][0]
+                    if modes and diagnose_ties and key[3] == close[i-1]:
+                        value["start_cs"] = None
+                    else:
+                        require(key[3] > close[i-1], "birth before sampling")
+                        value["start_cs"] = key[3]-totals[i-1][0]
                     row["births"].append(value)
         if times:
             row["us"] = sum(times[i*8-8:i*8])
@@ -291,7 +294,9 @@ def check_untimed(root, report, request, reference):
 def check(root, report, reference, *, details=False, group_root=None, group_report=None):
     request = json.loads((root/"request.json").read_bytes())
     rejected = report.get("rejected") == "worker growth"
-    require("rejected" not in report or (rejected and request["stage"] == "scheduler"), "rejection")
+    tied = report.get("rejected") == "ambiguous worker birth" and request["stage"] == "cpu-stock"
+    require("rejected" not in report or tied or
+            (rejected and request["stage"] == "scheduler"), "rejection")
     encoded = json.dumps(reference, sort_keys=True, separators=(",", ":")).encode()
     require(request["stage"] in ("million-stock", "guarded-stock", "scheduler", "group-stock", "cpu-stock")
             and reference["eligible_mib"] == [16]
@@ -323,7 +328,8 @@ def check(root, report, reference, *, details=False, group_root=None, group_repo
                         if grouped:
                             shots = [archive.extractfile(f"{profile}-{i}-{j}.at{n}").read()
                                      for n in range(0, 33, 8)]
-                            segments = recount(shots, method, scans(raw[j])[0], modes=modes)
+                            segments = recount(shots, method, scans(raw[j])[0], modes=modes,
+                                               diagnose_ties=tied)
                             if modes:
                                 segments, endpoints = segments
                                 require(endpoints == member["cpu"], "CPU endpoints")
@@ -348,13 +354,18 @@ def check(root, report, reference, *, details=False, group_root=None, group_repo
     verdict = dict(stable=all(p["stable"] for p in pairs),
                    same_scans=all(p["same_scans"] for p in pairs),
                    exposed=all(all(p["exposed"]) for p in pairs))
-    verdict["passed"] = not rejected and all(verdict.values())
+    verdict["passed"] = not (rejected or tied) and all(verdict.values())
     require(all(report[k] == v for k, v in verdict.items()), "verdict")
     result = dict(verdict, pairs=len(pairs), scans=len(pairs)*64, unstable=sum(not p["stable"] for p in pairs))
     if grouped:
         result["groups"] = group_counts(pairs)
         require(result["groups"] == report["groups"], "first eight verdict")
     if modes:
+        count = sum(w["start_cs"] is None for p in pairs for run in p["segments"]
+                    for g in run for w in g["births"])
+        require(bool(count) == tied and count == report.get("boundary_ties", 0), "worker ties")
+        if tied:
+            result.update(rejected="ambiguous worker birth", boundary_ties=count)
         result["cpu"] = cpu_counts(pairs)
         require(result["cpu"] == report["cpu"], "CPU verdict")
     if request["stage"] == "scheduler":

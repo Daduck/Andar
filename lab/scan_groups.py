@@ -16,7 +16,7 @@ def boundary(raw, edge, method, *, modes=False):
     return group, tasks, int(tick)
 
 
-def series(raw, method, times, *, modes=False):
+def series(raw, method, times, *, modes=False, diagnose_ties=False):
     e.require(len(raw) == 5 and len(times) == 32, "group matrix")
     shots = [boundary(data, n, method, modes=modes) for data, n in zip(raw, EDGES)]
     # Private PIDs never enter the report. Allocate stable ordinals by first sight.
@@ -33,7 +33,8 @@ def series(raw, method, times, *, modes=False):
                 e.require(a[pid][:3] == (role, parent, start), "changed task identity")
                 run, wait, slices, *ticks = scheduler.difference(a[pid][3], stats)
             else:
-                e.require(role == "worker" and start > closed, "ambiguous worker birth")
+                e.require(role == "worker" and (start > closed or
+                          (modes and diagnose_ties and start == closed)), "ambiguous worker birth")
                 run, wait, slices, *ticks = stats
             counters = dict(cpu_ns=run, queue_ns=wait, slices=slices)
             if modes:
@@ -46,7 +47,7 @@ def series(raw, method, times, *, modes=False):
                 if pid in a:
                     row["workers"].append(counters)
                 else:
-                    counters["start_cs"] = start-first[0]
+                    counters["start_cs"] = None if start == closed else start-first[0]
                     row["births"].append(counters)
         if times[0] is not None:
             row["us"] = sum(times[8*i:8*i+8])
