@@ -4,7 +4,7 @@ test "$(postgres --version | cut -d' ' -f3)" = 19.0
 mkdir export
 initdb --locale=C -E UTF8 --data-checksums --auth-local=trust --auth-host=reject >/dev/null
 start() {
-    pg_ctl -s -w -l /tmp/frozen.log -o "-c listen_addresses='' -k /tmp -c shared_buffers=32MB -c autovacuum=off -c max_parallel_workers_per_gather=0 -c io_method=$method" start
+    pg_ctl -s -w -l /tmp/frozen.log -o "-c listen_addresses='' -k /tmp -c shared_buffers=${warm_mb:-32}MB -c autovacuum=off -c max_parallel_workers_per_gather=0 -c io_method=$method" start
     trap 'pg_ctl -s -m fast -w stop' EXIT
 }
 stop() {
@@ -13,16 +13,16 @@ stop() {
 }
 sql() { psql -X -v ON_ERROR_STOP=1 -Atq "$@"; }
 start
-sql <<'SQL'
+sql -v rows="${fixture_rows:-50000}" <<'SQL'
 CREATE EXTENSION pg_buffercache;
 CREATE TABLE fixture (id integer PRIMARY KEY, value integer NOT NULL);
-INSERT INTO fixture SELECT i, i*7 FROM generate_series(1,50000) i;
+INSERT INTO fixture SELECT i, i*7 FROM generate_series(1,:rows) i;
 VACUUM (FREEZE, ANALYZE) fixture;
 CHECKPOINT;
 SQL
 test "$(sql -c 'SHOW block_size')" = 8192
 test "$(sql -c 'SHOW io_method')" = "$method"
-test "$(sql -c 'SELECT count(*),sum(value) FROM fixture')" = '50000|8750175000'
+test "$(sql -c 'SELECT count(*),sum(value) FROM fixture')" = "${fixture_rows:-50000}|${fixture_sum:-8750175000}"
 test "$(sql -c 'SELECT value FROM fixture WHERE id=42')" = 294
 sql -c "SELECT relname,pg_relation_filepath(oid),pg_relation_size(oid) FROM pg_class WHERE oid IN ('fixture'::regclass,'fixture_pkey'::regclass) ORDER BY 1" > export/map
 sql -c 'SELECT system_identifier FROM pg_control_system()' > export/cluster

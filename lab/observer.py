@@ -11,13 +11,19 @@ HERE = e.ROOT/"bench/observer"
 CELLS = [(method, width) for method in frozen.METHODS for width in (8, 128)]
 
 
-def launch(path, method, width, smoke, packet, *, stock_only=False, binary=False):
-    e.require(not binary or (smoke and not stock_only), "binary correctness only")
+def launch(path, method, width, smoke, packet, *, stock_only=False, binary=False, exposure=None):
+    prelude = ""
+    if exposure is not None:
+        e.require(exposure in ("stock", "check") and binary and smoke and
+                  stock_only == (exposure == "stock"), "exposure stage")
+        prelude = f"exposure={exposure}\n"+(HERE/"exposure.sh").read_text()+"\n"
+    else:
+        e.require(not binary or (smoke and not stock_only), "binary correctness only")
     path.mkdir()
     fixture = (pressure.SQL/"frozen.sh").read_text()
     program = ("cat >fixture.sh <<'FROZEN'\nset -euo pipefail\n"+fixture+"\nFROZEN\n"
                + f"export method={method}\nwidth={width}\nsmoke={int(smoke)}\nstock_only={int(stock_only)}\n"
-               + f"binary={int(binary)}\n" + (HERE/"run.sh").read_text())
+               + f"binary={int(binary)}\n" + prelude + (HERE/"run.sh").read_text())
     isolated.execute(path, 512, 900, program, packet)
     pressure.save(path/"receipt.json", dict(sha256=frozen.sha((path/"output").read_bytes())))
 
@@ -85,7 +91,9 @@ def evaluate(path, method, width, smoke=False, reuse=False, *, binary=False):
         return result
 
 
-def analyze(data, mapping, heap, method, width, smoke):
+def analyze(data, mapping, heap, method, width, smoke, *, large=False):
+    pages, rows, expected_sum = (1770, 400000, 560001400000) if large else (222, 50000, 8750175000)
+    e.require(not large or smoke, "no candidate timing")
     e.require(data.pop("cell") == f"{method} {width} {int(smoke)}\n".encode(), "cell mismatch")
     builds = data.pop("builds").decode().splitlines()
     e.require(len(builds) == 2 and builds[0][:64] != builds[1][:64] and
@@ -105,11 +113,11 @@ def analyze(data, mapping, heap, method, width, smoke):
         return groups
 
     e.require(not events("setup"), "stock emitted events")
-    for work, expected, answer in (("point", 3, 294), ("scan", 222, 8750175000)):
+    for work, expected, answer in (("point", 4 if large else 3, 294), ("scan", pages, expected_sum)):
         groups = events(work)
         e.require(list(groups) == ["prepare", "cold", "warm", "answer"], "coverage phases")
         e.require(ev.blocks(groups["prepare"], mapping) == [metapage], "planning metapage")
-        plans, total = ev.explain(data.pop(work+".sql"), work)
+        plans, total = ev.explain(data.pop(work+".sql"), work, rows=rows)
         cold = groups["cold"]
         returned = ev.blocks(cold, mapping)
         e.require(total == answer and len(plans) == 2 and plans[0][:2] == (expected, 0)
@@ -117,10 +125,13 @@ def analyze(data, mapping, heap, method, width, smoke):
                   and len(returned) == len(set(returned)) == expected, "buffer coverage")
         e.require(all(r.kind == "A" for r, _, _ in cold), "wrong read path")
         if work == "scan":
-            e.require(sorted(returned) == list(range(222)), "missing heap block")
-            e.require(len(cold) == (222 if width == 8 else 18), "combined operation coverage")
+            e.require(sorted(returned) == list(range(pages)), "missing heap block")
+            if large and width == 128:
+                e.require(any(r.length > 1 for r, _, _ in cold), "missing combined operation")
+            else:
+                e.require(len(cold) == (pages if width == 8 else 18), "combined operation coverage")
         else:
-            e.require(0 in returned and sum(j >= 222 for j in returned) == 2, "index path")
+            e.require(0 in returned and sum(j >= pages for j in returned) == expected-1, "index path")
         workers = sum(other for _, other, _ in cold)
         if method == "sync":
             e.require(not workers, "unexpected worker")
@@ -144,12 +155,13 @@ def analyze(data, mapping, heap, method, width, smoke):
         e.require(list(phases) == ["inject"], "injection phase")
         failed = phases["inject"]
         answer = data.pop(fault+".sql").decode().strip()
-        result["faults"].append(ev.check_fault(fault, failed, mapping, heap, answer))
+        result["faults"].append(ev.check_fault(fault, failed, mapping, heap, answer,
+                                               pages=pages, total=expected_sum))
         phases = events("recover-"+fault)
         e.require(list(phases) == ["recover"], "recovery phase")
         recovered = phases["recover"]
-        e.require(data.pop("recover-"+fault+".sql").strip() == b"8750175000" and
-                  sorted(i for i in ev.blocks(recovered, mapping) if i < 222) == list(range(222)),
+        e.require(data.pop("recover-"+fault+".sql").strip() == str(expected_sum).encode() and
+                  sorted(i for i in ev.blocks(recovered, mapping) if i < pages) == list(range(pages)),
                   "failed recovery")
     if not smoke:
         samples = []

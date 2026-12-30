@@ -1,5 +1,9 @@
 tar xf -
-if test "$binary" = 1; then
+warm_mb=32
+if test -n "${exposure:-}"; then
+    test "$(cat capture)" = A1 && test "$smoke" = 1 && test "$binary" = 1 || exit 1
+    export fixture_rows=400000 fixture_sum=560001400000 warm_mb=64
+elif test "$binary" = 1; then
     test "$(cat capture)" = A1 && test "$smoke" = 1 && test "$stock_only" = 0 || exit 1
 else
     test ! -e capture
@@ -54,7 +58,7 @@ scan="SELECT sum(value) FROM fixture"
 if test "$stock_only" = 0; then
     for work in point scan; do
         query=${!work}
-        start "$work" observed 32
+        start "$work" observed "$warm_mb"
         step prepare
         {
             echo "PREPARE probe AS $query;"
@@ -87,7 +91,7 @@ if test "$stock_only" = 0; then
             fi
             test -n "$ANDAR_BLOCK"
         fi
-        start "$fault" observed 32
+        start "$fault" observed "$warm_mb"
         step inject
         prefix=""
         if test "$fault" = cancel; then prefix="SET statement_timeout='100ms';"; fi
@@ -99,14 +103,16 @@ if test "$stock_only" = 0; then
         fi
         stop
         unset ANDAR_FAULT ANDAR_BLOCK
-        start "recover-$fault" observed 32
+        start "recover-$fault" observed "$warm_mb"
         step recover
         sql -c "$scan" > "results/recover-$fault.sql"
         stop
     done
 fi
 
-if test "$smoke" = 0; then
+if test -n "${exposure:-}"; then
+    run_exposure
+elif test "$smoke" = 0; then
     pairs=6
     last=8
     if test "$stock_only" = 1; then

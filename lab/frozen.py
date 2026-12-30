@@ -33,7 +33,7 @@ def unpack(path):
     return files
 
 
-def inspect(files, method):
+def inspect(files, method, *, rows=50000):
     names = {"checks", "cluster", "map", "method"}
     cluster = files["cluster"].decode().strip()
     e.require(cluster.isdecimal() and files["method"].decode().strip() == method, "identity")
@@ -78,7 +78,7 @@ def inspect(files, method):
             node = plan if workload == "point" else plan["Plans"][0]
             e.require(node["Relation Name"] == "fixture" and
                       (node["Node Type"], node["Actual Rows"]) ==
-                      (("Index Scan", 1) if workload == "point" else ("Seq Scan", 50000)), "SQL plan")
+                      (("Index Scan", 1) if workload == "point" else ("Seq Scan", rows)), "SQL plan")
             plans.append(dict(workload=workload, phase=phase, resident=len(blocks),
                               hits=plan["Shared Hit Blocks"], reads=plan["Shared Read Blocks"]))
     e.require(set(files) == names and observed, "unexpected or empty export")

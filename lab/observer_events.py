@@ -20,7 +20,7 @@ def decode(raw, counter):
     while offset < len(raw):
         if raw.startswith(b"STEP ", offset):
             end = raw.find(b"\n", offset, offset+32)
-            e.require(end > offset+5 and raw[offset+5:end].isalpha(), "step marker")
+            e.require(end > offset+5 and raw[offset+5:end].isalnum(), "step marker")
             lines.append(raw[offset:end+1])
             offset = end+1
             continue
@@ -123,7 +123,7 @@ def blocks(events, mapping):
     return [mapping[r.target()[:4]][0]+r.start+i for r, _, _ in events for i in range(r.done)]
 
 
-def check_fault(name, events, mapping, heap, answer):
+def check_fault(name, events, mapping, heap, answer, *, pages=222, total=8750175000):
     faults = [(i, r) for i, (r, _, flag) in enumerate(events) if flag]
     e.require(len(faults) == 1, "fault coverage")
     i, fault = faults[0]
@@ -133,8 +133,8 @@ def check_fault(name, events, mapping, heap, answer):
         tail = range(fault.start+fault.done, fault.start+fault.length)
         later = blocks(events[i+1:], mapping)
         e.require(fault.status == 2 and fault.done == 1 and all(later.count(j) == 1 for j in tail)
-                  and answer == "8750175000", "unreconciled retry")
-        e.require(sorted(j for j in blocks(events, mapping) if j < 222) == list(range(222)),
+                  and answer == str(total), "unreconciled retry")
+        e.require(sorted(j for j in blocks(events, mapping) if j < pages) == list(range(pages)),
                   "partial scan coverage")
     elif name == "error":
         e.require(fault.status == 4 and answer == "58030:", "I/O error")
@@ -144,7 +144,7 @@ def check_fault(name, events, mapping, heap, answer):
                 terminal=len(events), returned=sum(r.done for r, _, _ in events))
 
 
-def explain(raw, work):
+def explain(raw, work, *, rows=50000):
     docs = list(visibility.documents(raw))
     result = []
     for doc in docs[:-1]:
@@ -153,7 +153,7 @@ def explain(raw, work):
             node = plan if work == "point" else plan["Plans"][0]
             e.require(node["Relation Name"] == "fixture" and
                       (node["Node Type"], node["Actual Rows"]) ==
-                      (("Index Scan", 1) if work == "point" else ("Seq Scan", 50000)), "plan")
+                      (("Index Scan", 1) if work == "point" else ("Seq Scan", rows)), "plan")
             result.append((plan["Shared Read Blocks"], plan["Shared Hit Blocks"],
                            round(doc[0]["Execution Time"]*1000)))
     return result, docs[-1]
