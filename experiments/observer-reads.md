@@ -269,3 +269,70 @@ The `control` object holds the six primary checks. The `supported`
 field in the stock report refers to the original joint rule. The
 window analysis consumes verified reports and cannot validate the
 raw capture by itself.
+
+### Control result
+
+**The prediction failed all six checks.** Removing recorded overlap
+did not remove the CPU gap. The ordered ranges matched across the
+two limits on all 64 reference scans. Every reference scan at every
+limit had at most one open read. A second decoder on the controller
+reproduced all 256 sequences, which also matched the earlier run
+at the corresponding limit and scan. This still leaves open how much
+processing happened between starting a read and needing its result.
+
+The new capture (`8800e69`) passed preflight, exposure and histogram
+gates. It retained 1,536 untimed stock scans, 144 clean receipts,
+1,306 host samples (maximum gap 216 ms), 240 boundaries, no new
+workers and no recorded throttles. All changes below compare 128
+with 24 KiB **within the new run**. Each row has four pairs in
+balanced order. A pass required every magnitude to be below 10%.
+
+| Profile | Read calls | Voluntary switches | Scheduled CPU | Within margin |
+|---|---:|---:|---:|---:|
+| Stream | +40.50% | +76.35% | +34.63% | 0/3 |
+| Cold | +40.24% | +75.73% | +38.14% | 0/3 |
+
+CPU rose in all eight controls. The median paired increase was
+35.63% overall, 33.89% in scans 1–8 and 35.97% in scans 9–32.
+Involuntary switches totalled 42 versus 1,498 in the first window
+and 79 versus 580 later. Returned bytes increased 0.44%, kernel
+ticks 72.16% and user ticks 9.54%.
+
+| Role | Calls | Voluntary switches | Scheduled CPU | Kernel ticks |
+|---|---:|---:|---:|---:|
+| Backend | +653.03% | +648.95% | +18.01% | +29.49% |
+| I/O workers | +0.01% | +0.03% | +83.53% | +134.16% |
+
+For scale, the median backend recorded 5,383 versus 41,266.5
+voluntary switches per 32 stream scans and 6,262 versus 46,448.5
+per 32 cold scans. The worker call counts barely changed. This
+suggests looking at **when the backend waits for a result** and what
+work the worker performs during handoff. A context switch alone
+does not identify the wait site. Stock request overlap was never
+observed directly. Neither the number of requests nor overlap
+between requests in the reference suffices to predict CPU.
+
+The original secondary rule still passed. All 16 pairs with fewer
+reference completions cleared the three thresholds. The median
+paired CPU change was −55.04% at 8 → 16 KiB and −28.12% at 16 → 24
+KiB. None of the eight 24 → 128 KiB pairs cleared the thresholds.
+These are diagnostics on a synthetic fixture. Keep the existing
+settings, timing gate and hold on 7c.
+
+The guest replayed the journal twice. The ARM64 verifier at
+`6b9d4bd` matched both replays, the external transcript and the
+independent endpoint recount. It rejected altered settings, counts,
+verdict and transcript. The controller reproduced all six margin
+checks using exact ratios and matched the decision file. Report
+SHA-256 values include the final LF. Windows is the output without
+`--control`, Decision includes it.
+
+| Report | SHA-256 |
+|---|---|
+| Stock | `4fc9f924fb7034941affc571e812255f256218cf737181882d4cef442fd0d467` |
+| Width | `957940dcc3700b51dd786addcbcf24b8ad3ca6e64b3b074c53b1650f5441f10f` |
+| Preflight | `391f8ddf878b75fa098171fe27a4d2e4dc7d6e63d921a3d0876460799e2e06df` |
+| Independent | `dcba72e98c08530c12cb6908caca799cd7cc0284aa6bca5b0c710ba0e4b08413` |
+| Windows | `ec11c07947ebdd8175612ffa8bfd44062106d9c77cf40f91b6494088b0a17c77` |
+| Overlap | `3e541a03adacca375fc602b293d9c09efb872ddcc3ae0dd0cbcedf545800ae3a` |
+| Decision | `8c221ab834d3d2f78efbc04db6f40666131f815f72343a35301e8590299a2045` |

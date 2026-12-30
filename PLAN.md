@@ -71,7 +71,7 @@ and next check here when evidence changes.
 | Storage | 7a | Verified | Read frozen pages byte for byte |
 | Storage | 7b | Verified | Trace coverage passed, timing failed |
 | Storage | 7b.1 | Verified | Binary replay passed. Five of twelve stock pairs failed |
-| Storage | 7b.2 | Open | [Read calls and CPU](experiments/observer-reads.md#result) fell together in 16 pairs. Request count alone cannot explain the controls. SQL timing and observer cost remain unqualified |
+| Storage | 7b.2 | Open | [CPU gap persisted without recorded overlap](experiments/observer-reads.md#control-result). Check backend waits. SQL timing and observer cost remain unqualified |
 | Storage | 7c | Blocked | Qualify a cheaper observer before forwarding |
 | Storage | 7d–e | Planned | Shadow reads and review |
 | Platform | E1–3 | Verified | Local recovery and private pool |

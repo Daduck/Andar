@@ -53,6 +53,10 @@ in all 16 pairs where the reference combined more pages per read.
 At 128 versus 24 KiB, the reference read the same ranges in the
 same order. Overlap disappeared and stock CPU rose 31.32% at the
 median. Request count alone cannot explain this difference.
+In the [single-I/O control](experiments/observer-reads.md#control-result)
+neither reference showed overlap, yet CPU rose in all eight
+24 to 128 KiB pairs. More work shifted to the kernel even though
+I/O worker call counts barely changed.
 SQL timing and observer cost remain unqualified.
 
 The [5b model](experiments/object-results.md) compared 10, 100 and 1,000

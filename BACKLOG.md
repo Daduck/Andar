@@ -262,8 +262,15 @@ and diagnosis. The performance target remains unresolved across depths.
       All 16 pairs with fewer reference completions cleared all
       three thresholds, even after excluding the first eight scans.
       The eight controls exposed a difference in request overlap.
-- [ ] [Check the 24 and 128 KiB controls](experiments/observer-reads.md#single-io-control)
-      with one outstanding I/O allowed and matched ordered ranges.
+- [x] [Check the 24 and 128 KiB controls](experiments/observer-reads.md#control-result)
+      with one outstanding I/O allowed. Ordered ranges matched and
+      overlap disappeared. All six predicted margins failed.
+- [ ] Distinguish submitting a read from waiting for its result.
+      At 24 and 128 KiB count immediate results and actual waits
+      separately, including wakeups, missing events and worker starts.
+      First validate the counters against known waited and already
+      completed requests. Require the same ordered ranges and answers.
+      Compare with stock process counters in a separate untimed run.
 - [ ] Design a separate stock timing control without the added client
       pause. Retain the original 5% rule and host activity checks.
       Keep forwarding on hold under

@@ -104,6 +104,14 @@ append order or treat a configured limit as an observed read size.
 Process counters belong to the entire interval, including newly
 observed workers. Keep backend and worker contributions separate.
 
+The [single-I/O control](../../experiments/observer-reads.md#control-result)
+also rules out using observed overlap as a sufficient predictor.
+All eight stock CPU increases persisted with zero overlap in the
+matched reference. A read may finish before the backend needs it
+even when no other request is open. Require separate evidence of
+backend waits before attributing the difference to coordination.
+Neither switch counts nor a completed request prove that wait.
+
 * Backend counters and resident sets miss identities, ordering or
   outcomes. One record at submission cannot distinguish a successful
   read from a short completion, error or cancellation.
