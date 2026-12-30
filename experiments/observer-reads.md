@@ -112,3 +112,30 @@ last reading once. Both reject changed identities, decreasing
 counters and ambiguous starts. A stock member must match every
 page count at its actual limit. Never combine CPU measurements
 across machines or substitute this study for SQL timing.
+
+## Single-I/O control
+
+The first four-width run at concurrency 16 showed a median 31.32%
+CPU increase from 24 to 128 KiB. The instrumented server completed
+the same ordered ranges, but only 24 KiB had overlapping requests.
+Can reducing `effective_io_concurrency` to 1 remove that difference
+in overlap and shrink the CPU gap?
+
+Repeat the entire registered matrix above on one new guest boot,
+including the unchanged counter preflight, workload, limits, orders,
+host checks, two guest replays, independent recount and ARM64 replay.
+Change only the concurrency setting in the reference and stock matrix.
+Keep one attempt and all failures. Before stock capture, additionally
+require that each 24 and 128 KiB reference scan has peak outstanding
+count one, no overlapping starts, and the same ordered ranges at both
+limits. Retain the original histogram and answer gates.
+
+Primary comparison within the new boot only, 128 vs 24 KiB.
+Predict absolute median paired changes below 10% for each of total
+scheduled CPU, read calls and voluntary switches in each profile.
+Use unrounded medians of four pairs per profile. Require all six
+checks. Retain the original joint rule as a secondary diagnostic.
+Show early and later groups and both process roles. Missing gates
+make this control inconclusive. The intervention also changes
+read-ahead and buffer management. Even a pass cannot isolate the
+cost of one wakeup or qualify SQL timing.
