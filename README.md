@@ -15,6 +15,7 @@ pages and a separate PostgreSQL control.
 | Bounded campaigns | Offline runner and [private worker pool](docs/private-pool.md). [Windows and macOS pilot verified](experiments/physical-pilot.md) |
 | Progress website across runs | [Read-only dashboard](docs/progress-website.md#research-dashboard), saved studies and separate live monitors |
 | Private research timeline | [Rebuild and preview E8](docs/private-dashboard.md) with signed changes, reviewed snapshots and three independent machine signals |
+| Presentation and dashboard | [Split deployment](docs/private-dashboard.md#split-deployment) with a static introduction and an owner-only research area |
 
 The [7a check](experiments/frozen-results.md) recovered all 730 exported
 pages from two disposable PostgreSQL 19 clusters through the Rust reader.

@@ -7,6 +7,11 @@ offline for detailed simulation analysis.
 
 ## Research dashboard
 
+In a split deployment the public introduction at `/` links to the
+private `/dashboard/`. All saved studies, scripts and history live
+under that prefix. The separately protected status object stays at
+`/status.json`. See [activation and rollback](private-dashboard.md#split-deployment).
+
 Use one address for the reviewed plan, saved experiments and current
 machine signals. The [dashboard](http://127.0.0.1:8789/) stays separate
 from per-study monitors. The milestone strip records decisions. It is

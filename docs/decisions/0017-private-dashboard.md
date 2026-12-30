@@ -14,10 +14,28 @@ Worker on each refresh would also compete for shared CPU allowance.
 For a live signal, use one small object in a dedicated R2 Standard bucket
 behind the same Access-protected hostname. A specific route without a
 Worker lets the status path reach the bucket. Other paths use the
-assets-only Worker. Require an authenticated owner, no public development
-endpoints, preview URLs or bypass rules, no cached status and no access
-to other buckets. Validate with empty resources before uploading any
+assets-only Worker. Require an authenticated owner for every research
+path. Disable development and preview URLs. Never cache status or allow
+the writer to access other buckets. Validate with empty resources before uploading any
 evidence. Do not change another application's routes or account defaults.
+
+## Separate the presentation from the research
+
+The public surface is one fixed HTML page at exactly `/`. It has no
+scripts, external resources or telemetry. Keep the application on the
+entire hostname and add only an [exact public path](https://developers.cloudflare.com/changelog/post/2026-12-09-access-public-path-overrides/)
+after the split edition is in place. Scoping Access only to `/dashboard`
+would leave the separate bucket route and any legacy paths unprotected.
+Keep the original `/status.json` path to retain the reviewed cache rule
+and single object. Each write requires login challenges on both
+`/dashboard/` and `/status.json`. Remove the exception before any rollback
+to an older edition that served private content at the root.
+
+Keep the long-running controller in the Windows user's session. Recheck
+usage and endpoint configuration at startup and every six hours. Separate
+the local Wrangler usage check from the bucket-scoped upload. The
+[operator guide](../private-dashboard.md#windows-logon) describes the
+limitations of the forecast, login dependency and credential rotation.
 
 North polls the already approved local and SSH probes, projects each
 result under a fixed alias, then replaces one object over HTTPS. This

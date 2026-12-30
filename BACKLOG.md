@@ -21,6 +21,11 @@ Follow the [operator guide](docs/private-dashboard.md) and
       all 39 static paths and the separate status address.
 - [x] Compare two consecutive live samples with independent R2 reads,
       including object metadata, bytes, timestamps and all three hosts.
+- [x] Deploy the split edition behind Access. Test the presentation on
+      mobile and desktop and verify 41 private challenges after release.
+- [x] Register a user logon controller and check the account usage forecast.
+- [ ] Confirm the encrypted writer handoff, automatic restart and exact
+      public root exception with all private paths still protected.
 - [ ] Check a denied signed-in identity and reconcile all owner responses
       against the edition and two consecutive live samples.
 - [ ] Verify a full controller outage, recovery and rollback from another host.

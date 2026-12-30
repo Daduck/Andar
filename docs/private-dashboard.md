@@ -37,6 +37,48 @@ still challenged anonymous readers. The storage readback does not
 establish what the signed-in browser received through the custom domain.
 See the [remaining checks](../BACKLOG.md#e8--private-dashboard).
 
+## Split deployment
+
+Use the [reviewed source sequence](#review-and-rebuild). For a split
+release add `--split` to the final build command. For example, with one
+reviewed projection directory:
+
+```powershell
+$site = python -m lab.edition --split "$private/review.json" "$private/releases" "$source"
+if ($LASTEXITCODE) { throw 'Split edition rejected' }
+python -m lab.preview "$site" "$private/status.json" --port 8791
+```
+
+Run `lab/split-browser.js` with the local Playwright CLI against that
+preview. The presentation must load in one request. The study pages
+and snapshot links must stay under `/dashboard/`. Compare the split
+JSON byte for byte with the corresponding approved edition.
+
+Keep the whole hostname protected while deploying the reviewed split
+build. Follow the [activation checks](#private-activation-and-rollback)
+with the current controller. A legacy writer requires a challenge at
+the root and must be replaced before opening it. Check all private
+paths with the anonymous command below, including both dashboard URL
+forms and the independent status object.
+
+In the existing application under Destinations, use
+[Manage public paths](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/#make-specific-paths-public)
+to add only the exact path `/`. Do not enter `/*` or narrow the Access
+hostname to a subdirectory. Save and run:
+
+```powershell
+python -m lab.access_check "$site" anonymous "$dashboardHost" "$team" --public
+```
+
+Require all challenges and an exact match for the anonymous HTML and
+its content security policy. If any check fails, remove the public path
+and verify the root challenge. Always restore full protection before
+rolling back to an edition that served private content at the root.
+
+On 30 December 2026 the split release kept the original JSON bytes.
+All 41 private paths challenged anonymous requests after deployment.
+This result alone cannot confirm public access to the introduction.
+
 ## Local acceptance
 
 The three physical probes returned CPU, memory, availability and tool
@@ -192,7 +234,8 @@ cannot support zero incremental spend, keep the deployment local.
    Require a dedicated hostname and existing free Access capacity.
 2. Protect the entire hostname with [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/).
    Allow only the approved owner's exact email. Verify the identity
-   provider. No domain-wide grants, bypass rules or alternate endpoints.
+   provider. No domain-wide grants, bypass policies or alternate endpoints.
+   Only a verified split deployment may expose the exact public root.
 3. Before uploading data, test with empty resources. Use a dedicated
    [Standard bucket](https://developers.cloudflare.com/r2/buckets/public-buckets/)
    named `andar-research-status` with its development URL disabled.
@@ -213,7 +256,8 @@ cannot support zero incremental spend, keep the deployment local.
    `budget`. The budget holds Unix seconds `checked` and `until` at most
    24 hours apart, integer `tabs`, booleans `standard` and `static_only`,
    plus `other` with forecast `storage` in bytes, `writes` and `reads`.
-   Both paths must challenge anonymous requests before each write.
+   Both `/dashboard/` and `/status.json` must challenge anonymous requests
+   before each write.
    The [live writer](#live-writer) derives the exact S3 endpoint from
    the reviewed account and pins the bucket and object in code.
    A changed review or expired sample or budget stops the upload.
@@ -254,6 +298,52 @@ python -m lab.relay "$private/sample.json" --live-review "$private/live.json" --
 
 For continuous service use the collector's rotating `status.json`
 and omit `--once`. Stop on loss of protection or budget headroom.
+
+## Windows logon
+
+Use a private installation outside Git, writable only by the controller
+user and administrators. Copy the pinned `lab` package and both
+PowerShell scripts from `bench/dashboard` there. Keep the approved live
+review as `review.json`. Set `controller.json` to an object with absolute
+paths for `python`, `wrangler`, `probes` and `status`. Use the same probe
+settings and status file as the collector. Set the optional `pilot` field
+only to the dedicated directory of a pilot that honors a `stop` file.
+
+1. Run `powershell.exe -NoProfile -File .\controller.ps1 -CheckOnly`
+   from that directory. This uses the local Wrangler session for usage
+   and configuration reads. It neither uploads nor requires the S3 key.
+2. Run `powershell.exe -NoProfile -STA -File .\configure.ps1`. Enter the
+   dedicated Object Read & Write key for the status bucket only. Both
+   fields are protected with Windows current-user encryption in
+   `writer.dpapi`. Never copy it to a worker or put secrets in arguments.
+3. Use a single limited Task Scheduler entry at this user's logon.
+   Set the private directory as the working directory. Run
+   `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -File .\controller.ps1`
+   with overlapping starts disabled and no execution time limit. The
+   local lock also prevents concurrent controllers. The controller
+   checks for an existing collector using the same output before starting
+   one. The first successful replacement upload retires the pilot.
+4. Inspect `controller-state.json` and the served sample. An active task
+   can still be waiting for credentials or an approved review. To pause
+   uploads, create an empty `hold` file. To end supervision, create an
+   empty `stop` file. Neither action kills a separate collector. To
+   rotate the key, hold uploads, move the encrypted file to a private
+   backup, configure the replacement and resume. Verify delivery before
+   revoking the old key and removing its backup.
+
+`lab.usage` uses the existing [Wrangler CLI](https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler)
+(tested with 4.173.1, MIT or Apache-2.0) for the read-only account
+check at startup and every six hours. It counts
+all R2 operations in both classes, doubles the higher of the rolling
+31-day total and 31 times the last day, and doubles the sum of peak
+payload and metadata sizes by bucket. Minimum reserves are 4 GB,
+100,000 writes and one million reads before adding the dashboard budget.
+These are conservative forecasts. Adaptive metrics may lag. The model
+cannot guarantee a spending cap. Missing coverage, an expired login,
+changed endpoints or insufficient margin suspend new writes. Restore
+the approved local login if needed. The controller retries failed
+reviews after 15 minutes. A sleeping or logged-out controller cannot
+publish new samples. The static site remains available.
 
 ## One-off route checks
 
