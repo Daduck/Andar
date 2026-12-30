@@ -22,11 +22,20 @@ missing or unverifiable challenges. All 40 paths subsequently challenged
 anonymous requests before and after the reviewed deployment.
 
 The static build matched all 40 local files including the header file.
-The authenticated HTTPS overview linked 25 snapshots. The 7b page showed
-the six failed stock pairs. With no status object the browser reported
-stale status and three unknown hosts. These checks do not prove that a
-second signed-in identity is denied, that every served byte matches,
-or that the site survives controller loss. See the [remaining checks](../BACKLOG.md#e8--private-dashboard).
+The authenticated HTTPS overview linked 25 findings. All eight study
+pages opened. The displayed JSON for all ten distinct archived snapshots
+matched the SHA-256 digests in their links. The 7b page showed the six
+failed stock pairs. With no status object the browser reported stale
+status and three unknown hosts.
+
+After the live writer started, two consecutive samples taken 60 seconds
+apart were read back independently through the R2 API. Both 761-byte
+objects matched their local samples byte for byte and matched the logged
+digests. Both reported three reachable hosts with fresh readings. R2
+returned JSON with `Cache-Control: private, no-store`. All 40 paths
+still challenged anonymous readers. The storage readback does not
+establish what the signed-in browser received through the custom domain.
+See the [remaining checks](../BACKLOG.md#e8--private-dashboard).
 
 ## Local acceptance
 

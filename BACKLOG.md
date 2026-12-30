@@ -19,9 +19,11 @@ Follow the [operator guide](docs/private-dashboard.md) and
       [initial activation](docs/private-dashboard.md#private-activation-evidence).
 - [x] Verify owner login, the private archive and anonymous challenges on
       all 39 static paths and the separate status address.
+- [x] Compare two consecutive live samples with independent R2 reads,
+      including object metadata, bytes, timestamps and all three hosts.
 - [ ] Check a denied signed-in identity and reconcile all owner responses
       against the edition and two consecutive live samples.
-      Verify a full controller outage, recovery and rollback from another host.
+- [ ] Verify a full controller outage, recovery and rollback from another host.
 
 ## Verified locally
 
