@@ -304,7 +304,8 @@ function render() {
   if (focus) $(focus)?.querySelector("summary").focus({preventScroll:true});
 }
 
-const archived = ["/e6/", "/e7/", "/4g/", "/5a/"].includes(location.pathname);
+const dashboardRoot = new URL(".", document.currentScript.src).pathname;
+const archived = ["e6/", "e7/", "4g/", "5a/"].includes(location.pathname.slice(dashboardRoot.length));
 function health() {
   if (archived) {
     $("health").textContent = failures ? "Unavailable" : refreshed ? "Saved study" : "Loading";
@@ -338,7 +339,7 @@ async function refresh() {
       for (const id of ["activity","progress","log"]) $(id).hidden = Boolean(compact || (searches.length && !data.length));
       const links = document.querySelectorAll("nav a");
       if (archived) {
-        links[0].href = "/";
+        links[0].href = dashboardRoot;
         links[0].textContent = "Dashboard";
         links[0].className = "homeLink";
         if (native.length && !snapshot.pools?.length) {

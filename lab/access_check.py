@@ -8,13 +8,33 @@ from . import dashboard, edition, preview, relay
 
 
 def anonymous(site, host, team):
-    paths = ["/", "/status.json", *sorted(preview.routes(site).keys() - {"/"})]
+    routes = preview.routes(site)
+    start = "/dashboard/" if "/dashboard/" in routes else "/"
+    paths = [start, "/status.json", *sorted(routes.keys() - {start, "/"})]
+    if start != "/":
+        paths.append("/dashboard")
     for path in paths:
         try:
             relay.access_check(host, team, path)
         except (ValueError, OSError, http.client.HTTPException):
             raise ValueError(f"Access challenge missing or unverifiable at {path}") from None
     return len(paths)
+
+
+def public_page(site, host):
+    relay.check_host(host)
+    routes = preview.routes(site)
+    if "/dashboard/" not in routes:
+        raise ValueError("split edition required")
+    conn = http.client.HTTPSConnection(host, timeout=8)
+    try:
+        conn.request("GET", "/", headers={"Cache-Control": "no-store"})
+        res = conn.getresponse()
+        if (res.status != 200 or res.read(len(routes["/"])+1) != routes["/"]
+                or res.getheader("Content-Security-Policy") != dashboard.public_policy(routes["/"])):
+            raise ValueError("public edition unavailable or changed")
+    finally:
+        conn.close()
 
 
 def reader(site, status, host=None, port=None):
@@ -44,6 +64,7 @@ if __name__ == "__main__":
     public = modes.add_parser("anonymous", help="Require a challenge on every path")
     public.add_argument("host")
     public.add_argument("team")
+    public.add_argument("--public", action="store_true", help="Also verify the signed-out landing page")
     private = modes.add_parser("reader", help="Write a private Playwright check offline")
     private.add_argument("status", type=Path)
     private.add_argument("output", type=Path)
@@ -53,6 +74,9 @@ if __name__ == "__main__":
     args = cli.parse_args()
     if args.mode == "anonymous":
         print("Anonymous challenges:", anonymous(args.site, args.host, args.team))
+        if args.public:
+            public_page(args.site, args.host)
+            print("Public page verified")
     else:
         code = reader(args.site, args.status, args.host, args.port)
         with args.output.open("x", encoding="utf-8") as out:

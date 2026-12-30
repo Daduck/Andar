@@ -1,5 +1,6 @@
 """Read-only study index. Only serve reviewed, hash-pinned projections."""
 import argparse
+import base64
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
@@ -141,6 +142,13 @@ def status(studies, sample):
                            checked=at if fresh else None, peers=peers)).encode()
 
 
+def public_policy(page):
+    styles = page.split(b"<style>")[1].split(b"</style>")[0]
+    pin = base64.b64encode(hashlib.sha256(styles).digest()).decode()
+    return (f"default-src 'none'; style-src 'sha256-{pin}'; img-src data:; "
+            "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+
+
 class Reader(BaseHTTPRequestHandler):
     def do_GET(self):
         srv = self.server
@@ -160,7 +168,12 @@ class Reader(BaseHTTPRequestHandler):
             data = srv.studies[self.path]
             suffix = ".html" if self.path.endswith("/") else Path(self.path).suffix
             mime = MIME.get(suffix, mime)
-        elif "/history.json" in srv.studies:
+        elif "/dashboard/" in srv.studies and self.path == "/dashboard":
+            self.send_response(308)
+            self.send_header("Location", "/dashboard/")
+            self.end_headers()
+            return
+        elif "/history.json" in srv.studies or "/dashboard/" in srv.studies:
             return self.send_error(404)
         elif self.path == "/roadmap.json":
             data = roadmap()
@@ -182,8 +195,11 @@ class Reader(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Fresh", "1")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; object-src 'none'; "
-                         "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        policy = ("default-src 'self'; object-src 'none'; frame-ancestors 'none'; "
+                  "base-uri 'none'; form-action 'none'")
+        if self.path == "/" and "/dashboard/" in srv.studies:
+            policy = public_policy(data)
+        self.send_header("Content-Security-Policy", policy)
         self.end_headers()
         self.wfile.write(data)
 

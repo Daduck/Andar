@@ -17,10 +17,14 @@ class RelayTests(unittest.TestCase):
     def test_require_protected_origin_and_status(self, client):
         response = client.return_value.getresponse.return_value
         response.status = 302
-        response.getheader.return_value = "https://example.cloudflareaccess.com/cdn-cgi/access/login/lab"
+        response.getheader.return_value = "https://example.cloudflareaccess.com/cdn-cgi/access/login/lab.example.org"
         relay.guard(self.review(), 2)
-        self.assertEqual(client.return_value.request.call_count, 2)
-        response.getheader.return_value = "https://example.cloudflareaccess.com.invalid/cdn-cgi/access/login/lab"
+        self.assertEqual([c.args[1] for c in client.return_value.request.call_args_list],
+                         ["/dashboard/", "/status.json"])
+        response.getheader.return_value = "https://example.cloudflareaccess.com/cdn-cgi/access/login/other"
+        with self.assertRaises(ValueError):
+            relay.guard(self.review(), 2)
+        response.getheader.return_value = "https://example.cloudflareaccess.com.invalid/cdn-cgi/access/login/lab.example.org"
         with self.assertRaises(ValueError):
             relay.guard(self.review(), 2)
         response.status = 200

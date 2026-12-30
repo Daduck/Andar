@@ -1,5 +1,7 @@
 "use strict";
 
+const dashboardRoot = new URL(".", document.currentScript.src).pathname;
+const studyPath = location.pathname.slice(dashboardRoot.length);
 const $ = id => document.getElementById(id);
 function el(tag, text, cls) {
   const node = document.createElement(tag);
@@ -81,7 +83,7 @@ function catalog(ids) {
   const items = studies.filter(([id])=>ids.includes(id));
   $("list").replaceChildren(...items.map(([id,title,info])=>{
     const link = el("a",undefined,"row");
-    link.href = "/"+id+"/";
+    link.href = dashboardRoot+id+"/";
     const detail = el("div");
     detail.append(el("b",title),el("small",info));
     link.append(el("strong",id.startsWith("e") ? id.toUpperCase() : id), detail);
@@ -89,7 +91,7 @@ function catalog(ids) {
   }));
 }
 async function milestones() {
-  const rows=await read("/roadmap.json");
+  const rows=await read(dashboardRoot+"roadmap.json");
   $("milestone").textContent=rows.filter(r=>r[2]==="Active")
     .map(([track,id,,detail])=>track+" · "+id+" · "+detail).join(" · ");
   for (const track of ["Storage","Platform"]) {
@@ -103,7 +105,7 @@ async function milestones() {
   }
 }
 async function historyView() {
-  const events=await read("/history.json");
+  const events=await read(dashboardRoot+"history.json");
   if (!events.length) return;
   $("history").hidden=false;
   const filter=$("layer");
@@ -113,7 +115,7 @@ async function historyView() {
     $("timeline").replaceChildren(...rows.map(e=>{
       const item=el("div",undefined,"finding");
       const source=el("a",e.key.toUpperCase()+" · "+e.layer);
-      source.href="/"+e.key+"/";
+      source.href=dashboardRoot+e.key+"/";
       const what=el("div");
       what.append(source,el("small",e.day));
       const info=el("div");
@@ -122,7 +124,7 @@ async function historyView() {
       if(e.band) result.append(metric("",e.band));
       result.append(el("small",[e.value,e.verdict].filter(Boolean).join(" · ")));
       const archive=el("a","Snapshot");
-      archive.href="/history/"+e.key+"/"+e.source+".json";
+      archive.href=dashboardRoot+"history/"+e.key+"/"+e.source+".json";
       archive.download=e.key+"-"+e.day+".json";
       what.append(archive);
       item.append(what,info,result);
@@ -161,7 +163,7 @@ async function overview() {
       timer=setTimeout(check,Math.min(300000,30000*2**Math.min(4,failures)));
     }
   }
-  const route=()=>{if(location.hash==="#workers") location.replace("/5a/#workers");};
+  const route=()=>{if(location.hash==="#workers") location.replace(dashboardRoot+"5a/#workers");};
   route();
   window.addEventListener("hashchange",route);
   catalog(studies.map(s=>s[0]));
@@ -382,9 +384,9 @@ async function evidence(key) {
   const data = await read("./progress.json");
   ({"5c":ioResults,"7a":pageResults,"7b":visibilityResults})[key](data.cells,data.observer,data.followup,data.exposure);
 }
-if (["/5c/","/7a/","/7b/"].includes(location.pathname)) {
-  evidence(location.pathname.slice(1,-1)).catch(()=>{$("context").textContent="Study unavailable. Reload to retry.";});
-} else if (location.pathname==="/5b/") {
+if (["5c/","7a/","7b/"].includes(studyPath)) {
+  evidence(studyPath.slice(0,-1)).catch(()=>{$("context").textContent="Study unavailable. Reload to retry.";});
+} else if (studyPath==="5b/") {
   model().catch(()=>{$("receipt").textContent="Study unavailable. Reload to retry.";});
 } else {
   overview();

@@ -43,6 +43,34 @@ class AccessTests(unittest.TestCase):
         self.assertEqual(conn.close.call_count, 3)
 
     @patch("lab.relay.http.client.HTTPSConnection")
+    def test_only_the_reviewed_landing_page_can_be_public(self, client):
+        private = {f.relative_to(self.site).as_posix():f.read_bytes()
+                   for f in self.site.rglob("*") if f.is_file()}
+        split = edition.split_site(private)
+        site = edition.install(split, self.site.parent)
+        routes = check.preview.routes(site)
+        self.assertTrue(all(path == "/" or path.startswith("/dashboard/") for path in routes))
+        page = routes["/"]
+        self.assertNotIn(b"<script", page)
+        self.assertNotIn(b"status.json", page)
+        self.assertIn(b'href="/dashboard/"', page)
+        with patch.object(check.relay, "access_check") as challenge:
+            check.anonymous(site, HOST, TEAM)
+            self.assertEqual({c.args[2] for c in challenge.call_args_list},
+                             (routes.keys()-{"/"}) | {"/status.json", "/dashboard"})
+        response = client.return_value.getresponse.return_value
+        response.status = 200
+        response.read.return_value = page
+        response.getheader.return_value = dashboard.public_policy(page)
+        check.public_page(site, HOST)
+        response.read.return_value = routes["/dashboard/"]
+        with self.assertRaises(ValueError):
+            check.public_page(site, HOST)
+        for extra in ({"history.json":b"old"}, {"index.html":b"private"}):
+            with self.assertRaises(ValueError):
+                check.preview.routes(edition.install({**split, **extra}, self.site.parent))
+
+    @patch("lab.relay.http.client.HTTPSConnection")
     def test_validate_before_network(self, client):
         for host, team in [(HOST+":443", TEAM), (HOST, "user@"+TEAM), ("https://"+HOST, TEAM)]:
             with self.assertRaises(ValueError):

@@ -8,20 +8,25 @@ from . import dashboard as d, edition
 
 def routes(root):
     checks, result = {}, {}
-    allowed = {"index.html", "_headers", "history.json", "roadmap.json"}
+    allowed = {"index.html", "history.json", "roadmap.json"}
     allowed.update(s[1:] for s in d.ASSETS)
     allowed.update(f"{s}/{name}" for s in d.STUDIES for name in ("progress.json", "index.html"))
+    prefix = "dashboard/" if (root/"dashboard").is_dir() else ""
+    allowed = {prefix+name for name in allowed} | {"index.html", "_headers"}
     for source in root.rglob("*"):
         path = source.relative_to(root).as_posix()
         d.require(not source.is_symlink())
         if not source.is_file():
             continue
-        d.require(path in allowed or re.fullmatch(r"history/[a-z0-9]+/[a-f0-9]{64}\.json", path))
+        d.require(path in allowed or re.fullmatch(prefix+r"history/[a-z0-9]+/[a-f0-9]{64}\.json", path))
         data = source.read_bytes()
         checks[path] = edition.digest(data)
         if path != "_headers":
             result["/"+path.removesuffix("index.html")] = data
     d.require(allowed <= checks.keys() and root.name == edition.digest(edition.encode(checks)))
+    if prefix:
+        for path, data in edition.split_site({}).items():
+            d.require(checks[path] == edition.digest(data))
     return result
 
 

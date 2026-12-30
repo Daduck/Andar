@@ -14,7 +14,8 @@ async page => {
       const cache = (res.headers.get("Cache-Control") || "").toLowerCase().split(",").map(s => s.trim());
       if (res.status !== 200 || res.url !== origin + path ||
           !(type === mime || (mime === "text/javascript" && type === "application/javascript")) ||
-          !cache.includes("no-store") || (location.protocol === "https:" && !cache.includes("private"))) {
+          (path === "/" && expected["/dashboard/"] ? !cache.includes("no-cache") && !cache.includes("no-store") :
+           !cache.includes("no-store") || (location.protocol === "https:" && !cache.includes("private")))) {
         throw Error("Unexpected response at " + path);
       }
       const bytes = await crypto.subtle.digest("SHA-256", await res.arrayBuffer());

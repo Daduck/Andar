@@ -244,6 +244,22 @@ def package(roots, approval):
     return files
 
 
+def split_site(files):
+    """Only the fixed presentation page can occupy the public path."""
+    page = asset("public.html")
+    headers = ("/\n  Content-Security-Policy: " + d.public_policy(page) +
+               "\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n"
+               "  Cache-Control: no-cache\n\n/dashboard" + HEADERS)
+    site = {"index.html":page, "_headers":headers.encode()}
+    for path, data in files.items():
+        if path == "_headers":
+            continue
+        if path.endswith(".html"):
+            data = data.replace(b'href="/', b'href="/dashboard/').replace(b'src="/', b'src="/dashboard/')
+        site["dashboard/"+path] = data
+    return site
+
+
 def install(files, out):
     checks = {name:digest(raw) for name, raw in files.items()}
     release = digest(encode(checks))
@@ -278,6 +294,7 @@ def candidate(source, dates):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--split", action="store_true", help="Mount private files under /dashboard/")
     cli.add_argument("--candidate", action="store_true",
                      help="Read dates instead of approvals and write a new draft for review")
     cli.add_argument("review", type=Path)
@@ -290,4 +307,5 @@ if __name__ == "__main__":
         with args.out.open("xb") as file:
             file.write(encode(draft))
     else:
-        print(install(package(args.sources, records), args.out))
+        files = package(args.sources, records)
+        print(install(split_site(files) if args.split else files, args.out))

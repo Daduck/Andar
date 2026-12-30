@@ -29,7 +29,7 @@ def access_check(host, team, path):
         res = conn.getresponse()
         redirect = urlsplit(res.getheader("Location", ""))
         if (res.status not in (302, 303, 307) or redirect.scheme != "https"
-                or redirect.netloc != team or not redirect.path.startswith("/cdn-cgi/access/login/")):
+                or redirect.netloc != team or redirect.path != "/cdn-cgi/access/login/"+host):
             raise ValueError("Access challenge missing")
     finally:
         conn.close()
@@ -42,7 +42,7 @@ def guard(review, now):
     if (not all(review[k] is True for k in ("access", "no_cache", "private_routes"))
             or not re.fullmatch(r"[a-f0-9]{32}", review["account"])):
         raise ValueError("access review missing")
-    for path in ("/", "/status.json"):
+    for path in ("/dashboard/", "/status.json"):
         access_check(review["host"], review["team"], path)
 
 
