@@ -55,6 +55,8 @@ def read_studies(root):
                 fields.add("followup")
                 if data.get("followup"):
                     fields.add("exposure")
+                    if data.get("exposure"):
+                        fields.add("guest")
         elif STUDIES[key] != "cells":
             fields.update(("campaigns", "searches"))
         if (data.get("version") != 1 or not data.get(STUDIES[key]) or data.keys()-fields

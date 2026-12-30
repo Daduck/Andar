@@ -73,6 +73,17 @@ and UTC review date. Verify the 24 differences, per-scan ranges and
 untimed replay counts. Append this reviewed source after 7b.1. Both
 sets of controls share the 7b page and retain separate historical JSON.
 
+For the [independent guest](../experiments/observer-widths.md#independent-guest-control)
+append `--guest runs/guest/stock runs/guest/million 2026-12-30` using
+the actual UTC review date. Keep the same binary reference and all
+earlier inputs. First check the host activity log and the guest's exit
+and shutdown records. Only use uninterrupted timing evidence. The export
+replays both guest journals, compares their build metadata and checks the
+raw request lengths and SQL times independently. Review the 24 absolute
+differences and the per-scan matches against the guest's own reference.
+Keep this finding separate from the 400,000-row control and preserve the
+older pinned sources in order. Never copy a guest bundle into the site.
+
 Inspect the three exported JSON files. After review, copy them beside
 the other approved projections and pin their exact bytes under keys
 `5c`, `7a` and `7b`. Never serve the source archives, file maps,

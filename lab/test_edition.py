@@ -66,6 +66,40 @@ class EditionTests(unittest.TestCase):
                 (Path(folder)/"page").write_bytes(b"test"+newline)
                 self.assertEqual(ed.asset("page"), b"test\n")
 
+    def test_guest_keeps_earlier_control_separate(self):
+        def study(heap, floor):
+            rows = self.followup()
+            for cell in rows["cells"]:
+                profile = dict(noise=cell.pop("noise"), matched=cell.pop("matched"),
+                               low=heap, high=heap, observed=heap)
+                cell.update(stream=dict(profile, low=floor), cold=profile)
+            return rows
+
+        before = dict(observer=[1], followup=self.followup(), exposure=study(1770, 1328))
+        guest = study(4425, 3319)
+        guest["day"] = "2026-12-31"
+        guest["cells"][0]["stream"]["matched"] = [False, True, True]
+        after = dict(before, guest=guest)
+        record = dict(pins={}, shapes={}, dates={"7b": "2026-12-29"})
+        with patch.dict(ed.d.STUDIES, {"7b": "cells"}, clear=True), \
+                patch.object(ed, "review", side_effect=[{"7b": r} for r in (before, after, after)]), \
+                patch.object(ed, "timeline", return_value=[]):
+            files = ed.package([None]*3, [record]*3)
+        events = ed.strict(files["history.json"])
+        self.assertEqual(len(events), 6)
+        self.assertEqual(events[0]["value"], "9 of 24 pairs failed")
+        self.assertIn("Independent guest", events[0]["title"])
+        self.assertEqual(events[2]["value"], "8 of 24 pairs failed")
+        for event, expected in zip(events, [after]*2+[before]*4):
+            self.assertEqual(event["source"], ed.digest(ed.encode(expected)))
+        guest["cells"][0]["stream"]["low"] = 3318
+        args = (guest, "2026-12-30", "test")
+        events = ed.observer_updates(*args, sustained=True, guest=True)
+        self.assertIn("Insufficient reads", events[0]["verdict"])
+        guest["cells"][0]["stream"]["high"] = 4426
+        with self.assertRaises(ValueError):
+            ed.observer_updates(*args, sustained=True, guest=True)
+
     def test_strict_input(self):
         for raw in (b'{"v":1,"v":2}', b'{"cpu":NaN}'):
             with self.assertRaises(ValueError):

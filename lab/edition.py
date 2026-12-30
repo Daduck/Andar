@@ -148,7 +148,10 @@ def failed_pairs(row):
     return sum(n > 5 or not matched for n, matched in zip(row["noise"], row["matched"]))
 
 
-def observer_updates(followup, original_day, source, *, sustained=False):
+def observer_updates(followup, original_day, source, *, sustained=False, guest=False):
+    if guest and not sustained:
+        raise ValueError("guest requires sustained reads")
+    heap, minimum = (4425, 3319) if guest else (1770, 1328)
     if set(followup) != {"day", "cells"}:
         raise ValueError("follow-up fields")
     day, rows = followup["day"], followup["cells"]
@@ -168,10 +171,10 @@ def observer_updates(followup, original_day, source, *, sustained=False):
         if not sustained:
             failures += failed_pairs(row)
             continue
-        for key, floor in (("stream", 1328), ("cold", 1770)):
+        for key, floor in (("stream", minimum), ("cold", heap)):
             profile = row[key]
             if (set(profile) != {"noise", "matched", "low", "high", "observed"} or
-                    any(type(profile[k]) is not int or not 0 <= profile[k] <= 1770
+                    any(type(profile[k]) is not int or not 0 <= profile[k] <= heap
                         for k in ("low", "high", "observed")) or profile["low"] > profile["high"]):
                 raise ValueError("read exposure")
             exposed &= min(profile["low"], profile["observed"]) >= floor
@@ -179,6 +182,9 @@ def observer_updates(followup, original_day, source, *, sustained=False):
     common = dict(key="7b", day=day, source=source, band=None)
     study = "7b.2" if sustained else "7b.1"
     workload = "32 scans · stream and cold" if sustained else "64 scans"
+    if guest:
+        study = "7b.2 · Independent guest"
+        workload = "1 million rows · 16 MiB · match every scan"
     verdict = "Unstable" if failures else "Stable"
     if not exposed:
         verdict += " · Insufficient reads"
@@ -220,6 +226,13 @@ def package(roots, approval):
             if key == "7b" and "followup" in study:
                 base = study.copy()
                 source_id = fingerprint
+                if "guest" in base:
+                    guest = base.pop("guest")
+                    if ("guest", fingerprint) not in known:
+                        events.extend(observer_updates(guest, base["exposure"]["day"], source_id,
+                                                       sustained=True, guest=True))
+                        known.add(("guest", fingerprint))
+                    fingerprint = digest(encode(base))
                 if "exposure" in base:
                     newer = base.pop("exposure")
                     if ("7b.2", fingerprint) not in known:

@@ -44,10 +44,19 @@ def followup_view(journal, control, binary, day):
     return dict(day=day, cells=rows)
 
 
-def exposure_view(prior, stock, check, day):
+def exposure_view(prior, stock, check, day, *, guest=False):
     e.require(date.fromisoformat(day).isoformat() == day, "review date")
-    controls = exposure.study(Path(stock), Path(prior), "stock")
-    checks = exposure.study(Path(check), Path(prior), "check")
+    if guest:
+        from bench.observer import check_stock, check_widths
+        e.require(pressure.read(Path(stock)/"build.json") == pressure.read(Path(check)/"build.json"),
+                  "different guest builds")
+        controls = exposure.study(Path(stock), Path(prior), "million-stock", widths_root=Path(check))
+        checks = exposure.study(Path(check), Path(prior), "million")
+        check_widths.check(Path(check), checks)
+        check_stock.check(Path(stock), controls, checks)
+    else:
+        controls = exposure.study(Path(stock), Path(prior), "stock")
+        checks = exposure.study(Path(check), Path(prior), "check")
     rows = []
     for cell, trace in zip(controls["cells"], checks["cells"], strict=True):
         row = dict(method=cell["method"], width=cell["width"], records=trace["records"],
@@ -55,15 +64,19 @@ def exposure_view(prior, stock, check, day):
         for key in exposure.PROFILES:
             pairs = cell[key]
             reads = [r for pair in pairs for m in pair["members"] for r in m["profile"]]
-            row[key] = dict(noise=[p["noise"] for p in pairs], matched=[p["matched"] for p in pairs],
-                            low=min(reads), high=max(reads), observed=min(trace[key]["profile"]))
+            observed = trace["buffers"]["16"] if guest else trace
+            match = "same_scans" if guest else "matched"
+            row[key] = dict(noise=[p["noise"] for p in pairs], matched=[p[match] for p in pairs],
+                            low=min(reads), high=max(reads), observed=min(observed[key]["profile"]))
         rows.append(row)
     return dict(day=day, cells=rows)
 
 
-def export(io, width, pages, original, prepared, directory, journal=None, followup=None, sustained=None):
+def export(io, width, pages, original, prepared, directory, journal=None, followup=None,
+           sustained=None, guest=None):
     e.require(not followup or journal, "7b.1 requires the original journal")
     e.require(not sustained or followup, "7b.2 requires the binary reference")
+    e.require(not guest or sustained, "guest control requires the earlier 7b.2 study")
     digest, baseline = metrics(io)
     other, follow = metrics(width, True)
     e.require(digest == other, "different fixtures")
@@ -80,6 +93,8 @@ def export(io, width, pages, original, prepared, directory, journal=None, follow
         extra["followup"] = followup_view(journal, *followup)
     if sustained:
         extra["exposure"] = exposure_view(followup[1], *sustained)
+    if guest:
+        extra["guest"] = exposure_view(followup[1], *guest, guest=True)
     directory.mkdir(exist_ok=False, parents=True)
     for name, cells in (("5c", baseline+follow), ("7a", forks), ("7b", counters)):
         data = dict(version=1, cells=cells)
@@ -95,6 +110,8 @@ if __name__ == "__main__":
                         help="7b.1 journals and their UTC review date")
     parser.add_argument("--sustained", nargs=3, metavar=("STOCK", "CHECK", "REVIEW_DATE"),
                         help="7b.2 journals and their UTC review date")
+    parser.add_argument("--guest", nargs=3, metavar=("STOCK", "MILLION", "REVIEW_DATE"),
+                        help="independent million-row guest journals and their UTC review date")
     for key in ("io", "width", "pages", "original", "prepared", "directory"):
         parser.add_argument(key, type=Path)
     with slot.exclusive():
