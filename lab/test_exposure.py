@@ -25,6 +25,16 @@ def fixture(profile, reads, timed=True):
 
 
 class ExposureTests(unittest.TestCase):
+    def test_larger_fixture_binds_work_and_disallows_timing(self):
+        raw = fixture("x", [1770]*32, False)["x.sql"]
+        large = raw.replace(b"1770", b"4425").replace(b"400000", b"1000000")
+        large = large.rsplit(b"\n", 1)[0]+b"\n3500003500000"
+        self.assertEqual(x.plans(large, False, 1_000_000), [(4425, 0, None)]*33)
+        for data, timed, rows in [(raw, False, 1_000_000), (large, True, 1_000_000),
+                                  (large, False, 400_000), (large[:-1], False, 1_000_000)]:
+            with self.assertRaises(e.Invalid):
+                x.plans(data, timed, rows)
+
     def test_independent_count_rejects_loss_and_wrong_ranges(self):
         steps = [b"STEP prepare\n", b"STEP pass0\n"]
         for i in range(1, 33):

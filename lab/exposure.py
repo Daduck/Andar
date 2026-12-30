@@ -8,14 +8,17 @@ from . import pressure, quiet, slot, visibility
 
 PROFILES = ("stream", "cold")
 BUFFERS = (2, 4, 8, 16)
-PAGES = 1770
+SWEEPS = {"widths": BUFFERS, "million": (16,)}
 ROWS = 400000
+PAGES = observer.HEAP_PAGES[ROWS]
 ANSWER = 560001400000
 
 
-def plans(raw, timed):
+def plans(raw, timed, rows=ROWS):
+    e.require(rows in (ROWS, 1_000_000) and (rows == ROWS or not timed), "untimed fixture")
+    pages = observer.HEAP_PAGES[rows]
     docs = list(visibility.documents(raw))
-    e.require(len(docs) == 35 and docs[-1] == ANSWER and
+    e.require(len(docs) == 35 and docs[-1] == 7*rows*(rows+1)//2 and
               "Actual Rows" not in docs[0][0]["Plan"], "scan count or answer")
     result = []
     for doc in docs[1:-1]:
@@ -23,10 +26,10 @@ def plans(raw, timed):
         node, = plan["Plans"]
         e.require((plan["Node Type"], plan["Actual Rows"], node["Node Type"],
                    node["Relation Name"], node["Actual Rows"], node["Actual Loops"]) ==
-                  ("Aggregate", 1, "Seq Scan", "fixture", ROWS, 1), "changed plan")
+                  ("Aggregate", 1, "Seq Scan", "fixture", rows, 1), "changed plan")
         reads, hits = plan["Shared Read Blocks"], plan["Shared Hit Blocks"]
         e.require(type(reads) is type(hits) is int and min(reads, hits) >= 0 and
-                  reads+hits == PAGES, "scan accounting")
+                  reads+hits == pages, "scan accounting")
         e.require(("Execution Time" in doc[0]) == timed, "unexpected timing mode")
         us = round(doc[0]["Execution Time"]*1000) if timed else None
         e.require(not timed or us > 0, "nonpositive time")
@@ -50,12 +53,13 @@ def widths(groups, profile, width):
     return dict(histograms=histograms, width_failures=missed)
 
 
-def member(data, label, method, width, mapping, indices, observed, *, buffers=None):
+def member(data, label, method, width, mapping, indices, observed, *, buffers=None, rows=ROWS):
     mb = 2 if buffers is None else buffers
     e.require(buffers is None or (observed and buffers in BUFFERS), "untimed width probe only")
     config = f"190000|{mb}MB|16|off|0|{method}|{width}kB\n"
     e.require(data.pop(label+".settings") == config.encode(), "settings")
-    scans = plans(data.pop(label+".sql"), not observed)
+    scans = plans(data.pop(label+".sql"), not observed, rows)
+    pages = observer.HEAP_PAGES[rows]
     groups = ev.parse(data.pop(label+".events"), mapping, width//8)
     e.require(list(groups) == ["prepare", *[f"pass{i}" for i in range(33)], "answer"], "steps")
     e.require(observed or not any(groups.values()), "stock events")
@@ -68,16 +72,16 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
             e.require(blocks == ([max(offset for offset, _ in mapping.values())] if observed else []),
                       "planning metapage")
             continue
-        e.require(len(blocks) == len(set(blocks)) and all(i < PAGES for i in blocks),
+        e.require(len(blocks) == len(set(blocks)) and all(i < pages for i in blocks),
                   "duplicate or non-heap completion")
         if observed:
             if step == "answer":
-                e.require(len(blocks) >= max(0, PAGES-mb*128), "missing final scan")
+                e.require(len(blocks) >= max(0, pages-mb*128), "missing final scan")
             else:
                 e.require(len(blocks) == scans[int(step[4:])][0], "coverage")
     profile = [s[0] for s in scans[1:]]
-    floor = PAGES if label.startswith("cold-") else (3*PAGES+3)//4
-    row = dict(profile=profile, reads=sum(profile), hits=PAGES*32-sum(profile),
+    floor = pages if label.startswith("cold-") else (3*pages+3)//4
+    row = dict(profile=profile, reads=sum(profile), hits=pages*32-sum(profile),
                exposed=min(profile) >= floor, operations=sum(map(len, groups.values())))
     if not observed:
         row["us"] = sum(s[2] for s in scans[1:])
@@ -89,6 +93,7 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
 
 def cell(path, method, width, builds, stage):
     data = observer.files(path)
+    rows = 1_000_000 if stage == "million" else ROWS
     observed = stage != "stock"
     e.require(data.pop("stage") == (stage+"\n").encode() and
               data["builds"].decode().splitlines() == builds, "stage or build")
@@ -97,8 +102,8 @@ def cell(path, method, width, builds, stage):
         scratch = Path(tmp)
         archive = scratch/"output"
         archive.write_bytes(data.pop("export.tar"))
-        report, raw, _ = frozen.inspect(frozen.unpack(archive), method, rows=ROWS)
-        e.require(report["heap"] == PAGES, "heap size")
+        report, raw, _ = frozen.inspect(frozen.unpack(archive), method, rows=rows)
+        e.require(report["heap"] == observer.HEAP_PAGES[rows], "heap size")
         result = dict(method=method, width=width, generation=report["generation"])
         mapping, catalog = {}, report["manifest"]
         for name, source in catalog["mapping"].items():
@@ -110,19 +115,20 @@ def cell(path, method, width, builds, stage):
         if observed:
             # Keep each server restart's event stream in its original append order.
             controls = {k: data.pop(k) for k in list(data) if not k.startswith(("stream-", "cold-"))}
-            checks, indices, _ = observer.analyze(controls, mapping, heap, method, width, True, large=True)
+            checks, indices, _ = observer.analyze(controls, mapping, heap, method, width, True, rows=rows)
             result.update(faults=checks["faults"], scan=checks["scan"], pairs=checks["pairs"])
         else:
             e.require(data.pop("cell") == f"{method} {width} 1\n".encode() and
                       not data.pop("setup.events"), "stock cell")
             data.pop("builds")
+
         def read(profile, i, side, buffers=None):
             return member(data, f"{profile}-{i}-{side}", method, width, mapping, indices,
-                          observed, buffers=buffers)
+                          observed, buffers=buffers, rows=rows)
 
-        if stage == "widths":
+        if stage in SWEEPS:
             result["buffers"] = {}
-            for mb in BUFFERS:
+            for mb in SWEEPS[stage]:
                 profiles = {p: read(p, mb, 0, buffers=mb) for p in PROFILES}
                 result["buffers"][str(mb)] = profiles
                 result["pairs"] += sum(row["operations"] for row in profiles.values())
@@ -147,18 +153,18 @@ def cell(path, method, width, builds, stage):
     return result
 
 
-def eligible(cells):
+def eligible(cells, sizes=BUFFERS):
     e.require([(c["method"], c["width"]) for c in cells] == observer.CELLS, "incomplete matrix")
 
     def passes(mb):
         rows = (c["buffers"][str(mb)][p] for c in cells for p in PROFILES)
         return all(row["exposed"] and not row["width_failures"] for row in rows)
 
-    return [mb for mb in BUFFERS if passes(mb)]
+    return [mb for mb in sizes if passes(mb)]
 
 
 def study(root, prior, stage, archive=None):
-    e.require(stage in ("stock", "check", "widths"), "unknown stage")
+    e.require(stage in ("stock", "check", *SWEEPS), "unknown stage")
     ref = pressure.read(prior/"request.json")
     candidate = ref["candidate"]
     e.require(ref["build"] == pressure.read(prior/"build.json") and
@@ -176,8 +182,8 @@ def study(root, prior, stage, archive=None):
               dict(stage=stage, candidate=candidate, build=build), "identity")
     cells = [cell(root/f"{m}-{w}", m, w, candidate["builds"], stage) for m, w in observer.CELLS]
     e.require(len({c["generation"] for c in cells}) == 4, "repeated generation")
-    if stage == "widths":
-        return dict(cells=cells, eligible_mib=eligible(cells))
+    if stage in SWEEPS:
+        return dict(cells=cells, eligible_mib=eligible(cells, SWEEPS[stage]))
     groups = [c[p] for c in cells for p in PROFILES]
     if stage == "stock":
         pairs = [pair for group in groups for pair in group]
@@ -188,7 +194,7 @@ def study(root, prior, stage, archive=None):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("stage", choices=("stock", "check", "widths"))
+    cli.add_argument("stage", choices=("stock", "check", *SWEEPS))
     cli.add_argument("root", type=Path)
     cli.add_argument("prior", type=Path, help="reviewed 7b.1 binary journal")
     cli.add_argument("--run", type=Path, help="reviewed 7b.1 binary archive")

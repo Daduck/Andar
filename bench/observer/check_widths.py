@@ -54,7 +54,9 @@ def check(root, report):
     cells = report["cells"]
     expected = [(m, w) for m in ("sync", "worker") for w in (8, 128)]
     require([(r["method"], r["width"]) for r in cells] == expected, "cells")
-    sizes = [2, 4, 8, 16]
+    study = json.loads((root/"request.json").read_bytes())["stage"]
+    require(study in ("widths", "million"), "unknown study")
+    sizes, heap = ([16], 4425) if study == "million" else ([2, 4, 8, 16], 1770)
     rejected = set()
     pages = operations = passes = 0
     for cell in cells:
@@ -64,6 +66,7 @@ def check(root, report):
         receipt = json.loads((folder/"receipt.json").read_bytes())
         require(hashlib.sha256(path.read_bytes()).hexdigest() == receipt["sha256"], "journal")
         with tarfile.open(path, "r:") as archive:
+            require(archive.extractfile("stage").read() == (study+"\n").encode(), "stage")
             for mb in sizes:
                 for profile in ("stream", "cold"):
                     label = f"{profile}-{mb}-0"
@@ -74,8 +77,8 @@ def check(root, report):
                     require(rows == reference["histograms"], "request histogram")
                     for row, reads in zip(rows, reference["profile"], strict=True):
                         total = sum(i*n for i, n in enumerate(row, 1))
-                        require(total == reads and 0 <= total <= 1770, "page total")
-                        if total < (1770 if profile == "cold" else 1328):
+                        require(total == reads and 0 <= total <= heap, "page total")
+                        if total < (heap if profile == "cold" else heap*0.75):
                             rejected.add(mb)
                         if width == 128 and total-row[0] < total/2:
                             rejected.add(mb)

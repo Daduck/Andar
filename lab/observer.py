@@ -9,12 +9,13 @@ from . import evidence as e, frozen, isolated, pressure, slot, observer_events a
 
 HERE = e.ROOT/"bench/observer"
 CELLS = [(method, width) for method in frozen.METHODS for width in (8, 128)]
+HEAP_PAGES = {50_000: 222, 400_000: 1770, 1_000_000: 4425}
 
 
 def launch(path, method, width, smoke, packet, *, stock_only=False, binary=False, exposure=None):
     prelude = ""
     if exposure is not None:
-        e.require(exposure in ("stock", "check", "widths") and binary and smoke and
+        e.require(exposure in ("stock", "check", "widths", "million") and binary and smoke and
                   stock_only == (exposure == "stock"), "exposure stage")
         prelude = f"exposure={exposure}\n"+(HERE/"exposure.sh").read_text()+"\n"
     else:
@@ -91,9 +92,11 @@ def evaluate(path, method, width, smoke=False, reuse=False, *, binary=False):
         return result
 
 
-def analyze(data, mapping, heap, method, width, smoke, *, large=False):
-    pages, rows, expected_sum = (1770, 400000, 560001400000) if large else (222, 50000, 8750175000)
-    e.require(not large or smoke, "no candidate timing")
+def analyze(data, mapping, heap, method, width, smoke, *, rows=50_000):
+    large = rows != 50_000
+    e.require(rows in HEAP_PAGES and (not large or smoke), "unknown fixture or candidate timing")
+    pages = HEAP_PAGES[rows]
+    expected_sum = 7*rows*(rows+1)//2
     e.require(data.pop("cell") == f"{method} {width} {int(smoke)}\n".encode(), "cell mismatch")
     builds = data.pop("builds").decode().splitlines()
     e.require(len(builds) == 2 and builds[0][:64] != builds[1][:64] and

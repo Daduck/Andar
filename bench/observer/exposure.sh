@@ -6,6 +6,7 @@ run_exposure() {
         stock) pairs=3; sides=2; server=postgres; summary=ON ;;
         check) pairs=1; sides=1; server=observed; summary=OFF ;;
         widths) pairs=1; sides=1; server=observed; summary=OFF; sizes=(2 4 8 16) ;;
+        million) pairs=1; sides=1; server=observed; summary=OFF; sizes=(16) ;;
         *) exit 1 ;;
     esac
     echo "$exposure" > results/stage
@@ -18,7 +19,7 @@ run_profiles() {
     for profile in stream cold; do
         for ((i=0; i<pairs; i++)); do
             for ((side=0; side<sides; side++)); do
-                if test "$exposure" = widths; then
+                if test "$exposure" = widths || test "$exposure" = million; then
                     start "$profile-$mb-$side" "$server" "$mb"
                 else
                     start "$profile-$i-$side" "$server" "$mb"
