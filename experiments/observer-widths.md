@@ -83,3 +83,44 @@ fault controls so the heap stays below a quarter of that buffer pool.
 Retain the four method and limit combinations, all answers, 32 passes
 per profile, the original budgets and both independent checks. No change
 to the failed 400,000-row result or permission to run candidate timing.
+
+### Larger heap result
+
+The protocol was committed at 304af4a before the run at f48f402. All
+256 measured passes met both requirements. The table shows counts per
+method at the 128 KiB limit. Sync and worker gave identical distributions.
+
+| Profile | Shared pages per scan | Single-page requests | Two-page requests | Three-page requests |
+|---|---:|---:|---:|---:|
+| Stream | 3,401–4,393 | 43 | 43 | 41,525 |
+| Cold | 4,425 | 32 | 32 | 47,168 |
+
+The widest measured request was **24 KiB**. Even the least combined
+scan returned over 99.9% of its shared pages in multi-page requests.
+At 8 KiB every operation covered a single page and both profiles
+reproduced the 128 KiB page counts. These are PostgreSQL requests.
+Device traffic and observer cost remain unknown.
+
+Two complete offline replays matched the initial report byte for byte.
+The independent Windows decoder counted 710,294 operations and
+1,065,216 pages across the four cells. The ARM64 replay matched after
+line-ending normalization, with 22 Rust and 23 focused Python tests
+passing. Both machines used the controller's synthetic captures. This
+does not establish the behavior of PostgreSQL on other hosts.
+
+## Next stock control
+
+Register a separate stock-only measurement at one million rows and
+16 MiB. Hypothesis: the additional work makes repeated execution of
+identical stock scans stable within the original threshold. Retain the
+[original stock order and budgets](observer-exposure.md), 32 measured
+passes, one warmup, both limits, both methods and both profiles. Require
+the qualified width journal before launch. The unmodified server cannot
+report operation widths. Compare every scan's shared reads and hits to
+the corresponding untimed reference. Retain mismatches and all noisy
+pairs. No trimming, retries or selecting favorable cells.
+
+Require all 24 stock pairs to match work, satisfy the larger exposure
+floors and differ by at most 5% relative to the first member. Record
+the complete reports twice offline. Only a separate review can approve
+a candidate study. The six historical failures remain part of the record.
