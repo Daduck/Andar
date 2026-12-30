@@ -10,7 +10,8 @@ from . import cpu_modes, pressure, quiet, scan_groups, scheduler, slot, visibili
 
 PROFILES = ("stream", "cold")
 BUFFERS = (2, 4, 8, 16)
-SWEEPS = {"widths": BUFFERS, "million": (16,)}
+SWEEPS = {"widths": BUFFERS, "million": (16,), "read-widths": (16,)}
+READ_CELLS = [("worker", size) for size in (8, 16, 24, 128)]
 STAGES = (*observer.STOCK, "check", *SWEEPS)
 ROWS = 400000
 
@@ -39,7 +40,7 @@ def plans(raw, timed, rows=ROWS):
 
 
 def widths(groups, profile, width):
-    e.require(width in (8, 128) and len(profile) == 32, "width matrix")
+    e.require(width in (8, 16, 24, 128) and len(profile) == 32, "width matrix")
     histograms = []
     missed = []
     for i, reads in enumerate(profile, 1):
@@ -48,7 +49,7 @@ def widths(groups, profile, width):
             e.require(1 <= r.done <= len(counts), "invalid completion width")
             counts[r.done-1] += 1
         e.require(sum(n*c for n, c in enumerate(counts, 1)) == reads, "width accounting")
-        if width == 128 and (not reads or 2*counts[0] > reads):
+        if width > 8 and (not reads or 2*counts[0] > reads):
             missed.append(i)
         histograms.append(counts)
     return dict(histograms=histograms, width_failures=missed)
@@ -130,7 +131,7 @@ def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=Fals
          diagnose_ties=False):
     data = observer.files(path)
     limits = stage == "limit-check"
-    rows = 1_000_000 if stage in ("limit-check", "million", "million-stock", "sequence", *observer.PRECHECK.values(),
+    rows = 1_000_000 if stage in ("limit-check", "read-widths", "million", "million-stock", "sequence", *observer.PRECHECK.values(),
                                   *activity.GUARDED) else ROWS
     observed = not limits and stage not in observer.STOCK
     e.require(data.pop("stage") == (stage+"\n").encode() and
@@ -213,8 +214,8 @@ def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=Fals
     return result
 
 
-def eligible(cells, sizes=BUFFERS):
-    e.require([(c["method"], c["width"]) for c in cells] == observer.CELLS, "incomplete matrix")
+def eligible(cells, sizes=BUFFERS, *, matrix=observer.CELLS):
+    e.require([(c["method"], c["width"]) for c in cells] == matrix, "incomplete matrix")
 
     def passes(mb):
         rows = (c["buffers"][str(mb)][p] for c in cells for p in PROFILES)
@@ -267,6 +268,7 @@ def qualify_groups(cells, reference):
 def study(root, prior, stage, archive=None, *, widths_root=None, groups_root=None,
           diagnose_growth=False, diagnose_ties=False):
     e.require(stage in STAGES, "unknown stage")
+    matrix = READ_CELLS if stage == "read-widths" else observer.CELLS
     e.require(not diagnose_growth or (stage == "scheduler" and archive is None),
               "offline scheduler diagnosis only")
     e.require(not diagnose_ties or (stage == "cpu-stock" and archive is None),
@@ -299,7 +301,7 @@ def study(root, prior, stage, archive=None, *, widths_root=None, groups_root=Non
         if guarded or stage in observer.PRECHECK.values():
             e.require(build == pressure.read(widths_root/"build.json"), "different width environment")
         pressure.save(root/"request.json", dict(identity, candidate=candidate, build=build))
-        for method, width in observer.CELLS:
+        for method, width in matrix:
             observer.launch(root/f"{method}-{width}", method, width, True, packet,
                             binary=True, stock_only=stage in observer.STOCK, exposure=stage,
                             nonce=identity.get("nonce"))
@@ -310,10 +312,10 @@ def study(root, prior, stage, archive=None, *, widths_root=None, groups_root=Non
         e.require(build == pressure.read(widths_root/"build.json"), "different width environment")
     cells = [cell(root/f"{m}-{w}", m, w, candidate["builds"], stage, identity.get("nonce"),
                   diagnose_growth=diagnose_growth, diagnose_ties=diagnose_ties)
-             for m, w in observer.CELLS]
+             for m, w in matrix]
     e.require(len({c["generation"] for c in cells}) == 4, "repeated generation")
     if stage in SWEEPS:
-        return dict(cells=cells, eligible_mib=eligible(cells, SWEEPS[stage]))
+        return dict(cells=cells, eligible_mib=eligible(cells, SWEEPS[stage], matrix=matrix))
     if stage in observer.PRECHECK.values():
         return qualify_groups(cells, reference)
     if stage == "sequence":

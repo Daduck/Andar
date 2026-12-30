@@ -53,10 +53,12 @@ def count(raw, counter, limit):
 def check(root, report):
     cells = report["cells"]
     expected = [(m, w) for m in ("sync", "worker") for w in (8, 128)]
-    require([(r["method"], r["width"]) for r in cells] == expected, "cells")
     study = json.loads((root/"request.json").read_bytes())["stage"]
-    require(study in ("widths", "million"), "unknown study")
-    sizes, heap = ([16], 4425) if study == "million" else ([2, 4, 8, 16], 1770)
+    require(study in ("widths", "million", "read-widths"), "unknown study")
+    if study == "read-widths":
+        expected = [("worker", n) for n in (8, 16, 24, 128)]
+    require([(r["method"], r["width"]) for r in cells] == expected, "cells")
+    sizes, heap = ([16], 4425) if study != "widths" else ([2, 4, 8, 16], 1770)
     rejected = set()
     pages = operations = passes = 0
     for cell in cells:
@@ -80,7 +82,7 @@ def check(root, report):
                         require(total == reads and 0 <= total <= heap, "page total")
                         if total < (heap if profile == "cold" else heap*0.75):
                             rejected.add(mb)
-                        if width == 128 and total-row[0] < total/2:
+                        if width > 8 and total-row[0] < total/2:
                             rejected.add(mb)
                         pages += total
                         operations += sum(row)

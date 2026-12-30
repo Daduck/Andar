@@ -21,7 +21,7 @@ def launch(path, method, width, smoke, packet, *, stock_only=False, binary=False
     e.require((limits or exposure in activity.GUARDED) == (nonce is not None), "activity channel")
     admission = None
     if exposure is not None:
-        e.require(exposure in (*STOCK, "check", "widths", "million", "limit-check") and
+        e.require(exposure in (*STOCK, "check", "widths", "million", "read-widths", "limit-check") and
                   binary and smoke and stock_only == (limits or exposure in STOCK), "exposure stage")
         prelude = f"exposure={exposure}\n"+(HERE/"exposure.sh").read_text()+"\n"
         if limits or exposure in ("scheduler", *PRECHECK, *PRECHECK.values()):
@@ -140,7 +140,7 @@ def analyze(data, mapping, heap, method, width, smoke, *, rows=50_000):
         e.require(all(r.kind == "A" for r, _, _ in cold), "wrong read path")
         if work == "scan":
             e.require(sorted(returned) == list(range(pages)), "missing heap block")
-            if large and width == 128:
+            if large and width > 8:
                 e.require(any(r.length > 1 for r, _, _ in cold), "missing combined operation")
             else:
                 e.require(len(cold) == (pages if width == 8 else 18), "combined operation coverage")
@@ -164,7 +164,7 @@ def analyze(data, mapping, heap, method, width, smoke, *, rows=50_000):
                   [r.start for r, _, _ in rows if r.kind == kind and r.rel == heap and r.length == 1]
                   == list(range(16)), "synchronous coverage")
     result["faults"] = []
-    for fault in (["partial"] if width == 128 else [])+["error", "cancel"]:
+    for fault in (["partial"] if width > 8 else [])+["error", "cancel"]:
         phases = events(fault)
         e.require(list(phases) == ["inject"], "injection phase")
         failed = phases["inject"]

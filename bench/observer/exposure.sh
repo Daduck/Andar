@@ -16,7 +16,7 @@ run_exposure() {
             return ;;
         check) pairs=1; sides=1; server=observed; summary=OFF ;;
         widths) pairs=1; sides=1; server=observed; summary=OFF; sizes=(2 4 8 16) ;;
-        million) pairs=1; sides=1; server=observed; summary=OFF; sizes=(16) ;;
+        million|read-widths) pairs=1; sides=1; server=observed; summary=OFF; sizes=(16) ;;
         *) exit 1 ;;
     esac
     if [[ "$exposure" = cpu-* ]]; then export SCAN_MODES=1; fi
@@ -103,7 +103,7 @@ run_profiles() {
                     if (((i+side)%2)); then width=$((136-first)); fi
                 fi
                 if test -n "${nonce:-}"; then admit_member open; fi
-                if test "$exposure" = widths || test "$exposure" = million; then
+                if test "$exposure" = widths || test "$exposure" = million || test "$exposure" = read-widths; then
                     start "$profile-$mb-$side" "$server" "$mb"
                 else
                     start "$profile-$i-$side" "$server" "$mb"
