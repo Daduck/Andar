@@ -10,7 +10,7 @@ from . import cpu_modes, pressure, quiet, scan_groups, scheduler, slot, visibili
 
 PROFILES = ("stream", "cold")
 BUFFERS = (2, 4, 8, 16)
-SWEEPS = {"widths": BUFFERS, "million": (16,), "read-widths": (16,)}
+SWEEPS = {"widths": BUFFERS, "million": (16,), "read-widths": (16,), "serial-widths": (16,)}
 READ_CELLS = [("worker", size) for size in (8, 16, 24, 128)]
 STAGES = (*observer.STOCK, "check", *SWEEPS)
 ROWS = 400000
@@ -59,9 +59,10 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
            stage=None, diagnose_ties=False):
     mb = buffers if buffers is not None else (16 if rows == 1_000_000 else 2)
     e.require(buffers is None or (observed and buffers in BUFFERS), "untimed width probe only")
-    config = f"190000|{mb}MB|16|off|0|{method}|{width}kB\n"
+    concurrency = 1 if stage in ("serial-check", "serial-widths") else 16
+    config = f"190000|{mb}MB|{concurrency}|off|0|{method}|{width}kB\n"
     e.require(data.pop(label+".settings") == config.encode(), "settings")
-    limits = stage in ("limit-check", "read-check")
+    limits = stage in observer.LIMITS
     timed = not limits and not observed and stage not in observer.PRECHECK.values()
     scans = plans(data.pop(label+".sql"), timed, rows)
     pages = observer.HEAP_PAGES[rows]
@@ -95,7 +96,7 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
         modes = limits or stage in ("cpu-check", "cpu-stock")
         row["groups"] = scan_groups.series(shots, method, [s[2] for s in scans[1:]], modes=modes,
                                            diagnose_ties=diagnose_ties, fenced=limits,
-                                           reads=stage == "read-check")
+                                           reads=stage in observer.READ_CHECKS)
         if modes:
             row["cpu"] = cpu_modes.totals(row["groups"])
     if buffers is not None:
@@ -131,9 +132,9 @@ def sequence(data, method, width, profile):
 def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=False,
          diagnose_ties=False):
     data = observer.files(path)
-    limits = stage in ("limit-check", "read-check")
-    rows = 1_000_000 if stage in ("limit-check", "read-check", "read-widths", "million", "million-stock", "sequence", *observer.PRECHECK.values(),
-                                  *activity.GUARDED) else ROWS
+    limits = stage in observer.LIMITS
+    rows = 1_000_000 if stage in (*observer.LIMITS, "read-widths", "serial-widths", "million",
+                                  "million-stock", "sequence", *observer.PRECHECK.values(), *activity.GUARDED) else ROWS
     observed = not limits and stage not in observer.STOCK
     e.require(data.pop("stage") == (stage+"\n").encode() and
               data["builds"].decode().splitlines() == builds, "stage or build")
@@ -147,7 +148,7 @@ def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=Fals
         result = dict(method=method, width=width, generation=report["generation"])
         if limits or stage in activity.GUARDED:
             result["activity"] = activity.audit(data.pop("activity"), nonce, method, width,
-                                                alternate=limits, reads=stage == "read-check")
+                                                alternate=limits, reads=stage in observer.READ_CHECKS)
         mapping, catalog = {}, report["manifest"]
         for name, source in catalog["mapping"].items():
             _, db, rel = source.split("/")
@@ -167,7 +168,7 @@ def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=Fals
 
         def read(profile, i, side, buffers=None):
             label = f"{profile}-{i}-{side}"
-            size = activity.limit_width(width, i, side, reads=stage == "read-check") if limits else width
+            size = activity.limit_width(width, i, side, reads=stage in observer.READ_CHECKS) if limits else width
             row = member(data, label, method, size, mapping, indices,
                          observed, buffers=buffers, rows=rows, stage=stage, diagnose_ties=diagnose_ties)
             if limits:
@@ -269,7 +270,7 @@ def qualify_groups(cells, reference):
 def study(root, prior, stage, archive=None, *, widths_root=None, groups_root=None,
           diagnose_growth=False, diagnose_ties=False):
     e.require(stage in STAGES, "unknown stage")
-    matrix = READ_CELLS if stage == "read-widths" else observer.CELLS
+    matrix = READ_CELLS if stage in ("read-widths", "serial-widths") else observer.CELLS
     e.require(not diagnose_growth or (stage == "scheduler" and archive is None),
               "offline scheduler diagnosis only")
     e.require(not diagnose_ties or (stage == "cpu-stock" and archive is None),

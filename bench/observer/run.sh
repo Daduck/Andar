@@ -8,7 +8,7 @@ fi
 warm_mb=32
 if test -n "${exposure:-}"; then
     test "$(cat capture)" = A1 && test "$smoke" = 1 && test "$binary" = 1 || exit 1
-    if [[ "$exposure" = million* || "$exposure" = read-widths || -n "${nonce:-}" || "$exposure" = sequence || "$exposure" = group-check || "$exposure" = cpu-check ]]; then
+    if [[ "$exposure" = million* || "$exposure" = read-widths || "$exposure" = serial-widths || -n "${nonce:-}" || "$exposure" = sequence || "$exposure" = group-check || "$exposure" = cpu-check ]]; then
         export fixture_rows=1000000 fixture_sum=3500003500000 warm_mb=160
     else
         export fixture_rows=400000 fixture_sum=560001400000 warm_mb=64
@@ -44,7 +44,7 @@ start() {
         : > "$ANDAR_CAPTURE"
         printf '\0\0\0\0' > "$ANDAR_COUNTER"
     fi
-    pg_ctl -s -w -l "$log" -p "$PWD/local/bin/$2" -o "-c listen_addresses='' -k /tmp -c shared_buffers=${3}MB -c autovacuum=off -c max_parallel_workers_per_gather=0 -c effective_io_concurrency=16 -c io_method=$method -c io_combine_limit=${width}kB" start
+    pg_ctl -s -w -l "$log" -p "$PWD/local/bin/$2" -o "-c listen_addresses='' -k /tmp -c shared_buffers=${3}MB -c autovacuum=off -c max_parallel_workers_per_gather=0 -c effective_io_concurrency=${scan_concurrency:-16} -c io_method=$method -c io_combine_limit=${width}kB" start
     trap 'pg_ctl -s -m fast -w stop' EXIT
     test "$(sql -c 'SHOW io_method')" = "$method"
     test "$(sql -c 'SHOW io_combine_limit')" = "${width}kB"

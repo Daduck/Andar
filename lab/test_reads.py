@@ -17,6 +17,20 @@ def snapshots():
 
 
 class Reads(unittest.TestCase):
+    def test_serial_gate_checks_each_scan(self):
+        sample = dict(starts=2, peak=1, overlapping=0, sequence="a")
+        traces = {f"worker-{n}-16-{p}": [sample.copy() for _ in range(32)]
+                  for n in (24, 128) for p in ("stream", "cold")}
+        read_calls.serial_gate(traces)
+        cold = traces["worker-128-16-cold"]
+        for change in (dict(starts=1), dict(sequence="b"), dict(peak=2), dict(overlapping=1)):
+            cold[-1] = {**sample, **change}
+            with self.assertRaises(evidence.Invalid):
+                read_calls.serial_gate(traces)
+        cold.pop()
+        with self.assertRaises(evidence.Invalid):
+            read_calls.serial_gate(traces)
+
     def test_worker_first_reading_and_replay(self):
         raw = snapshots()
         parsed = cpu_modes.read_probe(b"".join(raw), "worker", fenced=True, reads=True)

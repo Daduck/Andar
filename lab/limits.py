@@ -5,6 +5,8 @@ from statistics import median
 import tarfile
 import uuid
 
+from bench.observer import check_widths
+
 from . import activity, capture, cpu_modes, evidence as e, exposure, isolated, observer, pressure, read_calls, slot
 
 ORDER = (8, 128, 8, 128)
@@ -59,17 +61,21 @@ def summarize(cells, reference):
     return dict(orders=results, shift=all(r["joint"] >= 4 for r in results.values()))
 
 
-def study(root, prior, widths, probe, *, archive=None, host=None, reads=False):
+def study(root, prior, widths, probe, *, archive=None, host=None, reads=False, serial=False):
     e.require((archive is None) != (host is None), "capture or replay")
-    stage = "read-check" if reads else STAGE
+    reads = reads or serial
+    stage = "serial-check" if serial else ("read-check" if reads else STAGE)
     ref = pressure.read(prior/"request.json")
     candidate = ref["candidate"]
     build = pressure.read(widths/"build.json")
     e.require(pressure.read(probe/"build.json") == build, "probe environment")
     check = cpu_modes.read_probe((probe/"output").read_bytes(), "worker", fenced=True, reads=reads)
-    reference = exposure.study(widths, prior, "read-widths" if reads else "million")
+    sweep = "serial-widths" if serial else ("read-widths" if reads else "million")
+    reference = exposure.study(widths, prior, sweep)
     if reads:
         read_calls.qualify(reference)
+    if serial:
+        read_calls.serial_gate(check_widths.check(widths, reference, overlap=True)["overlap"])
     e.require(reference["eligible_mib"] == [16], "width gate")
     identity = dict(stage=stage, build=build, candidate=candidate, probe=e.digest(check),
                     width_report=e.digest(reference))
@@ -106,11 +112,13 @@ if __name__ == "__main__":
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--run", type=Path)
     mode.add_argument("--host-log", type=Path)
-    cli.add_argument("--reads", action="store_true", help="compare adjacent limits with process I/O")
+    counter = cli.add_mutually_exclusive_group()
+    counter.add_argument("--serial", action="store_true", help="repeat read study at concurrency one")
+    counter.add_argument("--reads", action="store_true", help="compare adjacent limits with process I/O")
     args = cli.parse_args()
     with slot.exclusive():
         report = study(args.root, args.prior, args.widths, args.probe,
-                       archive=args.run, host=args.host_log, reads=args.reads)
+                       archive=args.run, host=args.host_log, reads=args.reads, serial=args.serial)
         if args.run:
             pressure.save(args.root/"pending.json", report)
         else:

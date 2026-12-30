@@ -5,9 +5,9 @@ run_exposure() {
     case "$exposure" in
         stock) pairs=3; sides=2; server=postgres; summary=ON ;;
         million-stock|guarded-stock|scheduler|group-stock|cpu-stock) pairs=3; sides=2; server=postgres; summary=ON; sizes=(16) ;;
-        limit-check|read-check)
+        limit-check|read-check|serial-check)
             pairs=3; sides=2; server=postgres; summary=OFF; sizes=(16)
-            if test "$exposure" = read-check; then export SCAN_READS=1; fi
+            if test "$exposure" != limit-check; then export SCAN_READS=1; fi
             export SCAN_MODES=1 SCAN_FENCE=1 ;;
         group-check|cpu-check) pairs=1; sides=1; server=postgres; summary=OFF; sizes=(16) ;;
         sequence) test "$stock_only" = 1 || exit 1
@@ -17,7 +17,7 @@ run_exposure() {
             return ;;
         check) pairs=1; sides=1; server=observed; summary=OFF ;;
         widths) pairs=1; sides=1; server=observed; summary=OFF; sizes=(2 4 8 16) ;;
-        million|read-widths) pairs=1; sides=1; server=observed; summary=OFF; sizes=(16) ;;
+        million|read-widths|serial-widths) pairs=1; sides=1; server=observed; summary=OFF; sizes=(16) ;;
         *) exit 1 ;;
     esac
     if [[ "$exposure" = cpu-* ]]; then export SCAN_MODES=1; fi
@@ -95,12 +95,13 @@ admit_member() {
 }
 
 run_profiles() {
-    local first=$width
+    local first=$width scan_concurrency=16
+    if [[ "$exposure" = serial-* ]]; then scan_concurrency=1; fi
     local -a steps=(8 16 24 128)
     for profile in stream cold; do
         for ((i=0; i<pairs; i++)); do
             for ((side=0; side<sides; side++)); do
-                if test "$exposure" = read-check; then
+                if [[ "$exposure" = read-check || "$exposure" = serial-check ]]; then
                     if test "$first" = 8; then width=${steps[i+side]}
                     else width=${steps[3-i-side]}; fi
                 elif test "$exposure" = limit-check; then
@@ -108,7 +109,8 @@ run_profiles() {
                     if (((i+side)%2)); then width=$((136-first)); fi
                 fi
                 if test -n "${nonce:-}"; then admit_member open; fi
-                if test "$exposure" = widths || test "$exposure" = million || test "$exposure" = read-widths; then
+                if test "$exposure" = widths || test "$exposure" = million ||
+                    test "$exposure" = read-widths || test "$exposure" = serial-widths; then
                     start "$profile-$mb-$side" "$server" "$mb"
                 else
                     start "$profile-$i-$side" "$server" "$mb"

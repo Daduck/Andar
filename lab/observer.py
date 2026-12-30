@@ -11,24 +11,26 @@ HERE = e.ROOT/"bench/observer"
 CELLS = [(method, width) for method in frozen.METHODS for width in (8, 128)]
 HEAP_PAGES = {50_000: 222, 400_000: 1770, 1_000_000: 4425}
 PRECHECK = {"group-stock": "group-check", "cpu-stock": "cpu-check"}
+READ_CHECKS = ("read-check", "serial-check")
+LIMITS = ("limit-check", *READ_CHECKS)
 STOCK = ("stock", "million-stock", "sequence", *PRECHECK.values(), *activity.GUARDED)
 
 
 def launch(path, method, width, smoke, packet, *, stock_only=False, binary=False, exposure=None,
            nonce=None):
     prelude = ""
-    limits = exposure in ("limit-check", "read-check")
+    limits = exposure in LIMITS
     e.require((limits or exposure in activity.GUARDED) == (nonce is not None), "activity channel")
     admission = None
     if exposure is not None:
-        e.require(exposure in (*STOCK, "check", "widths", "million", "read-widths", "limit-check", "read-check") and
+        e.require(exposure in (*STOCK, "check", "widths", "million", "read-widths", "serial-widths", *LIMITS) and
                   binary and smoke and stock_only == (limits or exposure in STOCK), "exposure stage")
         prelude = f"exposure={exposure}\n"+(HERE/"exposure.sh").read_text()+"\n"
         if limits or exposure in ("scheduler", *PRECHECK, *PRECHECK.values()):
             prelude += "cat >scheduler.sh <<'SAMPLE'\n"+(HERE/"scheduler.sh").read_text()+"\nSAMPLE\n"
         if nonce is not None:
             admission = list(activity.tickets(nonce, method, width, alternate=limits,
-                                              reads=exposure == "read-check"))
+                                              reads=exposure in READ_CHECKS))
             prelude += f"nonce={nonce}\npacket_size={len(packet)}\n"
     else:
         e.require(not binary or (smoke and not stock_only), "binary correctness only")

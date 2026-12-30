@@ -65,8 +65,8 @@ def check(root, report, *, overlap=False):
     cells = report["cells"]
     expected = [(m, w) for m in ("sync", "worker") for w in (8, 128)]
     study = json.loads((root/"request.json").read_bytes())["stage"]
-    require(study in ("widths", "million", "read-widths"), "unknown study")
-    if study == "read-widths":
+    require(study in ("widths", "million", "read-widths", "serial-widths"), "unknown study")
+    if study in ("read-widths", "serial-widths"):
         expected = [("worker", n) for n in (8, 16, 24, 128)]
     require([(r["method"], r["width"]) for r in cells] == expected, "cells")
     sizes, heap = ([16], 4425) if study != "widths" else ([2, 4, 8, 16], 1770)
@@ -84,6 +84,9 @@ def check(root, report, *, overlap=False):
             for mb in sizes:
                 for profile in ("stream", "cold"):
                     label = f"{profile}-{mb}-0"
+                    if study == "serial-widths":
+                        require(archive.extractfile(label+".settings").read() ==
+                                f"190000|16MB|1|off|0|worker|{width}kB\n".encode(), "concurrency")
                     raw = archive.extractfile(label+".events").read()
                     counter, = struct.unpack("<I", archive.extractfile(label+".count").read())
                     samples = [] if overlap else None

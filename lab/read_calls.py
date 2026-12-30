@@ -2,6 +2,17 @@
 from . import activity, evidence as e
 
 
+def serial_gate(traces):
+    for profile in ("stream", "cold"):
+        low, high = (traces[f"worker-{width}-16-{profile}"] for width in (24, 128))
+        e.require(len(low) == len(high) == 32, "serial scan count")
+        for a, b in zip(low, high):
+            e.require(a["starts"] == b["starts"] > 0 and a["sequence"] == b["sequence"],
+                      "different serial ranges")
+            e.require(all(t["peak"] == 1 and t["overlapping"] == 0 for t in (a, b)),
+                      "overlapping serial requests")
+
+
 def qualify(reference):
     sizes = [8, 16, 24, 128]
     cells = reference["cells"]

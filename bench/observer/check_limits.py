@@ -35,7 +35,8 @@ def digest(obj):
 
 def check(root, report, reference, probe, host):
     meta = json.loads((root/"request.json").read_bytes())
-    reads = meta["stage"] == "read-check"
+    serial = meta["stage"] == "serial-check"
+    reads = serial or meta["stage"] == "read-check"
     require((reads or meta["stage"] == "limit-check") and meta["build"] ==
             json.loads((root/"build.json").read_bytes()), "request")
     require(reference["eligible_mib"] == [16] and digest(reference) == meta["width_report"], "width")
@@ -89,7 +90,7 @@ def check(root, report, reference, probe, host):
                                     and int(gap) <= int(elapsed) <= int(gap)*int(count)
                                     and 0 <= int(cpu) <= 100, "admission")
                         require(member["width"] == size and read(label+".settings") ==
-                                f"190000|16MB|16|off|0|worker|{size}kB\n".encode(), "settings")
+                                f"190000|16MB|{1 if serial else 16}|off|0|worker|{size}kB\n".encode(), "settings")
                         times, pages = scans(read(label+".sql"), timed=False)
                         require(pages == member["profile"] == refs[size][profile]["profile"] and
                                 min(pages) >= (4425 if profile == "cold" else 3319) and
