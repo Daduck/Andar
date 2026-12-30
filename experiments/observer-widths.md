@@ -39,3 +39,47 @@ smallest qualifying size. Compare two complete offline reports byte for
 byte. Check counts independently from raw records and replay on ARM64
 when capacity permits. Never pool timings. Keep the 24-pair stock gate
 and [7c hold](../docs/decisions/0016-range-observer.md) unchanged.
+
+## Result
+
+No size qualified in the original matrix. The 2 MiB reference reproduced
+the [earlier observation](observer-exposure-results.md). Larger buffers
+reduced the minimum number of shared reads on stream scans. Only 16 MiB
+enabled sustained multi-page operations in the tested range.
+
+The two methods gave identical counts. Each row describes 32 stream and
+32 cold passes per method and limit. Shared read ranges and exposure
+failures were identical at 8 and 128 KiB. The last two columns give the
+minimum percentage of shared pages in combined operations at 128 KiB.
+All requests at 8 KiB were single-page. Cold always read 1,770 pages.
+
+| Buffers MiB | Stream reads | Stream below 75% | Combined stream | Combined cold |
+|---:|---:|---:|---:|---:|
+| 2 | 1,546–1,738 | 0 | 0% | 0% |
+| 4 | 1,290–1,738 | 17 | 0% | 0% |
+| 8 | 810–1,738 | 19 | 0% | 0% |
+| 16 | 746–1,738 | 19 | 99.74% | 99.94% |
+
+Protocol 90a1e73 preceded capture at c47be3c. Both offline reports were
+byte-identical to the initial analysis. At 2d18885 a separate Windows
+host independently counted 1,476,762 operations and 1,605,124 pages
+across 1,024 measured passes directly from the A1 records. It agreed on
+every width histogram and the empty set of eligible sizes. A native
+ARM64 build replayed the full journals with 22 Rust tests and 22 focused
+Python tests passing. The report matched after CRLF normalization.
+The first ARM64 source bundle omitted the policy module and failed to
+build. The complete bundle used the same journal bytes.
+
+## Larger working set
+
+Registered after the above results and before a second untimed study.
+Hold 16 MiB fixed and increase the table to 1,000,000 rows, 4,425 heap
+pages and aggregate 3,500,003,500,000. Hypothesis: the larger heap can
+restore the minimum shared reads while retaining combined operations.
+The buffer count alone cannot guarantee this. Require at least 3,319
+shared reads on every stream pass, all 4,425 on every cold pass and the
+same per-pass width rules. Use 160 MiB only for the export, warm and
+fault controls so the heap stays below a quarter of that buffer pool.
+Retain the four method and limit combinations, all answers, 32 passes
+per profile, the original budgets and both independent checks. No change
+to the failed 400,000-row result or permission to run candidate timing.
