@@ -210,9 +210,10 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] Check [binary capture](experiments/observer-binary.md#result)
       for correctness, loss and fault recovery. Two matching offline
       replays covered all four cells. No candidate timing.
-- [ ] Before new timing, register sustained read exposure per scan and
-      a fresh stock control with the [same limits](experiments/observer-study.md).
-      Keep forwarding on hold under [0016](docs/decisions/0016-range-observer.md).
+- [x] Register [7b.2](experiments/observer-exposure.md) before measurement.
+- [ ] Verify sustained and cold reads, stock stability and binary
+      correctness. Require both gates before timing. Keep forwarding
+      on hold under [0016](docs/decisions/0016-range-observer.md).
 
 ## Conditional on evidence
 
