@@ -85,6 +85,14 @@ differences and the per-scan matches against the guest's own reference.
 Keep this finding separate from the 400,000-row control and preserve the
 older pinned sources in order. Never copy a guest bundle into the site.
 
+For the [guarded stock study](../experiments/observer-activity.md),
+append `--guarded runs/guarded/stock runs/guarded/million runs/guarded/host.log 2026-12-30`.
+Use the separate host transcript and actual review date. The export
+requires all 144 receipts to match before replay. Check the member
+count, sample count and maximum gap against the private transcript.
+Only those three activity totals accompany the comparison. Preserve
+the earlier diagnostic and its qualification warning.
+
 Inspect the three exported JSON files. After review, copy them beside
 the other approved projections and pin their exact bytes under keys
 `5c`, `7a` and `7b`. Never serve the source archives, file maps,

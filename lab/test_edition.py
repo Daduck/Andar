@@ -80,19 +80,28 @@ class EditionTests(unittest.TestCase):
         guest["day"] = "2026-12-31"
         guest["cells"][0]["stream"]["matched"] = [False, True, True]
         after = dict(before, guest=guest)
+        activity = dict(members=48, samples=144, max_gap_ms=500)
+        latest = dict(after, guarded=dict(guest, activity=activity))
         record = dict(pins={}, shapes={}, dates={"7b": "2026-12-29"})
         with patch.dict(ed.d.STUDIES, {"7b": "cells"}, clear=True), \
-                patch.object(ed, "review", side_effect=[{"7b": r} for r in (before, after, after)]), \
+                patch.object(ed, "review", side_effect=[{"7b": r} for r in (before, after, latest, latest)]), \
                 patch.object(ed, "timeline", return_value=[]):
-            files = ed.package([None]*3, [record]*3)
+            files = ed.package([None]*4, [record]*4)
         events = ed.strict(files["history.json"])
-        self.assertEqual(len(events), 6)
+        self.assertEqual(len(events), 8)
         self.assertEqual(events[0]["value"], "9 of 24 pairs failed")
         self.assertIn("Independent guest", events[0]["title"])
         self.assertIn("Diagnostic only", events[0]["verdict"])
-        self.assertEqual(events[2]["value"], "8 of 24 pairs failed")
-        for event, expected in zip(events, [after]*2+[before]*4):
+        self.assertIn("Guarded guest", events[2]["title"])
+        self.assertEqual(events[2]["verdict"], "Unstable")
+        self.assertEqual(events[4]["value"], "8 of 24 pairs failed")
+        for event, expected in zip(events, [after]*2+[latest]*2+[before]*4):
             self.assertEqual(event["source"], ed.digest(ed.encode(expected)))
+        for patch_fields in (dict(members=47), dict(samples=143), dict(max_gap_ms=501),
+                             dict(max_gap_ms=True), dict(host="private")):
+            row = dict(guest, activity=dict(activity, **patch_fields))
+            with self.assertRaisesRegex(ValueError, "host activity"):
+                ed.observer_updates(row, guest["day"], "test", sustained=True, guest=True, guarded=True)
         guest["cells"][0]["stream"]["low"] = 3318
         args = (guest, "2026-12-30", "test")
         events = ed.observer_updates(*args, sustained=True, guest=True)

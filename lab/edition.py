@@ -148,12 +148,18 @@ def failed_pairs(row):
     return sum(n > 5 or not matched for n, matched in zip(row["noise"], row["matched"]))
 
 
-def observer_updates(followup, original_day, source, *, sustained=False, guest=False):
+def observer_updates(followup, original_day, source, *, sustained=False, guest=False, guarded=False):
     if guest and not sustained:
         raise ValueError("guest requires sustained reads")
     heap, minimum = (4425, 3319) if guest else (1770, 1328)
-    if set(followup) != {"day", "cells"}:
+    if set(followup) != ({"day", "cells", "activity"} if guarded else {"day", "cells"}):
         raise ValueError("follow-up fields")
+    if guarded:
+        log = followup["activity"]
+        if (not guest or set(log) != {"members", "samples", "max_gap_ms"}
+                or any(type(v) is not int for v in log.values()) or log["members"] != 48
+                or log["samples"] < 144 or not 0 <= log["max_gap_ms"] <= 500):
+            raise ValueError("host activity")
     day, rows = followup["day"], followup["cells"]
     if date.fromisoformat(day).isoformat() != day or day < original_day:
         raise ValueError("follow-up review date")
@@ -183,10 +189,10 @@ def observer_updates(followup, original_day, source, *, sustained=False, guest=F
     study = "7b.2" if sustained else "7b.1"
     workload = "32 scans · stream and cold" if sustained else "64 scans"
     if guest:
-        study = "7b.2 · Independent guest"
+        study = "7b.2 · Guarded guest" if guarded else "7b.2 · Independent guest"
         workload = "1 million rows · 16 MiB · match every scan"
     verdict = "Unstable" if failures else "Stable"
-    if guest:
+    if guest and not guarded:
         verdict += " · Diagnostic only"
     if not exposed:
         verdict += " · Insufficient reads"
@@ -228,6 +234,13 @@ def package(roots, approval):
             if key == "7b" and "followup" in study:
                 base = study.copy()
                 source_id = fingerprint
+                if "guarded" in base:
+                    guarded = base.pop("guarded")
+                    if ("guarded", fingerprint) not in known:
+                        events.extend(observer_updates(guarded, base["guest"]["day"], source_id,
+                                                       sustained=True, guest=True, guarded=True))
+                        known.add(("guarded", fingerprint))
+                    fingerprint = digest(encode(base))
                 if "guest" in base:
                     guest = base.pop("guest")
                     if ("guest", fingerprint) not in known:

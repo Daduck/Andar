@@ -332,7 +332,7 @@ function followupResults({cells,day}, host) {
   savedTable(["Method and limit","Records","Paired operations","Fault markers","Replayed pages"],
     cells.map(r=>[label(r),fmt(r.records),fmt(r.pairs),r.faults,fmt(r.replayed)]));
 }
-function exposureResults({cells,day}, host, guest=false) {
+function exposureResults({cells,day,activity}, host, guest=false) {
   const rows = cells.flatMap(r=>["stream","cold"].map(profile=>{
     const data=r[profile];
     const passed=data.noise.filter((n,i)=>data.matched[i] && n<=5).length;
@@ -340,10 +340,15 @@ function exposureResults({cells,day}, host, guest=false) {
   }));
   const failures=rows.reduce((n,r)=>n+3-r.passed,0);
   const total=key=>fmt(cells.reduce((n,r)=>n+r[key],0));
-  const heading=guest?"Independent guest · 1 million rows":"Sustained and cold reads · 400,000 rows";
+  const heading=activity?"Guarded guest · 1 million rows":
+    guest?"Independent guest · 1 million rows":"Sustained and cold reads · 400,000 rows";
   const match=guest?"match every scan against the guest reference":"match total reads and hits";
   host.append(el("h2","7b.2 · "+heading));
-  if (guest) host.append(el("p","Diagnostic only. Other work may have overlapped the first measurement. This run cannot qualify the observer for timing."));
+  if (activity) {
+    host.append(el("p",activity.members+" runs · "+fmt(activity.samples)+" host samples · "+activity.max_gap_ms+" ms longest gap. All host receipts matched the guest. Short bursts between samples may go undetected."));
+  } else if (guest) {
+    host.append(el("p","Diagnostic only. Other work may have overlapped the first measurement. This run cannot qualify the observer for timing."));
+  }
   host.append(
     el("p",day+" · "+failures+" of 24 pairs failed. Each pair compares two runs of unmodified PostgreSQL. All must "+match+" and stay within 5% variation."),
     el("p","Stream repeats 32 scans. Cold also evicts the table from shared buffers before each scan. The range shows blocks read per scan out of "+(guest?"4,425":"1,770")+". Each percentage is the absolute difference in execution time."));
@@ -353,9 +358,10 @@ function exposureResults({cells,day}, host, guest=false) {
       ...data.noise.map((n,i)=>fmt(n,2)+"%"+(!data.matched[i]?" · work mismatch":n>5?" · fail":"")),passed+" / 3"]));
   host.append(el("p",total("records")+" binary records · "+total("replayed")+" pages replayed separately. No candidate timing. A configured read limit does not tell us how many pages PostgreSQL actually combined."));
 }
-function visibilityResults(cells, observer, followup, exposure, guest) {
+function visibilityResults(cells, observer, followup, exposure, guest, guarded) {
   $("context").textContent = "Read operations can cover multiple blocks. These counters lack block identities.";
   const host = $("records");
+  if (guarded) exposureResults(guarded,host,true);
   if (guest) exposureResults(guest,host,true);
   if (exposure) exposureResults(exposure,host);
   if (followup) followupResults(followup,host);
@@ -387,7 +393,7 @@ async function evidence(key) {
   $("studyName").textContent = title;
   document.title=title+" · AndarDB";
   const data = await read("./progress.json");
-  ({"5c":ioResults,"7a":pageResults,"7b":visibilityResults})[key](data.cells,data.observer,data.followup,data.exposure,data.guest);
+  ({"5c":ioResults,"7a":pageResults,"7b":visibilityResults})[key](data.cells,data.observer,data.followup,data.exposure,data.guest,data.guarded);
 }
 if (["5c/","7a/","7b/"].includes(studyPath)) {
   evidence(studyPath.slice(0,-1)).catch(()=>{$("context").textContent="Study unavailable. Reload to retry.";});
