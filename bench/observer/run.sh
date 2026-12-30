@@ -35,64 +35,75 @@ sql -c "CREATE EXTENSION pg_prewarm"
 stop
 point="SELECT value FROM fixture WHERE id=42"
 scan="SELECT sum(value) FROM fixture"
-for work in point scan; do
-    query=${!work}
-    start "$work" observed 32
-    step prepare
-    {
-        echo "PREPARE probe AS $query;"
-        echo "EXPLAIN (FORMAT JSON) EXECUTE probe;"
-        for phase in cold warm; do
-            echo "\\! echo STEP $phase >> $log"
-            echo "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) EXECUTE probe;"
-        done
-        echo "\\! echo STEP answer >> $log"
-        echo "EXECUTE probe;"
-    } | sql > "results/$work.sql"
+if test "$stock_only" = 0; then
+    for work in point scan; do
+        query=${!work}
+        start "$work" observed 32
+        step prepare
+        {
+            echo "PREPARE probe AS $query;"
+            echo "EXPLAIN (FORMAT JSON) EXECUTE probe;"
+            for phase in cold warm; do
+                echo "\\! echo STEP $phase >> $log"
+                echo "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) EXECUTE probe;"
+            done
+            echo "\\! echo STEP answer >> $log"
+            echo "EXECUTE probe;"
+        } | sql > "results/$work.sql"
+        stop
+    done
+    start single observed 32
+    step prefetch
+    sql -c "SELECT pg_prewarm('fixture','prefetch','main',0,15)" > results/single.sql
+    step read
+    sql -c "SELECT pg_prewarm('fixture','read','main',0,15)" >> results/single.sql
     stop
-done
-start single observed 32
-step prefetch
-sql -c "SELECT pg_prewarm('fixture','prefetch','main',0,15)" > results/single.sql
-step read
-sql -c "SELECT pg_prewarm('fixture','read','main',0,15)" >> results/single.sql
-stop
 
-for fault in partial error cancel; do
-    if test "$fault" = partial && test "$width" = 8; then continue; fi
-    export ANDAR_FAULT="$fault" ANDAR_BLOCK=0
-    if test "$fault" = partial; then
-        ANDAR_BLOCK=$(awk -v heap="$ANDAR_HEAP" '$2=="B" && $10==heap && $13>1 {print $12; exit}' results/scan.events)
-        test -n "$ANDAR_BLOCK"
-    fi
-    start "$fault" observed 32
-    step inject
-    prefix=""
-    if test "$fault" = cancel; then prefix="SET statement_timeout='100ms';"; fi
-    if sql -v VERBOSITY=verbose -c "$prefix $scan" > "results/$fault.sql" 2> "$fault.err"; then
-        test "$fault" = partial
-    else
-        test "$fault" != partial
-        awk '/ERROR:/ {print $2}' "$fault.err" > "results/$fault.sql"
-    fi
-    stop
-    unset ANDAR_FAULT ANDAR_BLOCK
-    start "recover-$fault" observed 32
-    step recover
-    sql -c "$scan" > "results/recover-$fault.sql"
-    stop
-done
+    for fault in partial error cancel; do
+        if test "$fault" = partial && test "$width" = 8; then continue; fi
+        export ANDAR_FAULT="$fault" ANDAR_BLOCK=0
+        if test "$fault" = partial; then
+            ANDAR_BLOCK=$(awk -v heap="$ANDAR_HEAP" '$2=="B" && $10==heap && $13>1 {print $12; exit}' results/scan.events)
+            test -n "$ANDAR_BLOCK"
+        fi
+        start "$fault" observed 32
+        step inject
+        prefix=""
+        if test "$fault" = cancel; then prefix="SET statement_timeout='100ms';"; fi
+        if sql -v VERBOSITY=verbose -c "$prefix $scan" > "results/$fault.sql" 2> "$fault.err"; then
+            test "$fault" = partial
+        else
+            test "$fault" != partial
+            awk '/ERROR:/ {print $2}' "$fault.err" > "results/$fault.sql"
+        fi
+        stop
+        unset ANDAR_FAULT ANDAR_BLOCK
+        start "recover-$fault" observed 32
+        step recover
+        sql -c "$scan" > "results/recover-$fault.sql"
+        stop
+    done
+fi
 
 if test "$smoke" = 0; then
-    for i in {0..5}; do
+    pairs=6
+    last=8
+    if test "$stock_only" = 1; then
+        pairs=3
+        last=64
+    fi
+    for ((i=0; i<pairs; i++)); do
         for side in 0 1; do
             server=postgres
-            if test "$i" != 0 && test "$side" = "$((i%2))"; then server=observed; fi
+            if test "$stock_only" = 0 && test "$i" != 0 && test "$side" = "$((i%2))"; then server=observed; fi
             start "time-$i-$side" "$server" 2
+            if test "$stock_only" = 1; then
+                sql -c "SELECT current_setting('server_version_num'), current_setting('shared_buffers'), current_setting('effective_io_concurrency'), current_setting('autovacuum'), current_setting('max_parallel_workers_per_gather'), current_setting('io_method'), current_setting('io_combine_limit')" > "results/$label.settings"
+            fi
             step prepare
             {
                 echo "PREPARE probe AS $scan;"
-                for pass in {0..8}; do
+                for ((pass=0; pass<=last; pass++)); do
                     echo "\\! echo STEP pass$pass >> $log"
                     echo "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) EXECUTE probe;"
                 done

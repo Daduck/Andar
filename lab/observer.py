@@ -11,11 +11,11 @@ HERE = e.ROOT/"bench/observer"
 CELLS = [(method, width) for method in frozen.METHODS for width in (8, 128)]
 
 
-def launch(path, method, width, smoke, packet):
+def launch(path, method, width, smoke, packet, *, stock_only=False):
     path.mkdir()
     fixture = (pressure.SQL/"frozen.sh").read_text()
     program = ("cat >fixture.sh <<'FROZEN'\nset -euo pipefail\n"+fixture+"\nFROZEN\n"
-               + f"export method={method}\nwidth={width}\nsmoke={int(smoke)}\n"
+               + f"export method={method}\nwidth={width}\nsmoke={int(smoke)}\nstock_only={int(stock_only)}\n"
                + (HERE/"run.sh").read_text())
     isolated.execute(path, 512, 900, program, packet)
     pressure.save(path/"receipt.json", dict(sha256=frozen.sha((path/"output").read_bytes())))
