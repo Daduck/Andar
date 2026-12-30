@@ -3,7 +3,9 @@ from pathlib import Path
 from types import SimpleNamespace
 import unittest
 
+from bench.observer.check_widths import count
 from . import evidence as e, exposure as x, observer
+from .test_capture import record
 
 
 def fixture(profile, reads, timed=True):
@@ -23,6 +25,18 @@ def fixture(profile, reads, timed=True):
 
 
 class ExposureTests(unittest.TestCase):
+    def test_independent_count_rejects_loss_and_wrong_ranges(self):
+        steps = [b"STEP prepare\n", b"STEP pass0\n"]
+        for i in range(1, 33):
+            steps.extend([f"STEP pass{i}\n".encode(), record(b"B", 2*i), record(b"E", 2*i-1)])
+        raw = b"".join(steps) + b"STEP answer\n"
+        self.assertEqual(count(raw, 64, 1), [[1]]*32)
+        changed = bytearray(raw)
+        changed[raw.index(b"A1EA")+40] = 1
+        for bad in (raw[:-12], bytes(changed), raw.replace(record(b"E", 1), record(b"E", 3))):
+            with self.assertRaises(ValueError):
+                count(bad, 64, 1)
+
     def test_widths_are_weighted_by_pages_on_each_measured_pass(self):
         def completed(*lengths):
             return [(SimpleNamespace(done=n), False, False) for n in lengths]
