@@ -2,6 +2,7 @@
 async page => {
   const expect = (ok, why) => {if (!ok) throw Error(why);};
   const base = new URL(page.url()).origin;
+  const {followup} = await (await page.request.get(base+"/7b/progress.json")).json();
   const errors = [];
   page.on("pageerror", e=>errors.push(e.message));
   const widthOK = async () => expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"overflow "+page.url());
@@ -21,6 +22,11 @@ async page => {
       expect(history.includes("+36.61%")&&history.includes("-38.75%"),"history signs");
       await page.selectOption("#layer","SQL");
       expect((await page.locator("#timeline").innerText()).includes("inconclusive"),"ambiguity");
+      if (followup) {
+        expect((await page.locator("#timeline").innerText()).includes("5 of 12 pairs failed"),"stock gate");
+        await page.selectOption("#layer","File");
+        expect((await page.locator("#timeline").innerText()).includes("3,660 pages · No candidate timing"),"binary replay");
+      }
     }
     await widthOK();
     for (const [key,label] of [["5c","Direct read width"],["7a","365 verified"],["7b","0 of 8 cold"]]) {
@@ -35,6 +41,10 @@ async page => {
         for (const token of ["8 of 8 cold","-9.99%","inconclusive","110 / 710","710 / 710"])
           expect(text.includes(token),token);
         expect((await page.locator("#context").innerText()).includes("22,320"),"replayed blocks");
+        if (followup) {
+          for (const token of ["5 of 12 pairs failed","10.82%","3,390 records","3,660 pages","No candidate timing"])
+            expect(text.includes(token),token);
+        } else expect(!text.includes("7b.1"),"unexpected follow-up");
       }
       if (key==="7a") expect(await page.getByText("Offline LRU",{exact:true}).count()===2,"cache controls");
       await widthOK();

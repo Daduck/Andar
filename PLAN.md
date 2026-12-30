@@ -70,6 +70,7 @@ and next check here when evidence changes.
 | Storage | 6 | Optional | Compare tiers only with evidence |
 | Storage | 7a | Verified | Read frozen pages byte for byte |
 | Storage | 7b | Verified | Trace coverage passed, timing failed |
+| Storage | 7b.1 | Open | Binary replay passed. Five of twelve stock pairs failed. Find a stable workload with sustained reads |
 | Storage | 7c | Blocked | Qualify a cheaper observer before forwarding |
 | Storage | 7d–e | Planned | Shadow reads and review |
 | Platform | E1–3 | Verified | Local recovery and private pool |

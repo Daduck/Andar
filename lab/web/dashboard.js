@@ -315,10 +315,29 @@ function traceResults(rows, host) {
   savedTable(["Method and limit","Offline LRU","Run 1","2","3","4","5"],
     rows.flatMap(r=>[1,4].map((cap,k)=>[label(r),cap+" MiB",...r.cache.map((row,i)=>row[k]+" / "+r.reads[i])])));
 }
-function visibilityResults(cells, observer) {
+function followupResults({cells,day}, host) {
+  const label = r => r.method+" · "+r.width+" KiB";
+  const sum = key => fmt(cells.reduce((total,row)=>total+row[key],0));
+  const passed = r => r.noise.filter((n,i)=>r.matched[i] && n<=5).length;
+  const failed = cells.reduce((n,r)=>n+3-passed(r),0);
+  host.append(el("h2","7b.1 · Stock stability"),
+    el("p",day+" · "+failed+" of 12 pairs failed. Each pair compares two runs of unmodified PostgreSQL over 64 scans. Every pair must match work and stay within 5% variation."),
+    el("p","The three percentages show absolute differences from the first run in each pair. A smaller difference means better repeatability."));
+  savedTable(["Method and limit","Pair 1","Pair 2","Pair 3","Passed"],
+    cells.map(r=>[label(r),...r.noise.map(n=>fmt(n,2)+"%"),passed(r)+" / 3"]));
+  host.append(el("h2","7b.1 · Binary capture"),
+    el("p",sum("records")+" records accounted for · "+sum("replayed")+" pages replayed. No candidate timing. These correctness checks exclude the timing runs in the original study below."));
+  savedTable(["Method and limit","Records","Paired operations","Fault markers","Replayed pages"],
+    cells.map(r=>[label(r),fmt(r.records),fmt(r.pairs),r.faults,fmt(r.replayed)]));
+}
+function visibilityResults(cells, observer, followup) {
   $("context").textContent = "Read operations can cover multiple blocks. These counters lack block identities.";
   const host = $("records");
+  if (followup) followupResults(followup,host);
   if (observer) traceResults(observer,host);
+  if (followup) {
+    $("context").textContent="Original 7b study · "+$("context").textContent;
+  }
   for (const prepared of [false,true]) {
     const group = cells.filter(c=>c.prepared===prepared);
     const ok = group.filter(c=>c.passes[0].reconciled).length;
@@ -343,7 +362,7 @@ async function evidence(key) {
   $("studyName").textContent = title;
   document.title=title+" · AndarDB";
   const data = await read("./progress.json");
-  ({"5c":ioResults,"7a":pageResults,"7b":visibilityResults})[key](data.cells,data.observer);
+  ({"5c":ioResults,"7a":pageResults,"7b":visibilityResults})[key](data.cells,data.observer,data.followup);
 }
 if (["/5c/","/7a/","/7b/"].includes(location.pathname)) {
   evidence(location.pathname.slice(1,-1)).catch(()=>{$("context").textContent="Study unavailable. Reload to retry.";});

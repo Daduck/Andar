@@ -51,6 +51,17 @@ alone.
 python -m lab.storage_view runs/io runs/width runs/pages runs/original runs/prepared runs/views --journal runs/journal
 ```
 
+For the [7b.1 controls](../experiments/observer-quiet-results.md) and
+[binary checks](../experiments/observer-binary.md), append
+`--followup runs/quiet runs/capture 2026-12-30` to that command with
+the actual journal paths and UTC review date. This replays both against
+the original observer journal offline. Check all twelve stock differences,
+work matches, record counts and replay totals against the independent
+results. Keep the original 7b review date in the edition manifest.
+Build from the previous source followed by a separately pinned new source
+to preserve the original snapshot links. The follow-up adds two findings
+without counting the original comparisons again. Neither estimates speed.
+
 Inspect the three exported JSON files. After review, copy them beside
 the other approved projections and pin their exact bytes under keys
 `5c`, `7a` and `7b`. Never serve the source archives, file maps,
