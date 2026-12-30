@@ -14,7 +14,7 @@ def prepare(root):
     return info
 
 
-def execute(root, cap, seconds, program, payload):
+def execute(root, cap, seconds, program, payload, *, admission=None):
     pressure.resources(root)
     name = "andar-local-"+uuid.uuid4().hex
     size = f"{cap}m"
@@ -34,7 +34,11 @@ cd /var/lib/postgresql
            "-k", "5", str(seconds), "bash", "-c", guard+program]
     with (root/"stderr.log").open("xb") as err, (root/"output").open("xb") as out:
         try:
-            subprocess.run(cmd, input=payload, stdout=out, stderr=err, timeout=seconds+30, check=True)
+            if admission is not None:
+                from . import activity
+                activity.exchange(cmd, payload, out, err, seconds+30, admission)
+            else:
+                subprocess.run(cmd, input=payload, stdout=out, stderr=err, timeout=seconds+30, check=True)
         except subprocess.TimeoutExpired:
             subprocess.run(["docker", "stop", "-t", "2", name], timeout=15, stderr=err)
             raise

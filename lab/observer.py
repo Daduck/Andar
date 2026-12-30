@@ -5,20 +5,26 @@ import re
 import tempfile
 import tarfile
 
-from . import evidence as e, frozen, isolated, pressure, slot, observer_events as ev
+from . import activity, evidence as e, frozen, isolated, pressure, slot, observer_events as ev
 
 HERE = e.ROOT/"bench/observer"
 CELLS = [(method, width) for method in frozen.METHODS for width in (8, 128)]
 HEAP_PAGES = {50_000: 222, 400_000: 1770, 1_000_000: 4425}
-STOCK = ("stock", "million-stock", "sequence")
+STOCK = ("stock", "million-stock", "sequence", "guarded-stock")
 
 
-def launch(path, method, width, smoke, packet, *, stock_only=False, binary=False, exposure=None):
+def launch(path, method, width, smoke, packet, *, stock_only=False, binary=False, exposure=None,
+           nonce=None):
     prelude = ""
+    e.require((exposure == "guarded-stock") == (nonce is not None), "activity channel")
+    admission = None
     if exposure is not None:
         e.require(exposure in (*STOCK, "check", "widths", "million") and binary and smoke and
                   stock_only == (exposure in STOCK), "exposure stage")
         prelude = f"exposure={exposure}\n"+(HERE/"exposure.sh").read_text()+"\n"
+        if nonce is not None:
+            admission = list(activity.tickets(nonce, method, width))
+            prelude += f"nonce={nonce}\npacket_size={len(packet)}\n"
     else:
         e.require(not binary or (smoke and not stock_only), "binary correctness only")
     path.mkdir()
@@ -26,7 +32,7 @@ def launch(path, method, width, smoke, packet, *, stock_only=False, binary=False
     program = ("cat >fixture.sh <<'FROZEN'\nset -euo pipefail\n"+fixture+"\nFROZEN\n"
                + f"export method={method}\nwidth={width}\nsmoke={int(smoke)}\nstock_only={int(stock_only)}\n"
                + f"binary={int(binary)}\n" + prelude + (HERE/"run.sh").read_text())
-    isolated.execute(path, 512, 900, program, packet)
+    isolated.execute(path, 512, 900, program, packet, admission=admission)
     pressure.save(path/"receipt.json", dict(sha256=frozen.sha((path/"output").read_bytes())))
 
 

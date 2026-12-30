@@ -4,7 +4,7 @@ run_exposure() {
     local sizes=(2)
     case "$exposure" in
         stock) pairs=3; sides=2; server=postgres; summary=ON ;;
-        million-stock) pairs=3; sides=2; server=postgres; summary=ON; sizes=(16) ;;
+        million-stock|guarded-stock) pairs=3; sides=2; server=postgres; summary=ON; sizes=(16) ;;
         sequence) test "$stock_only" = 1 || exit 1
             echo sequence > results/stage
             summary=OFF
@@ -59,10 +59,22 @@ run_sequence() {
     done
 }
 
+admit_member() {
+    local key="$nonce:$method-$width-$profile-$i-$side:$1" reply
+    echo "ADMIT $key" >&2
+    if ! IFS= read -r -t 2 reply || [[ "$reply" != "$key clear "* ]]; then
+        # Preserve evidence from earlier members. A failed container has no receipt.
+        (cd results && tar -cf - -- *)
+        exit 2
+    fi
+    echo "$reply" >> results/activity
+}
+
 run_profiles() {
     for profile in stream cold; do
         for ((i=0; i<pairs; i++)); do
             for ((side=0; side<sides; side++)); do
+                if test "$exposure" = guarded-stock; then admit_member open; fi
                 if test "$exposure" = widths || test "$exposure" = million; then
                     start "$profile-$mb-$side" "$server" "$mb"
                 else
@@ -70,7 +82,9 @@ run_profiles() {
                 fi
                 sql -c "SELECT current_setting('server_version_num'), current_setting('shared_buffers'), current_setting('effective_io_concurrency'), current_setting('autovacuum'), current_setting('max_parallel_workers_per_gather'), current_setting('io_method'), current_setting('io_combine_limit')" > "results/$label.settings"
                 step prepare
+                if test "$exposure" = guarded-stock; then admit_member begin; fi
                 scan_block | sql > "results/$label.sql"
+                if test "$exposure" = guarded-stock; then admit_member end; fi
                 stop
             done
         done

@@ -60,7 +60,7 @@ def compare(raw, target, floor):
 def check(root, report, reference, *, details=False):
     request = json.loads((root/"request.json").read_bytes())
     encoded = json.dumps(reference, sort_keys=True, separators=(",", ":")).encode()
-    require(request["stage"] == "million-stock" and reference["eligible_mib"] == [16]
+    require(request["stage"] in ("million-stock", "guarded-stock") and reference["eligible_mib"] == [16]
             and request["width_report"] == hashlib.sha256(encoded).hexdigest(), "reference")
     order = [(m, w) for m in ("sync", "worker") for w in (8, 128)]
     pairs = []
@@ -77,7 +77,7 @@ def check(root, report, reference, *, details=False):
         with tarfile.open(path, "r:") as archive:
             names = archive.getnames()
             require(len(set(names)) == len(names), "duplicate record")
-            require(archive.extractfile("stage").read() == b"million-stock\n", "stage")
+            require(archive.extractfile("stage").read() == (request["stage"]+"\n").encode(), "stage")
             for profile, floor in [("stream", 3319), ("cold", 4425)]:
                 target = source["buffers"]["16"][profile]["profile"]
                 for i, pair in zip(range(3), cell[profile], strict=True):

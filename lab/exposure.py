@@ -3,8 +3,9 @@ import argparse
 from pathlib import Path
 import re
 import tempfile
+import uuid
 
-from . import capture, evidence as e, frozen, isolated, observer, observer_events as ev
+from . import activity, capture, evidence as e, frozen, isolated, observer, observer_events as ev
 from . import pressure, quiet, slot, visibility
 
 PROFILES = ("stream", "cold")
@@ -115,9 +116,9 @@ def sequence(data, method, width, profile):
                 differences=[i for i, (a, b) in enumerate(zip(first, retained), 1) if a != b])
 
 
-def cell(path, method, width, builds, stage):
+def cell(path, method, width, builds, stage, nonce=None):
     data = observer.files(path)
-    rows = 1_000_000 if stage in ("million", "million-stock", "sequence") else ROWS
+    rows = 1_000_000 if stage in ("million", "million-stock", "sequence", "guarded-stock") else ROWS
     observed = stage not in observer.STOCK
     e.require(data.pop("stage") == (stage+"\n").encode() and
               data["builds"].decode().splitlines() == builds, "stage or build")
@@ -129,6 +130,8 @@ def cell(path, method, width, builds, stage):
         report, raw, _ = frozen.inspect(frozen.unpack(archive), method, rows=rows)
         e.require(report["heap"] == observer.HEAP_PAGES[rows], "heap size")
         result = dict(method=method, width=width, generation=report["generation"])
+        if stage == "guarded-stock":
+            result["activity"] = activity.audit(data.pop("activity"), nonce, method, width)
         mapping, catalog = {}, report["manifest"]
         for name, source in catalog["mapping"].items():
             _, db, rel = source.split("/")
@@ -214,8 +217,9 @@ def stock_result(cells, reference=None):
 
 def study(root, prior, stage, archive=None, *, widths_root=None):
     e.require(stage in STAGES, "unknown stage")
-    e.require((stage == "million-stock") == (widths_root is not None),
-              "width journal required only for million-stock")
+    guarded = stage == "guarded-stock"
+    e.require((stage in ("million-stock", "guarded-stock")) == (widths_root is not None),
+              "million-row timing requires its width journal")
     reference = None
     identity = dict(stage=stage)
     if widths_root is not None:
@@ -223,6 +227,8 @@ def study(root, prior, stage, archive=None, *, widths_root=None):
         reference = study(widths_root, prior, "million")
         e.require(reference["eligible_mib"] == [16], "width or exposure gate failed")
         identity["width_report"] = e.digest(reference)
+    if guarded:
+        identity["nonce"] = uuid.uuid4().hex if archive else pressure.read(root/"request.json")["nonce"]
     ref = pressure.read(prior/"request.json")
     candidate = ref["candidate"]
     e.require(ref["build"] == pressure.read(prior/"build.json") and
@@ -231,14 +237,20 @@ def study(root, prior, stage, archive=None, *, widths_root=None):
         packet = archive.read_bytes()
         e.require(capture.inspect_packet(packet, ref["original"]) == candidate, "changed packet")
         build = isolated.prepare(root)
+        if guarded:
+            e.require(build == pressure.read(widths_root/"build.json"), "different width environment")
         pressure.save(root/"request.json", dict(identity, candidate=candidate, build=build))
         for method, width in observer.CELLS:
             observer.launch(root/f"{method}-{width}", method, width, True, packet,
-                            binary=True, stock_only=stage in observer.STOCK, exposure=stage)
+                            binary=True, stock_only=stage in observer.STOCK, exposure=stage,
+                            nonce=identity.get("nonce"))
     build = pressure.read(root/"build.json")
     e.require(build["image"] == pressure.IMAGE and pressure.read(root/"request.json") ==
               dict(identity, candidate=candidate, build=build), "identity")
-    cells = [cell(root/f"{m}-{w}", m, w, candidate["builds"], stage) for m, w in observer.CELLS]
+    if guarded:
+        e.require(build == pressure.read(widths_root/"build.json"), "different width environment")
+    cells = [cell(root/f"{m}-{w}", m, w, candidate["builds"], stage, identity.get("nonce"))
+             for m, w in observer.CELLS]
     e.require(len({c["generation"] for c in cells}) == 4, "repeated generation")
     if stage in SWEEPS:
         return dict(cells=cells, eligible_mib=eligible(cells, SWEEPS[stage]))
@@ -259,7 +271,16 @@ if __name__ == "__main__":
     cli.add_argument("root", type=Path)
     cli.add_argument("prior", type=Path, help="reviewed 7b.1 binary journal")
     cli.add_argument("--run", type=Path, help="reviewed 7b.1 binary archive")
-    cli.add_argument("--width-journal", type=Path, help="required for million-stock launch and replay")
+    cli.add_argument("--width-journal", type=Path, help="required for million-row timing and replay")
+    cli.add_argument("--host-log", type=Path, help="required for offline guarded-stock replay")
     args = cli.parse_args()
+    if (args.stage == "guarded-stock" and not args.run) != bool(args.host_log):
+        cli.error("--host-log is required only for guarded-stock replay")
     with slot.exclusive():
-        print(e.encode(study(args.root, args.prior, args.stage, args.run, widths_root=args.width_journal)))
+        report = study(args.root, args.prior, args.stage, args.run, widths_root=args.width_journal)
+        if args.host_log:
+            activity.confirm(args.root, args.host_log)
+        if args.stage == "guarded-stock" and args.run:
+            pressure.save(args.root/"pending.json", report)
+        else:
+            print(e.encode(report))
