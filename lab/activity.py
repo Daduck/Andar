@@ -11,6 +11,9 @@ import time
 from . import evidence as e
 
 
+GUARDED = ("guarded-stock", "scheduler")
+
+
 def tickets(nonce, method, width):
     e.require(re.fullmatch("[0-9a-f]{32}", nonce), "activity run")
     for profile in ("stream", "cold"):
@@ -49,7 +52,7 @@ def confirm(root, journal):
     """Compare the independent Windows transcript with all four sealed cell outputs."""
     from . import observer, pressure
     request = pressure.read(root/"request.json")
-    e.require(request["stage"] == "guarded-stock", "guarded control required")
+    e.require(request["stage"] in GUARDED, "guarded control required")
     e.require(request["nonce"] != "0"*32, "transport probe")
     records = []
     for method, width in observer.CELLS:

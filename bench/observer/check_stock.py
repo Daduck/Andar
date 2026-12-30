@@ -60,7 +60,7 @@ def compare(raw, target, floor):
 def check(root, report, reference, *, details=False):
     request = json.loads((root/"request.json").read_bytes())
     encoded = json.dumps(reference, sort_keys=True, separators=(",", ":")).encode()
-    require(request["stage"] in ("million-stock", "guarded-stock") and reference["eligible_mib"] == [16]
+    require(request["stage"] in ("million-stock", "guarded-stock", "scheduler") and reference["eligible_mib"] == [16]
             and request["width_report"] == hashlib.sha256(encoded).hexdigest(), "reference")
     order = [(m, w) for m in ("sync", "worker") for w in (8, 128)]
     pairs = []

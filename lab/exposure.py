@@ -6,7 +6,7 @@ import tempfile
 import uuid
 
 from . import activity, capture, evidence as e, frozen, isolated, observer, observer_events as ev
-from . import pressure, quiet, slot, visibility
+from . import pressure, quiet, scheduler, slot, visibility
 
 PROFILES = ("stream", "cold")
 BUFFERS = (2, 4, 8, 16)
@@ -118,7 +118,7 @@ def sequence(data, method, width, profile):
 
 def cell(path, method, width, builds, stage, nonce=None):
     data = observer.files(path)
-    rows = 1_000_000 if stage in ("million", "million-stock", "sequence", "guarded-stock") else ROWS
+    rows = 1_000_000 if stage in ("million", "million-stock", "sequence", *activity.GUARDED) else ROWS
     observed = stage not in observer.STOCK
     e.require(data.pop("stage") == (stage+"\n").encode() and
               data["builds"].decode().splitlines() == builds, "stage or build")
@@ -130,7 +130,7 @@ def cell(path, method, width, builds, stage, nonce=None):
         report, raw, _ = frozen.inspect(frozen.unpack(archive), method, rows=rows)
         e.require(report["heap"] == observer.HEAP_PAGES[rows], "heap size")
         result = dict(method=method, width=width, generation=report["generation"])
-        if stage == "guarded-stock":
+        if stage in activity.GUARDED:
             result["activity"] = activity.audit(data.pop("activity"), nonce, method, width)
         mapping, catalog = {}, report["manifest"]
         for name, source in catalog["mapping"].items():
@@ -150,8 +150,15 @@ def cell(path, method, width, builds, stage, nonce=None):
             data.pop("builds")
 
         def read(profile, i, side, buffers=None):
-            return member(data, f"{profile}-{i}-{side}", method, width, mapping, indices,
-                          observed, buffers=buffers, rows=rows)
+            label = f"{profile}-{i}-{side}"
+            row = member(data, label, method, width, mapping, indices,
+                         observed, buffers=buffers, rows=rows)
+            if stage == "scheduler":
+                row["scheduler"] = scheduler.interval(data.pop(label+".before"),
+                                                       data.pop(label+".after"), method)
+                e.require(row["scheduler"]["elapsed_cs"]*10000+10000 >= row["us"],
+                          "short scheduler interval")
+            return row
 
         if stage == "sequence":
             for profile in PROFILES:
@@ -217,8 +224,8 @@ def stock_result(cells, reference=None):
 
 def study(root, prior, stage, archive=None, *, widths_root=None):
     e.require(stage in STAGES, "unknown stage")
-    guarded = stage == "guarded-stock"
-    e.require((stage in ("million-stock", "guarded-stock")) == (widths_root is not None),
+    guarded = stage in activity.GUARDED
+    e.require((stage in ("million-stock", *activity.GUARDED)) == (widths_root is not None),
               "million-row timing requires its width journal")
     reference = None
     identity = dict(stage=stage)
@@ -260,7 +267,10 @@ def study(root, prior, stage, archive=None, *, widths_root=None):
                     restarted=all(r["restarted"] for r in rows),
                     retained=all(not r["differences"] for r in rows))
     if stage in observer.STOCK:
-        return stock_result(cells, reference)
+        report = stock_result(cells, reference)
+        if stage == "scheduler":
+            report["diagnostic"] = scheduler.summarize(cells)
+        return report
     groups = [c[p] for c in cells for p in PROFILES]
     return dict(cells=cells, exposed=all(m["exposed"] for m in groups))
 
@@ -272,15 +282,15 @@ if __name__ == "__main__":
     cli.add_argument("prior", type=Path, help="reviewed 7b.1 binary journal")
     cli.add_argument("--run", type=Path, help="reviewed 7b.1 binary archive")
     cli.add_argument("--width-journal", type=Path, help="required for million-row timing and replay")
-    cli.add_argument("--host-log", type=Path, help="required for offline guarded-stock replay")
+    cli.add_argument("--host-log", type=Path, help="required for offline guarded replay")
     args = cli.parse_args()
-    if (args.stage == "guarded-stock" and not args.run) != bool(args.host_log):
-        cli.error("--host-log is required only for guarded-stock replay")
+    if (args.stage in activity.GUARDED and not args.run) != bool(args.host_log):
+        cli.error("--host-log is required only for guarded replay")
     with slot.exclusive():
         report = study(args.root, args.prior, args.stage, args.run, widths_root=args.width_journal)
         if args.host_log:
             activity.confirm(args.root, args.host_log)
-        if args.stage == "guarded-stock" and args.run:
+        if args.stage in activity.GUARDED and args.run:
             pressure.save(args.root/"pending.json", report)
         else:
             print(e.encode(report))

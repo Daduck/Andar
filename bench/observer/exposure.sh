@@ -4,7 +4,7 @@ run_exposure() {
     local sizes=(2)
     case "$exposure" in
         stock) pairs=3; sides=2; server=postgres; summary=ON ;;
-        million-stock|guarded-stock) pairs=3; sides=2; server=postgres; summary=ON; sizes=(16) ;;
+        million-stock|guarded-stock|scheduler) pairs=3; sides=2; server=postgres; summary=ON; sizes=(16) ;;
         sequence) test "$stock_only" = 1 || exit 1
             echo sequence > results/stage
             summary=OFF
@@ -26,15 +26,25 @@ run_exposure() {
 
 scan_block() {
     local pass
+    if test "$exposure" = scheduler; then
+        echo 'SELECT pg_backend_pid() AS scan_pid \gset'
+        echo '\setenv SCAN_PID :scan_pid'
+    fi
     echo "PREPARE probe AS $scan;"
     echo "EXPLAIN (FORMAT JSON) EXECUTE probe;"
     for ((pass=0; pass<=32; pass++)); do
+        if test "$exposure" = scheduler && test "$pass" = 1; then
+            echo "\! bash scheduler.sh > results/$label.before"
+        fi
         if test "$profile" = cold && test "$pass" != 0; then
             echo "SELECT 1 / (buffers_skipped = 0)::int FROM pg_buffercache_evict_relation('fixture'::regclass) \g /dev/null"
         fi
         echo "\! echo STEP pass$pass >> $log"
         echo "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY $summary, FORMAT JSON) EXECUTE probe;"
     done
+    if test "$exposure" = scheduler; then
+        echo "\! bash scheduler.sh > results/$label.after"
+    fi
     echo "\! echo STEP answer >> $log"
     echo "EXECUTE probe;"
 }
@@ -74,7 +84,7 @@ run_profiles() {
     for profile in stream cold; do
         for ((i=0; i<pairs; i++)); do
             for ((side=0; side<sides; side++)); do
-                if test "$exposure" = guarded-stock; then admit_member open; fi
+                if test -n "${nonce:-}"; then admit_member open; fi
                 if test "$exposure" = widths || test "$exposure" = million; then
                     start "$profile-$mb-$side" "$server" "$mb"
                 else
@@ -82,9 +92,9 @@ run_profiles() {
                 fi
                 sql -c "SELECT current_setting('server_version_num'), current_setting('shared_buffers'), current_setting('effective_io_concurrency'), current_setting('autovacuum'), current_setting('max_parallel_workers_per_gather'), current_setting('io_method'), current_setting('io_combine_limit')" > "results/$label.settings"
                 step prepare
-                if test "$exposure" = guarded-stock; then admit_member begin; fi
+                if test -n "${nonce:-}"; then admit_member begin; fi
                 scan_block | sql > "results/$label.sql"
-                if test "$exposure" = guarded-stock; then admit_member end; fi
+                if test -n "${nonce:-}"; then admit_member end; fi
                 stop
             done
         done
