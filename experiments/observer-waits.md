@@ -338,7 +338,7 @@ shared buffers, so multiple mechanisms could change together.
 At `ed3aa8a` all 192 scans qualified. Across both orders each row
 had one request count, maximum request size and early share. Stock
 waits are the forward and reverse percentages. All 16 MiB diagnostic
-sequences matched the original 24 KiB sequence. At 24 MiB the
+sequences in this probe matched the original 24 KiB sequence. At 24 MiB the
 sequence changed as larger requests became possible.
 
 | Shared MiB | Limit KiB | Requests | Largest pages | Early | Stock waits |
@@ -398,3 +398,79 @@ buffer sizing or read policy. The fixture has few buffers per
 potential backend. Check a larger budget before generalizing.
 ARM64 replay matched canonical JSON
 `50af52d94f7f52f9fe4bc40e274bfc5a8da9b20da3819769390bd6dbdf3b81a8`.
+
+## Fixed-width intervention result
+
+The independent guest at `0896a70` passed both registered profile
+tests. The four cells covered 24 pairs, 1,536 retained scans,
+2,132,232 requests and 240 scheduler snapshots. All 144 host receipts
+were clear across 1,062 samples. The maximum gap was 261 ms.
+No new workers or CPU throttles were observed. The ordered reference
+recount matched the [prior serial control](observer-reads.md#control-result).
+Both delay controls qualified. No per-request switch sampling or
+artificial delays were active during these pairs.
+
+Here A is the normal path. In the first row B is normal 128 KiB and
+A is normal 24 KiB. In the remaining rows B withholds look-ahead
+until earlier buffers have been consumed at the same limit as A.
+Each row summarizes eight pairs. Shares are medians for each member.
+CPU columns are medians of within-pair changes in backend plus I/O
+worker scheduled CPU. No SQL durations were recorded.
+
+| Comparison | Wait A → B | Signal A → B | CPU 1–8 | CPU 9–32 | CPU 1–32 |
+|---|---:|---:|---:|---:|---:|
+| Normal 24 → 128 | 15.72 → 99.00% | 15.52 → 98.94% | +29.17% | +34.54% | +33.75% |
+| Defer at 24 | 14.86 → 97.35% | 14.68 → 97.30% | +27.50% | +32.73% | +29.79% |
+| Defer at 128 | 98.95 → 98.60% | 98.90 → 98.53% | −0.44% | −0.34% | −1.02% |
+
+| Profile | Early at 24, normal → deferred | CPU at 24 | Joint passes | CPU at 128 | Specificity |
+|---|---:|---:|---:|---:|---|
+| Stream | 99.84 → 0% | +31.27% | 4/4 | +0.02% | Pass |
+| Cold | 99.86 → 0% | +25.29% | 3/4 | −1.50% | Pass |
+
+When the reader lost its head start at 24 KiB the median worker
+call count changed by +0.01%, worker CPU by +68.59% and backend
+CPU by +15.56%. Backend voluntary switches increased by 490.12%.
+All eight pairs exceeded +5% CPU in scans 9–32. The early scans
+alone cannot explain the difference. The intervention reproduces
+much of the direction and scale of the CPU gap with the same
+ordered requests. This supports a contribution from coordinating
+the backend and workers. A sleeping backend does not spend CPU
+while asleep. Deferral also changes the stream's control flow.
+We cannot assign a fraction of stock CPU to waiting or infer SQL
+latency, storage device behavior or a general limit recommendation.
+The supervised stock wait study remains inconclusive.
+
+### The exception
+
+Keep cold pair two at 24 KiB. The wait share rose by 59.63 points
+and the signaled share by 59.78 points, but CPU rose only 1.26%.
+Across scans 1–8 it fell 34.09%, then rose 13.94% across 9–32.
+Post-hoc inspection found 5,676 and 5,722 involuntary backend
+switches in the first two deferred groups versus two and four on
+the normal path. Three of the 32 eight-scan comparisons at fixed
+24 KiB had negative CPU changes. Each had at least 2,994 involuntary
+backend switches on the deferred path. The counters do not identify
+the cause. This is a lead for a new study, never an exclusion rule.
+
+Recreate the group breakdown only after the independent recount.
+The CSV retains both execution order and comparison direction.
+
+```sh
+python3 -m bench.observer.wait_windows runs/review.json runs/check.json > runs/windows.csv
+```
+
+The two guest replays matched the provisional result. The ARM64
+verifier reproduced the six reports and the host transcript, and
+rejected changed settings, verdict, process counters, I/O counts and
+a truncated host log. SHA-256 values below include the final LF.
+
+| Report | SHA-256 |
+|---|---|
+| Diagnostic | `edf7ed84f3c4827a6b2f7c5eda447d0c8e48d7ca1e1aaa6c7b9f649063d0efd5` |
+| Reference | `cdeec172555ee8345acbe9573322f0b3842b3ebc770ad30cabc7d9c8c23e79af` |
+| Independent | `87689e2706148dbad796ff8451024badbead4549f91591b0686321aea75e6914` |
+| Preflight | `5b858d109d2651ac770ec08c92e9d54c88f2337c03435b5010ffd9f66972c4e7` |
+| Calibration | `fd4c053487beef871fa57eab5acccef78ce8597295661fa5cfbedd312b6a2ff3` |
+| Overlap | `3e541a03adacca375fc602b293d9c09efb872ddcc3ae0dd0cbcedf545800ae3a` |
+| Groups CSV | `5f66601a47c1f85832e63aa1d4f200342ae8327769c2c607d731d02cf90bd1f3` |

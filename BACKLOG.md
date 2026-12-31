@@ -265,12 +265,19 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] [Check the 24 and 128 KiB controls](experiments/observer-reads.md#control-result)
       with one outstanding I/O allowed. Ordered ranges matched and
       overlap disappeared. All six predicted margins failed.
-- [ ] Distinguish submitting a read from waiting for its result.
-      At 24 and 128 KiB count immediate results and actual waits
-      separately, including wakeups, missing events and worker starts.
-      First validate the counters against known waited and already
-      completed requests. Require the same ordered ranges and answers.
-      Compare with stock process counters in a separate untimed run.
+- [x] [Calibrate the read paths](experiments/observer-waits.md#cold-switch-results).
+      Distinguish wait decisions, signals and voluntary switches.
+      Check answers, ranges, worker lifetimes and lost records.
+- [x] [Defer look-ahead at fixed limits](experiments/observer-waits.md#fixed-width-intervention-result).
+      Seven of eight 24 KiB pairs met the joint rule. Both 128 KiB
+      controls passed. Check the [pin allowance](experiments/observer-waits.md#connection-limit-result)
+      when changing the size of the test database.
+- [ ] Repeat the supervised stock wait study in a quiet window.
+      Retain the rejected captures. Track involuntary switches in
+      every eight-scan group, including [the early outliers](experiments/observer-waits.md#the-exception).
+      Predeclare how to test scheduler effects without dropping pairs.
+      Recheck a larger buffer budget and distinguish actual wakeups
+      from signals before claiming exact wake counts.
 - [ ] Design a separate stock timing control without the added client
       pause. Retain the original 5% rule and host activity checks.
       Keep forwarding on hold under

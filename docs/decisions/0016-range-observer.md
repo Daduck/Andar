@@ -121,6 +121,10 @@ moved the boundary for early submission with one active client.
 Record both shared buffers and the configured connection ceiling in
 future controls. Check actual range sizes and submission positions
 before attributing an effect to the configured read limit.
+The [fixed-width intervention](../../experiments/observer-waits.md#fixed-width-intervention-result)
+supports a coordination cost. Its change to scheduling and its
+instrumentation prevent assigning a CPU percentage to stock waits.
+Keep the stock repeatability and observer cost gates unchanged.
 
 * Backend counters and resident sets miss identities, ordering or
   outcomes. One record at submission cannot distinguish a successful

@@ -62,6 +62,10 @@ at 16 MiB, PostgreSQL often submitted the next read while earlier
 pages remained at 24 KiB. At 128 KiB it usually had none left.
 The [boundary moved](experiments/observer-waits.md#connection-limit-result)
 when we changed the connection ceiling with just one client.
+[Deferring the next read](experiments/observer-waits.md#fixed-width-intervention-result)
+raised median paired CPU by 29.79% at a fixed 24 KiB in a diagnostic
+build. At 128 KiB it changed by −1.02%. The supervised stock wait
+comparison remains inconclusive.
 SQL timing and observer cost remain unqualified.
 
 The [5b model](experiments/object-results.md) compared 10, 100 and 1,000
