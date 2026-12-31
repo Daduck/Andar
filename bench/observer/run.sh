@@ -11,10 +11,10 @@ if test -n "${exposure:-}"; then
     if test "$exposure" = demand-check; then
         test "$stock_only" = 1 && test -x local/bin/diagnostic && test ! -e capture || exit 1
     else
-        if test "$exposure" = mapped; then test "$(cat capture)" = A2
+        if [[ "$exposure" = mapped || "$exposure" = mapped-cost ]]; then test "$(cat capture)" = A2
         else test "$(cat capture)" = A1; fi
     fi
-    if [[ "$exposure" = mapped || "$exposure" = million* || "$exposure" = read-widths || "$exposure" = serial-widths || -n "${nonce:-}" || "$exposure" = sequence || "$exposure" = group-check || "$exposure" = cpu-check || "$exposure" = split-check ]]; then
+    if [[ "$exposure" = mapped || "$exposure" = mapped-cost || "$exposure" = million* || "$exposure" = read-widths || "$exposure" = serial-widths || -n "${nonce:-}" || "$exposure" = sequence || "$exposure" = group-check || "$exposure" = cpu-check || "$exposure" = split-check ]]; then
         export fixture_rows=1000000 fixture_sum=3500003500000 warm_mb=160
     else
         export fixture_rows=400000 fixture_sum=560001400000 warm_mb=64
@@ -49,7 +49,7 @@ start() {
         export ANDAR_CAPTURE="$PWD/results/$label.events"
         export ANDAR_COUNTER="$PWD/results/$label.count"
         : > "$ANDAR_CAPTURE"
-        if [[ "${exposure:-}" = mapped ]]; then
+        if [[ "${exposure:-}" = mapped || "${exposure:-}" = mapped-cost ]]; then
             truncate -s 33554432 "$ANDAR_CAPTURE"
             marker="$PWD/local/bin/mark"
         fi
@@ -67,12 +67,13 @@ stop() {
     pg_ctl -s -m fast -w stop
     trap - EXIT
     if test -n "${ANDAR_CAPTURE:-}"; then
-        if [[ "${exposure:-}" = mapped ]]; then
+        if [[ "${exposure:-}" = mapped || "${exposure:-}" = mapped-cost ]]; then
             # All writers have exited. Keep the bounded prefix, including any holes.
             local count
             count=$(od -An -tu4 "$ANDAR_COUNTER")
             (( count > 0 && count <= 524288 ))
             truncate -s "$((64 * count))" "$ANDAR_CAPTURE"
+            if [[ "$exposure" = mapped-cost ]]; then gzip -1 "$ANDAR_CAPTURE"; fi
         fi
         unset ANDAR_CAPTURE ANDAR_COUNTER
     else
@@ -85,7 +86,7 @@ sql -c "CREATE EXTENSION pg_prewarm"
 stop
 point="SELECT value FROM fixture WHERE id=42"
 scan="SELECT sum(value) FROM fixture"
-if test "$stock_only" = 0; then
+if [[ "$stock_only" = 0 && "${exposure:-}" != mapped-cost ]]; then
     for work in point scan; do
         query=${!work}
         start "$work" observed "$warm_mb"

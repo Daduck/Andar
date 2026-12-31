@@ -29,10 +29,10 @@ def intervention(first, pair, side):
     return schedule[index if first == 24 else 5-index]
 
 
-def tickets(nonce, method, width, *, alternate=False, reads=False, intervention_run=False):
+def tickets(nonce, method, width, *, alternate=False, reads=False, intervention_run=False, cost=False):
     e.require(re.fullmatch("[0-9a-f]{32}", nonce), "activity run")
     for profile in ("stream", "cold"):
-        for pair in range(3):
+        for pair in range(6 if cost else 3):
             for side in range(2):
                 if intervention_run:
                     size, _ = intervention(width, pair, side)
@@ -58,10 +58,10 @@ def validate(line, ticket):
     return count, gap, elapsed, cpu
 
 
-def audit(raw, nonce, method, width, *, alternate=False, reads=False, intervention_run=False):
+def audit(raw, nonce, method, width, *, alternate=False, reads=False, intervention_run=False, cost=False):
     lines = raw.decode("ascii").split("\n")
     expected = list(tickets(nonce, method, width, alternate=alternate, reads=reads,
-                            intervention_run=intervention_run))
+                            intervention_run=intervention_run, cost=cost))
     e.require(lines.pop() == "" and len(lines) == len(expected), "missing host receipt")
     rows = [validate(line, key) for line, key in zip(lines, expected)]
     return dict(members=len(rows)//3, samples=sum(r[0] for r in rows),

@@ -35,6 +35,10 @@ def launch(path, method, width, smoke, packet, *, stock_only=False, binary=False
             prelude += f"nonce={nonce}\npacket_size={len(packet)}\n"
     else:
         e.require(not binary or (smoke and not stock_only), "binary correctness only")
+    run_cell(path, method, width, smoke, stock_only, binary, prelude, packet, admission)
+
+
+def run_cell(path, method, width, smoke, stock_only, binary, prelude, packet, admission):
     path.mkdir()
     fixture = (pressure.SQL/"frozen.sh").read_text()
     program = ("cat >fixture.sh <<'FROZEN'\nset -euo pipefail\n"+fixture+"\nFROZEN\n"

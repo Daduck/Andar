@@ -69,7 +69,7 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
     config = f"190000|{mb}MB|{concurrency}|off|0|{method}|{width}kB\n"
     e.require(data.pop(label+".settings") == config.encode(), "settings")
     limits = stage in observer.LIMITS
-    timed = not limits and not observed and stage not in observer.PRECHECK.values()
+    timed = stage == "mapped-cost" or (not limits and not observed and stage not in observer.PRECHECK.values())
     io = [] if stage in ("wait-check", "demand-check") else None
     scans = plans(data.pop(label+".sql"), timed, rows, io=io, diagnostic=(mode, width) if mode else None)
     pages = observer.HEAP_PAGES[rows]
@@ -102,9 +102,9 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
             row["mode"] = mode
     if timed:
         row["us"] = sum(s[2] for s in scans[1:])
-    if limits or stage in observer.PRECHECK or stage in observer.PRECHECK.values():
+    if limits or stage == "mapped-cost" or stage in observer.PRECHECK or stage in observer.PRECHECK.values():
         shots = [data.pop(f"{label}.at{n}") for n in scan_groups.EDGES]
-        split = stage in ("split-check", "split-stock")
+        split = stage in ("split-check", "split-stock", "mapped-cost")
         if split:
             shots = [scan_groups.verify_masks(shot, "split") for shot in shots]
         modes = split or limits or stage in ("cpu-check", "cpu-stock")
@@ -113,7 +113,7 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
                                            reads=split or stage in observer.READ_CHECKS)
         if modes:
             row["cpu"] = cpu_modes.totals(row["groups"])
-    if buffers is not None:
+    if buffers is not None or (stage == "mapped-cost" and observed):
         row.update(widths(groups, profile, width))
         row["exposure_failures"] = [i for i, n in enumerate(profile, 1) if n < floor]
     return row

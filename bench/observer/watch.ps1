@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory)][string]$Journal,
     [Parameter(Mandatory)][string]$FilePath,
     [Parameter(Mandatory)][string]$ArgumentLine,
+    [switch]$Cost,
     [switch]$Probe
 )
 $ErrorActionPreference = 'Stop'
@@ -64,6 +65,9 @@ try {
     $state = 'clear'
     $inside = $false
     $seen = 0
+    $expected = if ($Cost) { 288 } else { 144 }
+    $ordinal = if ($Cost) { '[0-5]' } else { '[0-2]' }
+    $pattern = '^[a-f0-9]{32}:(sync|worker)-(8|16|24|128)-(stream|cold)-'+$ordinal+'-[01]:(open|begin|end)$'
     while ($true) {
         $next = $child.StandardOutput.ReadLineAsync()
         # A transport with buffered stdin can hang even after its peer exits.
@@ -89,7 +93,7 @@ try {
         } until ($ready)
         $key = $next.Result
         if ($null -eq $key) { break }
-        if ($key -cnotmatch '^[a-f0-9]{32}:(sync|worker)-(8|16|24|128)-(stream|cold)-[0-2]-[01]:(open|begin|end)$') {
+        if ($key -cnotmatch $pattern) {
             throw 'Unexpected activity request'
         }
         if ([bool]$Probe -ne $key.StartsWith(('0'*32)+':')) { throw 'Wrong activity mode' }
@@ -110,7 +114,7 @@ try {
     }
     if (!$child.WaitForExit(5000)) { throw 'Child did not exit after closing its output' }
     if ($child.ExitCode -ne 0) { exit $child.ExitCode }
-    if ($seen -ne 144 -or $state -ne 'clear') { throw 'Incomplete or rejected host evidence' }
+    if ($seen -ne $expected -or $state -ne 'clear') { throw 'Incomplete or rejected host evidence' }
 } finally {
     $log.Dispose()
     if ($ControllerLog) { $script:helperLog.Dispose() }

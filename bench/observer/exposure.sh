@@ -3,6 +3,7 @@ run_exposure() {
     local profile i side server pairs sides summary mb
     local sizes=(2)
     case "$exposure" in
+        mapped-cost) pairs=6; sides=2; server=postgres; summary=ON; sizes=(16) ;;
         stock) pairs=3; sides=2; server=postgres; summary=ON ;;
         million-stock|guarded-stock|scheduler|group-stock|cpu-stock|split-stock) pairs=3; sides=2; server=postgres; summary=ON; sizes=(16) ;;
         limit-check|read-check|serial-check|wait-check|demand-check)
@@ -20,7 +21,7 @@ run_exposure() {
         mapped|million|read-widths|serial-widths) pairs=1; sides=1; server=observed; summary=OFF; sizes=(16) ;;
         *) exit 1 ;;
     esac
-    if [[ "$exposure" = split-* ]]; then
+    if [[ "$exposure" = split-* || "$exposure" = mapped-cost ]]; then
         export SCAN_MODES=1 SCAN_FENCE=1 SCAN_READS=1 SCAN_PLACEMENT=split
     fi
     if [[ "$exposure" = cpu-* ]]; then export SCAN_MODES=1; fi
@@ -29,7 +30,7 @@ run_exposure() {
         test "$SCAN_HZ" = 100
         export SCAN_HZ
     fi
-    if test "$summary" = ON; then
+    if [[ "$summary" = ON && "$exposure" != mapped-cost ]]; then
         test "$stock_only" = 1 && test "$server" = postgres || exit 1
     fi
     echo "$exposure" > results/stage
@@ -110,7 +111,11 @@ run_profiles() {
     for profile in stream cold; do
         for ((i=0; i<pairs; i++)); do
             for ((side=0; side<sides; side++)); do
-                if test "$exposure" = demand-check; then
+                if test "$exposure" = mapped-cost; then
+                    server=postgres
+                    if (( i > 0 && side == i % 2 )); then server=observed; fi
+                    export SCAN_SERVER=$server
+                elif test "$exposure" = demand-check; then
                     server=diagnostic
                     export SCAN_SERVER=diagnostic
                     scan_concurrency=1

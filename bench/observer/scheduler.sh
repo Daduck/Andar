@@ -1,7 +1,7 @@
 # Invoked by the same psql session on both sides of the 32-scan block.
 set -euo pipefail
 server=${SCAN_SERVER:-postgres}
-[[ "$server" = postgres || "$server" = diagnostic ]]
+[[ "$server" = postgres || "$server" = diagnostic || "$server" = observed ]]
 read -r uptime _ < /proc/uptime
 while read -r name value; do
     case "$name" in
@@ -17,8 +17,8 @@ task() {
     local -a fields
     read -ra fields < "/proc/$pid/stat"
     test "${fields[1]}" = "($server)"
-    if test "$server" = diagnostic; then
-        test "/proc/$pid/exe" -ef "$PWD/local/bin/diagnostic"
+    if [[ "$server" = diagnostic || "$server" = observed ]]; then
+        test "/proc/$pid/exe" -ef "$PWD/local/bin/$server"
     fi
     if [[ "${confirm:-}" = 1 ]]; then
         local suffix=""
