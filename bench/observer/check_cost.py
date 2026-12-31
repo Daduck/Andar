@@ -1,5 +1,7 @@
 """Independently recount the split stock/A2 journals without lab imports."""
 import argparse
+from bisect import bisect_left
+import hashlib
 import gzip
 import json
 from pathlib import Path
@@ -27,7 +29,66 @@ def assess(samples):
     return dict(noise=noise, matched=matched, changes=changes, band=band, samples=samples, verdict=verdict)
 
 
-def member(archive, name, method, width, mapped, target, row):
+def packets(log, raw, *, probe=False):
+    """Match acknowledgements to disjoint scan intervals in the original journal."""
+    n = len(raw)//64
+    boundaries = [i//64+1 for i in range(0, len(raw), 64) if raw.startswith(b"M2", i)]
+    require(len(raw) == n*64 and len(boundaries) == (2 if probe else 35), "markers")
+    lines = log.decode("ascii").splitlines()
+    require(bool(lines), "empty relay")
+    cpu, process, child = lines.pop().split()
+    require(cpu == "cpu" and process.isdecimal() and child.isdecimal(), "cpu")
+    done = reserved = peak = copied = echoed = longest = age = 0
+    pending = None
+    scans = set()
+    for line in lines:
+        kind, *fields = line.split()
+        require(all(x.isdecimal() for x in fields), "packet counter")
+        if kind == "finish":
+            require(pending is None and fields == [str(done)], "finish")
+            pending = n-done
+            continue
+        start, stop, after, copy, echo, delay = map(int, fields)
+        require(kind == "batch" and 1 <= stop-done <= 256 and reserved <= start <= after <= n
+                and stop <= start and delay >= copy+echo, "packet")
+        phase = bisect_left(boundaries, stop)-1
+        if not probe and 2 <= phase < 34 and pending is None and after < boundaries[phase+1]:
+            scans.add(phase)
+        copied += copy
+        echoed += echo
+        peak = max(peak, start-done)
+        longest = max(longest, echo)
+        age = max(age, delay)
+        done, reserved = stop, after
+    require(pending is not None and done == n and len(scans) == (0 if probe else 32), "drain")
+    return dict(records=n, bytes_each_way=len(raw), live_scans=len(scans), batches=len(lines)-1,
+                peak=peak, pending=pending, copy_ns=copied, echo_ns=echoed, longest_echo_ns=longest,
+                max_residence_ns=age, relay_ns=int(process), peer_us=int(child))
+
+
+def controls(path):
+    results = {"refuse": 10, "exit": 11, "corrupt": 12, "delay": 0}
+    with tarfile.open(journal(path), "r:") as archive:
+        require(len(set(archive.getnames())) == len(archive.getnames()), "duplicate")
+        for mode, status in results.items():
+            def read(ext):
+                return archive.extractfile(mode+ext).read()
+
+            require(read(".sql") == b"3500003500000\n"*2 and read(".exit") == f"{status}\n".encode(),
+                    "fault and retry")
+            log = read(".relay")
+            if status:
+                require(not log, "unexpected ack")
+                continue
+            with gzip.GzipFile(fileobj=archive.extractfile(mode+".events.gz")) as stream:
+                raw = stream.read((32 << 20)+1)
+            require(len(raw) == 64*int.from_bytes(read(".count"), "little"), "control size")
+            results[mode] = packets(log, raw, probe=True)
+            require(results[mode]["longest_echo_ns"] >= 30_000_000, "peer delay")
+    return results
+
+
+def member(archive, name, method, width, mapped, target, row, forwarding=False):
     def read(ext):
         return archive.extractfile(name+ext).read()
 
@@ -38,11 +99,14 @@ def member(archive, name, method, width, mapped, target, row):
     shots = [masks(read(f".at{i}"), "split") for i in range(0, 33, 8)]
     groups, cpu = recount(shots, method, times, modes=True, fenced=True, reads=True)
     require(groups == row["groups"] and cpu == row["cpu"], "scheduling")
+    require(("relay" in row) == (mapped and forwarding), "unexpected relay")
     if mapped:
         with gzip.GzipFile(fileobj=archive.extractfile(name+".events.gz")) as stream:
             raw = stream.read((32 << 20)+1)
         slots = int.from_bytes(read(".count"), "little")
         require(slots == 2*row["operations"]+35, "markers and operations")
+        if forwarding:
+            require(read(".exit") == b"0\n" and packets(read(".relay"), raw) == row["relay"], "echoes")
         bins = count(raw, slots, width//8, mapped=True)
         require(bins == row["histograms"] and not row["width_failures"], "histograms")
         for hist, pages in zip(bins, reads, strict=True):
@@ -57,7 +121,15 @@ def member(archive, name, method, width, mapped, target, row):
 
 
 def check(root, report, reference, host):
-    nonce = json.loads((root/"request.json").read_bytes())["nonce"]
+    request = json.loads((root/"request.json").read_bytes())
+    nonce = request["nonce"]
+    forwarding = "relay" in request
+    require(("relay" in report) == forwarding, "relay mode")
+    if forwarding:
+        proof = controls(root/"controls")
+        digest = hashlib.sha256(json.dumps(proof, sort_keys=True, separators=(",", ":")).encode())
+        require(report["relay"] == request["relay"] and report["controls"] == proof
+                and request["controls"] == digest.hexdigest(), "controls")
     lines = []
     summary = []
     order = [(m, w) for m in ("sync", "worker") for w in (8, 128)]
@@ -81,7 +153,7 @@ def check(root, report, reference, host):
                                     and int(elapsed) <= int(n)*int(gap) and 0 <= int(cpu) <= 100, "host")
                             lines.append(line)
                         observed = (i, j) in {(1, 1), (2, 0), (3, 1), (4, 0), (5, 1)}
-                        samples[-1].append(member(archive, name, method, width, observed, target, row))
+                        samples[-1].append(member(archive, name, method, width, observed, target, row, forwarding))
                 result = assess(samples)
                 require(result == cell[profile]["cost"], "cost")
                 summary.append(dict(method=method, width=width, profile=profile, **result))

@@ -5,7 +5,7 @@ import tempfile
 import uuid
 import zlib
 
-from . import activity, evidence as e, exposure, frozen, isolated, observer
+from . import activity, evidence as e, exposure, forward, frozen, isolated, observer
 from . import observer_events as ev, pressure, slot
 
 # Identifies this registered trial only. Never accept a newly selected passing subset.
@@ -24,8 +24,20 @@ FIXED_INPUTS = {
 }
 
 
-def qualify(prior, *, fixed=False):
-    for name, digest in (FIXED_INPUTS if fixed else INPUTS).items():
+FORWARD_INPUTS = {
+    **FIXED_INPUTS,
+    "qualified.json": "3e4613ae3b1ace8017318410f8cf7b2786687c2ac9bd07ec341343f09010a3bd",
+    "qualified-check.json": "5e7c255db26007585234cda0a3d22df7862176e0c9e3abd6a8a14624cf060a77",
+}
+
+
+def prerequisites(fixed, forwarding):
+    e.require(not forwarding or fixed, "forwarding requires fixed settings")
+    return FORWARD_INPUTS if forwarding else FIXED_INPUTS if fixed else INPUTS
+
+
+def qualify(prior, *, fixed=False, forwarding=False):
+    for name, digest in prerequisites(fixed, forwarding).items():
         e.require(frozen.sha((prior/name).read_bytes()) == digest, "unverified prerequisite")
     stock = pressure.read(prior/"stock.json")
     check = pressure.read(prior/"stock-check.json")
@@ -41,15 +53,18 @@ def expand(raw):
     return out
 
 
-def launch(path, method, width, packet, nonce):
+def launch(path, method, width, packet, nonce, relay=None):
     prelude = ("exposure=mapped-cost\n"+(observer.HERE/"exposure.sh").read_text()+
                "\ncat >scheduler.sh <<'SAMPLE'\n"+(observer.HERE/"scheduler.sh").read_text()+
                f"\nSAMPLE\nnonce={nonce}\npacket_size={len(packet)}\n")
+    if relay is not None:
+        prelude += forward.prelude(packet, relay)
+        packet += relay
     tickets = list(activity.tickets(nonce, method, width, cost=True))
     observer.run_cell(path, method, width, True, False, True, prelude, packet, tickets)
 
 
-def cell(path, method, width, nonce, builds, reference, stock):
+def cell(path, method, width, nonce, builds, reference, stock, *, forwarding=False):
     data = observer.files(path)
     e.require(data.pop("stage") == b"mapped-cost\n" and data.pop("builds").decode().splitlines() == builds
               and data.pop("cell") == f"{method} {width} 1\n".encode() and
@@ -84,13 +99,17 @@ def cell(path, method, width, nonce, builds, reference, stock):
                     if mapped:
                         key = name+".events"
                         e.require(key not in data, "duplicate trace")
-                        data[key], count = ev.decode_mapped(expand(data.pop(key+".gz")), data.pop(name+".count"))
+                        trace = expand(data.pop(key+".gz"))
+                        data[key], count = ev.decode_mapped(trace, data.pop(name+".count"))
                     row = exposure.member(data, name, method, width, mapping, indices, mapped,
                                           rows=1_000_000, stage="mapped-cost")
                     e.require(row["exposed"] and row["profile"] == target, "different work")
                     if mapped:
                         e.require(count == 2*row["operations"] and not row["width_failures"],
                                   "missing event or wide read")
+                        if forwarding:
+                            e.require(data.pop(name+".exit") == b"0\n", "relay failed")
+                            row["relay"] = forward.audit(data.pop(name+".relay"), trace)
                     row["mapped"] = mapped
                     pair.append(row)
                 members.append(pair)
@@ -106,9 +125,13 @@ def cell(path, method, width, nonce, builds, reference, stock):
         return result, receipts
 
 
-def study(root, prior, *, archive=None, host=None, fixed=False):
+def study(root, prior, *, archive=None, host=None, fixed=False, forwarding=False, relay=None):
     e.require((archive is None) != (host is None), "capture or replay")
-    stock = qualify(prior, fixed=fixed)
+    stock = qualify(prior, fixed=fixed, forwarding=forwarding)
+    e.require((relay is not None) == (forwarding and archive is not None), "relay input")
+    binary = relay.read_bytes() if relay else None
+    if binary is not None:
+        e.require(frozen.sha(binary) == forward.RELAY, "relay digest")
     expected = FIXED_PACKET if fixed else PACKET
     if archive:
         packet = archive.read_bytes()
@@ -126,7 +149,11 @@ def study(root, prior, *, archive=None, host=None, fixed=False):
     request = root/"request.json"
     nonce = uuid.uuid4().hex if archive else pressure.read(request)["nonce"]
     identity = dict(nonce=nonce, build=build, reference=e.digest(reference),
-                    prerequisites=FIXED_INPUTS if fixed else INPUTS)
+                    prerequisites=prerequisites(fixed, forwarding))
+    if forwarding:
+        proof = forward.controls(root/"controls", candidate["builds"],
+                                 packet=packet if archive else None, binary=binary)
+        identity.update(relay=forward.RELAY, controls=e.digest(proof))
     if archive:
         pressure.save(request, identity)
     e.require(pressure.read(request) == identity and nonce != "0"*32, "study identity")
@@ -134,16 +161,19 @@ def study(root, prior, *, archive=None, host=None, fixed=False):
     for i, (method, width) in enumerate(observer.CELLS):
         path = root/f"{method}-{width}"
         if archive:
-            launch(path, method, width, packet, nonce)
+            launch(path, method, width, packet, nonce, binary)
         row, log = cell(path, method, width, nonce, candidate["builds"],
-                        reference["cells"][i], stock["cells"][i])
+                        reference["cells"][i], stock["cells"][i], forwarding=forwarding)
         cells.append(row)
         logs.append(log)
     if host:
         e.require(b"".join(logs) == host.read_bytes().replace(b"\r\n", b"\n"), "external transcript")
     e.require(len({c["generation"] for c in cells}) == 4, "repeated generation")
     passed = all(c[p]["cost"]["verdict"] == "within budget" for c in cells for p in exposure.PROFILES)
-    return dict(cells=cells, passed=passed, reference=identity["reference"], build=build)
+    report = dict(cells=cells, passed=passed, reference=identity["reference"], build=build)
+    if forwarding:
+        report.update(relay=forward.RELAY, controls=proof)
+    return report
 
 
 if __name__ == "__main__":
@@ -151,12 +181,15 @@ if __name__ == "__main__":
     cli.add_argument("root", type=Path)
     cli.add_argument("prior", type=Path)
     cli.add_argument("--fixed", action="store_true", help="use the registered fixed-settings packet")
+    cli.add_argument("--forward", action="store_true", help="7c live metadata pass-through")
+    cli.add_argument("--relay", type=Path, help="pinned peer executable for 7c capture only")
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--run", type=Path)
     mode.add_argument("--host-log", type=Path)
     args = cli.parse_args()
     with slot.exclusive():
-        result = study(args.root, args.prior, archive=args.run, host=args.host_log, fixed=args.fixed)
+        result = study(args.root, args.prior, archive=args.run, host=args.host_log, fixed=args.fixed,
+                       forwarding=args.forward, relay=args.relay)
         if args.run:
             pressure.save(args.root/"pending.json", result)
         else:

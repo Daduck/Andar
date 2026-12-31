@@ -136,6 +136,10 @@ class CostTests(unittest.TestCase):
 
     def test_two_registrations_share_stock_only(self):
         self.assertNotEqual(range_cost.PACKET, range_cost.FIXED_PACKET)
+        with self.assertRaisesRegex(ValueError, "fixed settings"):
+            range_cost.prerequisites(False, True)
+        self.assertEqual(range_cost.prerequisites(True, True).keys()-range_cost.FIXED_INPUTS.keys(),
+                         {"qualified.json", "qualified-check.json"})
         first = range_cost.INPUTS
         second = range_cost.FIXED_INPUTS
         self.assertEqual({name for name in first if first[name] == second[name]},

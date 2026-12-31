@@ -68,3 +68,16 @@ packet or the end drain. This is a requested sleep, not a deadline.
 Require live progress in both profiles and fewer than one packet per
 ten records in that same controller smoke test. Keep the 256-slot
 maximum, full echo check, timing criteria and all failure cases.
+
+The coalesced smoke at `cf2fa28` sent the same slot counts in
+3,262 and 3,693 messages. Both decoders confirmed progress in
+all 64 scans. Both final drains had zero outstanding slots.
+All four controls passed with the relay gone before retry on
+failure and a 30.186 ms longest echo for the delay. Freeze this
+executable for the comparison. Build on x86-64 Ubuntu 24.04 with
+GCC 13.3.0 and dynamically linked system glibc 2.39 using
+`gcc -std=c11 -O2 -Wall -Wextra -Werror bench/observer/relay.c -o runs/relay`.
+Its SHA-256 is `6442e79eecda052ca65e92aae75f925906c4b22803c56000bc48281ed3f231ee`.
+Use `lab.range_cost --fixed --forward` with the additional verified
+7b.2 report and recount as `qualified.json` and `qualified-check.json`.
+Supply `--relay runs/relay` only at capture. Replay without the executable.

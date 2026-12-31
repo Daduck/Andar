@@ -1,5 +1,6 @@
 import unittest
 
+from bench.observer.check_cost import packets
 from . import forward
 
 
@@ -11,14 +12,16 @@ class ForwardingTests(unittest.TestCase):
         log = "".join(f"batch {n} {n} {n} 3 5 10\n" for n in range(5, 99, 3))
         data = (log+"batch 99 99 99 2 4 12\nfinish 99\ncpu 100 8\n").encode()
         row = forward.audit(data, trace)
+        self.assertEqual(packets(data, trace), row)
         self.assertEqual((row["records"], row["live_scans"], row["batches"]), (99, 32, 33))
         self.assertEqual((row["peak"], row["pending"], row["bytes_each_way"]), (5, 0, 6336))
         for bad in (data.replace(b"5 5 5", b"5 5 6"), data.replace(b"5 5 5", b"5 5 4"),
                     data.replace(b"5 5 5", b"5 5 100"), data.replace(b"3 5 10", b"3 5 7"),
                     data.replace(b"finish 99", b"finish 98"), data.replace(b"finish 99\n", b""),
                     data.split(b"\n", 1)[1], b"finish 0\n"+data, data[:-11]):
-            with self.assertRaises(ValueError):
-                forward.audit(bad, trace)
+            for audit in (forward.audit, packets):
+                with self.assertRaises(ValueError):
+                    audit(bad, trace)
 
     def test_reject_oversized_packets_and_substitute_binary(self):
         marker = b"M2"+bytes(62)
