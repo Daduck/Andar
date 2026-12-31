@@ -15,18 +15,42 @@ FRAME = struct.Struct("<4sQQIII")
 BINARY = frozen.BINARY.with_name("shadow"+frozen.BINARY.suffix)
 
 
-def exchange(writer, reader, sequence, generation, start, count, expected):
+class Truncated(e.Invalid):
+    """The reader ended before a complete frame."""
+
+
+class Unmatched(e.Invalid):
+    """A reply cannot be attributed to the outstanding request."""
+
+
+def submit(writer, sequence, generation, start, count):
     request = FRAME.pack(b"ADR1", sequence, generation, start, count, 0)
-    writer.write(request)
+    e.require(writer.write(request) == FRAME.size, "short request")
     writer.flush()
+    return request
+
+
+def receive(reader, request):
     reply = reader.read(FRAME.size)
-    e.require(len(reply) == FRAME.size and reply[:28] == request[:28], "unmatched response")
-    e.require(FRAME.unpack(reply)[-1] == expected, "response status")
-    if expected:
-        return b""
+    if len(reply) != FRAME.size:
+        raise Truncated("truncated header")
+    if reply[:28] != request[:28]:
+        raise Unmatched("unmatched response")
+    *_, count, status = FRAME.unpack(reply)
+    e.require(status in (0, 1, 2, 3), "response status")
+    if status:
+        return status, b""
     e.require(1 <= count <= 16, "unbounded response")
     data = reader.read(count*frozen.PAGE)
-    e.require(len(data) == count*frozen.PAGE, "truncated response")
+    if len(data) != count*frozen.PAGE:
+        raise Truncated("truncated response")
+    return status, data
+
+
+def exchange(writer, reader, sequence, generation, start, count, expected):
+    request = submit(writer, sequence, generation, start, count)
+    status, data = receive(reader, request)
+    e.require(status == expected, "response status")
     return data
 
 

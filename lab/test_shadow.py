@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from . import evidence as e, frozen, shadow
+from . import evidence as e, frozen, shadow, shadow_faults
 
 
 class ShadowTests(unittest.TestCase):
@@ -16,6 +16,27 @@ class ShadowTests(unittest.TestCase):
                          shadow.FRAME.pack(b"ADR1", 2, 21, 0, 1, 0)+data):
             with self.assertRaises(e.Invalid):
                 shadow.exchange(BytesIO(), BytesIO(response), 1, 21, 0, 1, 0)
+
+    def test_recheck_publication_after_consuming_reply(self):
+        frame = shadow.FRAME.pack(b"ADR1", 1, 21, 0, 1, 0)
+        data = bytes(frozen.PAGE)
+        reader = BytesIO(frame+data)
+
+        def current():
+            self.assertEqual(reader.tell(), len(frame+data))
+            return (21, 2)
+
+        self.assertEqual(shadow_faults.compare(reader, frame, (21, 0), current, data), "changed")
+        self.assertEqual(shadow_faults.compare(BytesIO(frame+data), frame, (42, 0),
+                                               lambda: (42, 0), data), "stale")
+        with self.assertRaises(e.Invalid):
+            shadow.receive(BytesIO(frame[:28]+bytes([4, 0, 0, 0])), frame)
+
+    @unittest.skipUnless(frozen.BINARY.exists() and shadow.BINARY.exists(), "build both release examples")
+    def test_offline_fault_matrix(self):
+        self.assertEqual(shadow_faults.study(), dict(
+            matched=2, changed=4, stale=2, ineligible=2, failed=2,
+            unmatched=2, truncated=2, mismatch=2, recovered=18))
 
     def test_rejects_changed_bytes(self):
         raw = bytes(frozen.PAGE)+b"X"*frozen.PAGE
