@@ -9,7 +9,7 @@ from statistics import median
 import tarfile
 
 from .check_limits import digest, endpoints
-from .check_stock import journal, recount, require
+from .check_stock import journal, masks, recount, require
 
 
 def plan(doc, mode, ref):
@@ -91,18 +91,6 @@ def member(read, index, m, mb, width, mode, ref, retained=False, placement=None)
                            reads=True)
         result[f"{lo+1}-{hi}"] = totals["backend_cpu_ns"]+totals["worker_cpu_ns"]
     return result
-
-
-def masks(raw, placement):
-    def strip(match):
-        expected = b"0-3" if placement == "free" else {b"backend": b"2", b"worker": b"3"}[match[2]]
-        require(match[3] == expected, "affinity")
-        return match[1]
-
-    lines = re.findall(rb"^verify .*?$", raw, re.M)
-    clean, n = re.subn(rb"^(verify (backend|worker) \d+ \d+ \d+) ([\d,-]+)$", strip, raw, flags=re.M)
-    require(n == len(lines) > 0, "missing affinity")
-    return clean
 
 
 def compare_placement(pairs):

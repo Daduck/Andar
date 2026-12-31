@@ -28,6 +28,15 @@ def fixture(profile, reads, timed=True, rows=x.ROWS):
 
 
 class ExposureTests(unittest.TestCase):
+    def test_split_requires_full_matrix_and_receipts(self):
+        self.assertEqual(observer.PRECHECK["split-stock"], "split-check")
+        with self.assertRaises(e.Invalid):
+            observer.launch(Path("unused"), "worker", 128, True, b"", binary=True,
+                            stock_only=True, exposure="split-stock")
+        with patch.object(x, "study", wraps=x.study) as study, self.assertRaises(e.Invalid):
+            study(Path("unused"), Path("unused"), "split-stock", widths_root=Path("widths"))
+        study.assert_called_once()
+
     def test_untimed_sequence_counts_and_continuity(self):
         data = {}
         for i, phase in enumerate(("first", "retained", "restart")):

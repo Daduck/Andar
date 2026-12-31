@@ -4,12 +4,12 @@ run_exposure() {
     local sizes=(2)
     case "$exposure" in
         stock) pairs=3; sides=2; server=postgres; summary=ON ;;
-        million-stock|guarded-stock|scheduler|group-stock|cpu-stock) pairs=3; sides=2; server=postgres; summary=ON; sizes=(16) ;;
+        million-stock|guarded-stock|scheduler|group-stock|cpu-stock|split-stock) pairs=3; sides=2; server=postgres; summary=ON; sizes=(16) ;;
         limit-check|read-check|serial-check|wait-check|demand-check)
             pairs=3; sides=2; server=postgres; summary=OFF; sizes=(16)
             if test "$exposure" != limit-check; then export SCAN_READS=1; fi
             export SCAN_MODES=1 SCAN_FENCE=1 ;;
-        group-check|cpu-check) pairs=1; sides=1; server=postgres; summary=OFF; sizes=(16) ;;
+        group-check|cpu-check|split-check) pairs=1; sides=1; server=postgres; summary=OFF; sizes=(16) ;;
         sequence) test "$stock_only" = 1 || exit 1
             echo sequence > results/stage
             summary=OFF
@@ -20,6 +20,9 @@ run_exposure() {
         million|read-widths|serial-widths) pairs=1; sides=1; server=observed; summary=OFF; sizes=(16) ;;
         *) exit 1 ;;
     esac
+    if [[ "$exposure" = split-* ]]; then
+        export SCAN_MODES=1 SCAN_FENCE=1 SCAN_READS=1 SCAN_PLACEMENT=split
+    fi
     if [[ "$exposure" = cpu-* ]]; then export SCAN_MODES=1; fi
     if [[ "$exposure" = group-* || -n "${SCAN_MODES:-}" ]]; then
         SCAN_HZ=$(getconf CLK_TCK)
@@ -41,6 +44,9 @@ scan_block() {
     if [[ "$exposure" = scheduler || -n "${SCAN_HZ:-}" ]]; then
         echo 'SELECT pg_backend_pid() AS scan_pid \gset'
         echo '\setenv SCAN_PID :scan_pid'
+        if [[ "${SCAN_PLACEMENT:-}" = split ]]; then
+            echo '\! taskset -cp 2 "$SCAN_PID" >/dev/null'
+        fi
     fi
     echo "PREPARE probe AS $scan;"
     echo "EXPLAIN (FORMAT JSON) EXECUTE probe;"

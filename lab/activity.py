@@ -11,7 +11,7 @@ import time
 from . import evidence as e
 
 
-GUARDED = ("guarded-stock", "scheduler", "group-stock", "cpu-stock")
+GUARDED = ("guarded-stock", "scheduler", "group-stock", "cpu-stock", "split-stock")
 
 
 def limit_width(first, pair, side, *, reads=False):

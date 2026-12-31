@@ -4,6 +4,7 @@ from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
+import re
 import tarfile
 
 
@@ -140,6 +141,18 @@ def scheduling_counts(pairs):
     if incomplete:
         result["incomplete_workers"] = len(incomplete)
     return result
+
+
+def masks(raw, placement):
+    def strip(match):
+        expected = b"0-3" if placement == "free" else {b"backend": b"2", b"worker": b"3"}[match[2]]
+        require(match[3] == expected, "affinity")
+        return match[1]
+
+    lines = re.findall(rb"^verify .*?$", raw, re.M)
+    clean, n = re.subn(rb"^(verify (backend|worker) \d+ \d+ \d+) ([\d,-]+)$", strip, raw, flags=re.M)
+    require(n == len(lines) > 0, "missing affinity")
+    return clean
 
 
 def recount(raw, method, times, *, modes=False, diagnose_ties=False, fenced=False, reads=False, resident=False):
@@ -294,8 +307,9 @@ def check_untimed(root, report, request, reference):
     require(hashlib.sha256(encoded).hexdigest() == request["group_report"] and report["same_scans"],
             "group reference")
     meta = json.loads((root/"request.json").read_bytes())
-    modes = request["stage"] == "cpu-stock"
-    stage = "cpu-check" if modes else "group-check"
+    split = request["stage"] == "split-stock"
+    modes = split or request["stage"] == "cpu-stock"
+    stage = request["stage"].removesuffix("-stock")+"-check"
     require(meta["stage"] == stage and all(meta[k] == request[k]
             for k in ("candidate", "build", "width_report")), "untimed identity")
     for cell, ref in zip(report["cells"], reference["cells"], strict=True):
@@ -312,7 +326,9 @@ def check_untimed(root, report, request, reference):
                 require(reads == cell[profile]["profile"] == ref["buffers"]["16"][profile]["profile"],
                         "untimed scan profile")
                 shots = [archive.extractfile(f"{label}.at{n}").read() for n in range(0, 33, 8)]
-                actual = recount(shots, method, times, modes=modes)
+                if split:
+                    shots = [masks(s, "split") for s in shots]
+                actual = recount(shots, method, times, modes=modes, fenced=split, reads=split)
                 expected = cell[profile]["groups"]
                 if modes:
                     expected = expected, cell[profile]["cpu"]
@@ -326,11 +342,12 @@ def check(root, report, reference, *, details=False, group_root=None, group_repo
     require("rejected" not in report or tied or
             (rejected and request["stage"] == "scheduler"), "rejection")
     encoded = json.dumps(reference, sort_keys=True, separators=(",", ":")).encode()
-    require(request["stage"] in ("million-stock", "guarded-stock", "scheduler", "group-stock", "cpu-stock")
+    require(request["stage"] in ("million-stock", "guarded-stock", "scheduler", "group-stock", "cpu-stock", "split-stock")
             and reference["eligible_mib"] == [16]
             and request["width_report"] == hashlib.sha256(encoded).hexdigest(), "reference")
     order = [(m, w) for m in ("sync", "worker") for w in (8, 128)]
-    modes = request["stage"] == "cpu-stock"
+    split = request["stage"] == "split-stock"
+    modes = split or request["stage"] == "cpu-stock"
     grouped = request["stage"] == "group-stock" or modes
     require(grouped == (group_root is not None) == (group_report is not None), "group inputs")
     if grouped:
@@ -356,8 +373,10 @@ def check(root, report, reference, *, details=False, group_root=None, group_repo
                         if grouped:
                             shots = [archive.extractfile(f"{profile}-{i}-{j}.at{n}").read()
                                      for n in range(0, 33, 8)]
+                            if split:
+                                shots = [masks(s, "split") for s in shots]
                             segments = recount(shots, method, scans(raw[j])[0], modes=modes,
-                                               diagnose_ties=tied)
+                                               diagnose_ties=tied, fenced=split, reads=split)
                             if modes:
                                 segments, endpoints = segments
                                 require(endpoints == member["cpu"], "CPU endpoints")

@@ -104,10 +104,13 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
         row["us"] = sum(s[2] for s in scans[1:])
     if limits or stage in observer.PRECHECK or stage in observer.PRECHECK.values():
         shots = [data.pop(f"{label}.at{n}") for n in scan_groups.EDGES]
-        modes = limits or stage in ("cpu-check", "cpu-stock")
+        split = stage in ("split-check", "split-stock")
+        if split:
+            shots = [scan_groups.verify_masks(shot, "split") for shot in shots]
+        modes = split or limits or stage in ("cpu-check", "cpu-stock")
         row["groups"] = scan_groups.series(shots, method, [s[2] for s in scans[1:]], modes=modes,
-                                           diagnose_ties=diagnose_ties, fenced=limits,
-                                           reads=stage in observer.READ_CHECKS)
+                                           diagnose_ties=diagnose_ties, fenced=limits or split,
+                                           reads=split or stage in observer.READ_CHECKS)
         if modes:
             row["cpu"] = cpu_modes.totals(row["groups"])
     if buffers is not None:
@@ -345,7 +348,7 @@ def study(root, prior, stage, archive=None, *, widths_root=None, groups_root=Non
         report = stock_result(cells, reference)
         if stage in observer.PRECHECK:
             report["groups"] = scan_groups.summary(cells)
-        if stage == "cpu-stock":
+        if stage in ("cpu-stock", "split-stock"):
             report["cpu"] = cpu_modes.summary(cells)
             if diagnose_ties:
                 ties = sum(w["start_cs"] is None for c in cells for p in PROFILES for pair in c[p]
