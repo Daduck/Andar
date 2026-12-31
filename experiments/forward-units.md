@@ -58,3 +58,55 @@ require equal work, stock drift at most 5%, median change at least
 change. Do not average away any failures. Report costs for every
 cell, including relay and peer CPU. A passing result requires a
 separate decision before live byte comparisons.
+
+## Capture and replay
+
+Use the [supervised transport](observer-activity.md#capture-and-replay)
+with the [fixed inputs](observer-cost.md#fixed-settings-inputs) and
+[relay inputs](observer-forward.md#batching-before-timing). Pin the
+same verified source snapshot on all hosts. Use a fresh guest work
+directory and a new private host log on every attempt. Keep the
+activity supervisor and the registered household idle threshold.
+Include `-Cost -Unit sync-8` on the Windows watcher and the same unit
+on the guest. Before timing, exercise the pipe without PostgreSQL with
+`-Probe` on the watcher and `python3 -m lab.activity --probe --cost --unit sync-8`
+on its child. Check all 72 responses. Never reuse that probe log.
+
+Example for the first configuration, inside the supervised guest.
+The relay is the frozen Linux executable. Only the capture command
+uses the activity pipe. After capture, transfer the exact independent
+host transcript to `runs/host.log` and disconnect the activity pipe
+before offline replay.
+
+```sh
+python3 -m lab.range_cost runs/trial runs/prior --fixed --forward --unit sync-8 --attempt 1 --run ../mapped.tar --relay ../relay
+```
+
+```sh
+python3 -m lab.range_cost runs/trial runs/prior --fixed --forward --unit sync-8 --attempt 1 --host-log runs/host.log > runs/review-a.json
+python3 -m lab.range_cost runs/trial runs/prior --fixed --forward --unit sync-8 --attempt 1 --host-log runs/host.log > runs/review-b.json
+cmp runs/review-a.json runs/review-b.json
+python3 -m lab.exposure mapped runs/trial/reference runs/prior > runs/ref.json
+python3 -m bench.observer.check_cost runs/trial runs/review-a.json runs/ref.json runs/host.log > runs/check.json
+```
+
+Change the unit consistently for subsequent configurations. Use
+`--attempt 2` only for an externally refused first attempt. Verify
+the revision, host identity, shutdown and transferred checksums for
+each job. On the controller keep exactly one folder per unit under
+`runs/matrix`. Within each use `1` and, only for a replacement, `2`.
+Store the external `host.log` and the complete guest `runs` directory
+inside each numbered folder. Keep the original transport artifacts
+outside this layout. A refusal requires its original request, build
+and ordered host log with a terminal refusal. Use
+`python -m lab.activity --diagnose --cost --unit sync-8 PATH_TO_HOST_LOG`
+for inspection. An interrupted attempt cannot qualify a unit.
+
+On the controller and ARM64 verifier build the pinned locked release
+`frozen` example. Run `python -m lab.forward_units runs/matrix`
+offline on both copies. Compare the complete canonical report after
+normalizing only the terminal newline. The command recomputes every
+completed unit and the independent recount before combining results.
+Confirm the two machines agree before interpreting the aggregate
+or authorizing a next step. Private journals include hashed guest
+and boot identifiers. Never publish them.

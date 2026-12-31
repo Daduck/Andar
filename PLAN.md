@@ -72,7 +72,7 @@ and next check here when evidence changes.
 | Storage | 7b | Verified | Trace coverage passed, timing failed |
 | Storage | 7b.1 | Verified | Binary replay passed. Five of twelve stock pairs failed |
 | Storage | 7b.2 | Verified | Fixed settings passed all eight cost comparisons in the split guest |
-| Storage | 7c | Blocked | Two interruptions. Forwarding verified on 960 scans. Cost unknown |
+| Storage | 7c | Blocked | Forwarding verified on 960 scans. Four new units await the qualified host |
 | Storage | 7d–e | Blocked | Frozen replay verified. Require a forwarding decision before comparing live bytes |
 | Platform | E1–3 | Verified | Local recovery and private pool |
 | Platform | E4–5 | Verified | Bounded search and replication |
@@ -98,7 +98,7 @@ and next check here when evidence changes.
 | 6b · Optional storage tiers | Is a local SSD tier worth its space and complexity? | Compare direct, RAM-only and tiered reads under explicit resource limits. Verify fault recovery locally before considering an opt-in remote trial. |
 | 7a · Frozen pages | Can v1 preserve an exported subset? | [Verified two synthetic fixtures](experiments/frozen-results.md). Keep PostgreSQL authoritative. |
 | 7b · Observed reads | Can the lab account for every relevant block? | [Complete on the fixture](experiments/observer-results.md). Replayed 22,320 page completions. [Larger scans](experiments/observer-widths.md) passed coverage with 16 MiB. The [guest stock control](experiments/observer-guest-results.md) failed timing qualification. |
-| 7c–e · PostgreSQL integration | Can a bounded subset be observed and served correctly? | Register a fresh comparison after [two interrupted trials](experiments/observer-forward.md#decision-after-the-replacement). Complete the remaining [integration checks](docs/decisions/0003-tiered-roadmap.md#postgresql-integration) and record a separate go/no-go decision. |
+| 7c–e · PostgreSQL integration | Can a bounded subset be observed and served correctly? | Run the [four-unit comparison](experiments/forward-units.md) after [two interrupted trials](experiments/observer-forward.md#decision-after-the-replacement). Complete the remaining [integration checks](docs/decisions/0003-tiered-roadmap.md#postgresql-integration) and record a separate go/no-go decision. |
 
 Schedule one study at a time per physical host. The
 [duration study](experiments/precision-results.md) found substantial

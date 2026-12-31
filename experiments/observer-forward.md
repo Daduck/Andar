@@ -136,3 +136,6 @@ fresh prerequisite check on every boot, all 96 members and all
 interruption budget before capture and keep every complete outcome
 regardless of sign. This proposal is separate from the present
 registration. Do not reuse any of its partial data.
+
+The [four-unit registration](forward-units.md) implements this
+follow-up. It starts with no credited measurements.

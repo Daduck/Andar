@@ -307,10 +307,12 @@ and diagnosis. The performance target remains unresolved across depths.
       and validate four peer controls. Audit sealed streams on two hosts.
 - [ ] Retrieve and hash-check the interrupted replacement archive when
       the host returns. Keep both interrupted attempts excluded.
-- [ ] 7c · Register a new full comparison under
-      [0016](docs/decisions/0016-range-observer.md#forwarding-decision).
-      Evaluate shorter independent units. Require all eight comparisons,
-      queueing, CPU, copies and all original SQL and host checks.
+- [x] 7c.1 · Register [four independent units](experiments/forward-units.md)
+      under [0016](docs/decisions/0016-range-observer.md#shorter-admission-windows).
+      Require one combined verdict and retain all complete outcomes.
+- [ ] 7c.1 · Capture each configuration on the qualified host. Verify
+      all eight comparisons, queueing, CPU, copies, SQL answers and
+      all 288 activity receipts. Recompute the complete matrix on ARM64.
 
 ## Conditional on evidence
 

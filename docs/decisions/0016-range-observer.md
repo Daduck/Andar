@@ -201,3 +201,14 @@ also recovered a previous SQL value at the same address with
 different bytes. A controlled writer can reject stale replies by
 advancing the publication epoch. Unknown writers remain unresolved.
 Hold live shadow reads pending a qualified pass-through decision.
+
+## Shorter admission windows
+
+Use [four independently scheduled configurations](../../experiments/forward-units.md)
+for the next trial. Releasing the host between configurations limits
+how much work is lost to desktop activity. It also introduces separate
+boots, so keep each stock pair, comparison order and reference check
+within one boot. Do not compare absolute times across boots. Record
+host provenance separately from the private guest identifiers.
+Require the whole matrix for a decision. A complete unit cannot be
+replaced on the basis of its timing. Live 7d remains on hold.
