@@ -6,6 +6,7 @@ import unittest
 import zlib
 
 from bench.observer.check_cost import assess
+from bench.observer.cost_groups import delta
 from . import activity, observer, observer_events, range_cost
 
 
@@ -39,6 +40,30 @@ class CostTests(unittest.TestCase):
             self.assertEqual(result, observer_events.timing(samples))
             self.assertEqual(result["verdict"], expected)
             self.assertEqual(result["band"][:2], [-lower, -median])
+
+    def test_diagnostics_keep_births_and_alternate_order(self):
+        def member(mapped):
+            groups = [dict(us=10, backend=dict(cpu_ns=40, voluntary=1),
+                           workers=[dict(cpu_ns=11)], births=[]) for _ in range(4)]
+            if mapped:
+                groups[0]["births"].append(dict(cpu_ns=5))
+                groups[0]["us"] += 8
+                groups[2]["us"] -= 3
+            return dict(mapped=mapped, groups=groups, us=sum(g["us"] for g in groups))
+
+        a, b = member(False), member(True)
+        row = delta([a, b], 1)
+        self.assertEqual(row, delta([b, a], 2))
+        self.assertEqual(row["all"]["cpu_ns"], 5)
+        self.assertEqual(row["early"]["births"], 1)
+        self.assertEqual(row["late"]["us"], -3)
+        self.assertEqual(row["all"]["us"], 5)
+        self.assertEqual(delta([a, a], 0)["all"]["us"], 0)
+        with self.assertRaises(ValueError):
+            delta([a, b], 2)
+        b["groups"].pop()
+        with self.assertRaises(ValueError):
+            delta([a, b], 1)
 
     def test_closed_stream(self):
         data = gzip.compress(b"closed")

@@ -91,3 +91,9 @@ same stock member within each pair. Test whether a slower observer
 also used more CPU and whether the effect persists after the first
 eight scans. These diagnostics cannot change a verdict, identify
 device latency or assign causality to one call.
+
+Run `python3 -m bench.observer.cost_groups runs/review-a.json` only
+after the report passes replay and recount. Differences are A2 minus
+stock, or second minus first for controls. A positive duration here
+means more time. The primary cost percentage above has the opposite
+sign. The group report includes excluded and inconclusive cells.
