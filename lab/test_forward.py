@@ -1,11 +1,38 @@
+from pathlib import Path
+import tempfile
 import unittest
 
 from bench.observer.check_cost import packets
 from bench.observer.forward_groups import summarize
-from . import forward
+from . import activity, forward, forward_stop
 
 
 class ForwardingTests(unittest.TestCase):
+    def test_stopped_prefix_requires_one_refusal_and_all_sealed_cells(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            host = root/"host.log"
+            nonce = "1"*32
+            keys = activity.tickets(nonce, "sync", 8, cost=True)
+            valid = "".join(k+" clear 1 80 80 4\n" for k in keys)
+            last = next(activity.tickets(nonce, "sync", 128, cost=True))+" busy 1 70 70 5\n"
+            host.write_text(valid+last)
+            with self.assertRaises(ValueError):
+                forward_stop.prefix(root, host, nonce)
+            (root/"sync-8").mkdir()
+            (root/"sync-8"/"receipt.json").touch()
+            self.assertEqual(forward_stop.prefix(root, host, nonce)[1], 1)
+            for log in (valid, valid+last+last, valid+last[:-1]):
+                host.write_text(log)
+                with self.assertRaises(ValueError):
+                    forward_stop.prefix(root, host, nonce)
+            host.write_text(valid+last)
+            with self.assertRaises(ValueError):
+                forward_stop.prefix(root, host, "2"*32)
+            (root/"pending.json").touch()
+            with self.assertRaises(ValueError):
+                forward_stop.prefix(root, host, nonce)
+
     def test_require_progress_per_scan(self):
         marker = b"M2"+bytes(62)
         record = b"A2"+bytes(62)
