@@ -43,7 +43,7 @@ stream = replace(stream, "\t\tneeded_wait = WaitReadBuffers(&stream->ios[io_inde
         else
             needed_wait = WaitReadBuffers(&stream->ios[io_index].op);""")
 stream = replace(stream, "\t/* Prepare for the next call. */\n\tread_stream_look_ahead(stream);",
-                 """    if (!stream->stats || andar_mode != 'h' || stream->pinned_buffers == 0)
+                 """    if (!stream->stats || (andar_mode != 'h' && andar_mode != 'd') || stream->pinned_buffers == 0)
         read_stream_look_ahead(stream);""")
 stream = replace(stream, "typedef struct InProgressIO", '#define ANDAR_OWNER\n#include "andar_wait.h"\n\ntypedef struct InProgressIO')
 worker = replace(worker, "\t\t\tpgaio_io_perform_synchronously(ioh);", """            {

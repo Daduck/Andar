@@ -218,7 +218,7 @@ time nor the exact number of wakeups.
 | 8 | Tried a latch wait for AIO completion |
 | 16 | Reached the OS wait function for AIO completion |
 | 32 | Observed removal from the condition-variable wait list after a signal |
-| 64 | Voluntary switch during WaitReadBuffers, calibration only |
+| 64 | Voluntary switch during WaitReadBuffers, calibration and separate switch probe only |
 
 The first local calibration had 87 extra shared hits on the first
 scan. It failed the evicted-heap check. The revised setup freezes
@@ -228,3 +228,37 @@ same 91 pages and 32 ordered reads, delaying consumption yielded
 the AIO, signal and switch flags. Both delays are 5 ms, only in
 the controls. The ARM64 verifier reproduced both the rejection and
 the accepted calibration.
+
+## Switch probe · registered separately
+
+The desktop replication stopped at receipt 6 of 144. A block reached
+48% host CPU against the 40% limit. Reject the attempt. The first
+diagnostic guest also failed. All 36 first-cell receipts were clear,
+but the task sampler expected a process named postgres and missed
+the diagnostic executable. Reject that archive. Verify the executable,
+repeat the census in calibration and require all five snapshots in
+each diagnostic member before starting another. Use a fresh guest
+and the unchanged decision rule for this corrected implementation.
+
+Can the delay-free path itself show voluntary scheduling changes?
+Use a separate desktop development probe. Expect more requests with
+a voluntary switch inside WaitReadBuffers at normal 128 than at
+normal 24 and at deferred 24 than at normal 24. Inspect deferred 128
+as a control. Report both orders, scans 1–8 and 9–32. Split requests
+by whether earlier buffers remained at issue. Check native waits
+with the stock server and compare the direction with and without
+switch sampling on the diagnostic server. Expect higher wait fractions
+at normal 128 in both orders. Retain all outcomes.
+
+Use two reverse orders of ten fresh servers. At each width run stock,
+normal and deferred, the latter two both with and without getrusage.
+One frozen million-row heap, one warmup, 32 scans after shared-buffer
+eviction each, 16 MiB shared buffers, one outstanding worker request.
+Require 4,425 pages, correct sums and the same request counts as the
+previous serial reference. Require exact ordered range agreement for
+all diagnostic scans. Run the delayed controls first. Allow one
+isolated two-CPU 512 MiB container for 300 seconds and 64 MiB output,
+in addition to calibration. No SQL or CPU measurements, host admission
+verdict or score. Background work and two extra system calls per
+request can change the observed fractions. A switch within a call
+does not identify the reason for every switch or measure its duration.

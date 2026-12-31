@@ -32,7 +32,7 @@ def trace(node, mode, count, pages, width):
         e.require(0 <= block and 1 <= size <= width//8 and 0 <= lead <= node["Prefetch Capacity"]
                   and 0 <= mask < 128, "invalid request")
         e.require((not mask & 4 or mask & 1) and (not mask & 8 or mask & 4)
-                  and (not mask & 48 or mask & 8) and (mode in "rs" or not mask & 64),
+                  and (not mask & 48 or mask & 8) and (mode in "rsvd" or not mask & 64),
                   "invalid wait path")
         digest.update(struct.pack("<II", block, size))
         blocks += size

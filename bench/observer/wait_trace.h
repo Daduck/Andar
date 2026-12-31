@@ -32,7 +32,7 @@ andar_reset(void)
 {
     const char *mode = getenv("ANDAR_WAIT");
 
-    if (!mode || !mode[0] || mode[1] || !strchr("nhrs", mode[0]) ||
+    if (!mode || !mode[0] || mode[1] || !strchr("nhrsvd", mode[0]) ||
         ((mode[0] == 's') != (getenv("ANDAR_SLOW_WORKER") != NULL)))
         elog(ERROR, "invalid diagnostic mode");
     andar_mode = mode[0];
@@ -44,7 +44,7 @@ static bool
 andar_consume(ReadBuffersOperation *op)
 {
     struct rusage before, after;
-    bool calibration = andar_mode == 'r' || andar_mode == 's';
+    bool switches = strchr("rsvd", andar_mode) != NULL;
     bool waited;
     AndarRow *row;
 
@@ -56,14 +56,14 @@ andar_consume(ReadBuffersOperation *op)
     row->flags = (op->flags & READ_BUFFERS_SYNCHRONOUSLY) ? 2 : 0;
     if (andar_mode == 'r')
         pg_usleep(5000L);
-    if (calibration && getrusage(RUSAGE_SELF, &before))
+    if (switches && getrusage(RUSAGE_SELF, &before))
         elog(ERROR, "missing switch baseline");
     andar_current = row;
     waited = WaitReadBuffers(op);
     andar_current = NULL;
     if (waited)
         row->flags |= 1;
-    if (calibration)
+    if (switches)
     {
         if (getrusage(RUSAGE_SELF, &after))
             elog(ERROR, "missing switch count");
