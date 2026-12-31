@@ -71,9 +71,9 @@ and next check here when evidence changes.
 | Storage | 7a | Verified | Read frozen pages byte for byte |
 | Storage | 7b | Verified | Trace coverage passed, timing failed |
 | Storage | 7b.1 | Verified | Binary replay passed. Five of twelve stock pairs failed |
-| Storage | 7b.2 | Active | All 24 split controls passed. Check whether fixed settings reduce tracing cost |
-| Storage | 7c | Blocked | Require qualified observation and a separate adapter decision before forwarding |
-| Storage | 7d–e | Planned | Frozen range replay verified. Live shadow reads and review remain open |
+| Storage | 7b.2 | Verified | Fixed settings passed all eight cost comparisons in the split guest |
+| Storage | 7c | Active | Measure live range forwarding and test peer failures |
+| Storage | 7d–e | Blocked | Frozen replay verified. Require a forwarding decision before comparing live bytes |
 | Platform | E1–3 | Verified | Local recovery and private pool |
 | Platform | E4–5 | Verified | Bounded search and replication |
 | Platform | E6 | Verified | Sustained campaigns |
@@ -98,7 +98,7 @@ and next check here when evidence changes.
 | 6b · Optional storage tiers | Is a local SSD tier worth its space and complexity? | Compare direct, RAM-only and tiered reads under explicit resource limits. Verify fault recovery locally before considering an opt-in remote trial. |
 | 7a · Frozen pages | Can v1 preserve an exported subset? | [Verified two synthetic fixtures](experiments/frozen-results.md). Keep PostgreSQL authoritative. |
 | 7b · Observed reads | Can the lab account for every relevant block? | [Complete on the fixture](experiments/observer-results.md). Replayed 22,320 page completions. [Larger scans](experiments/observer-widths.md) passed coverage with 16 MiB. The [guest stock control](experiments/observer-guest-results.md) failed timing qualification. |
-| 7c–e · PostgreSQL integration | Can a bounded subset be observed and served correctly? | On hold pending a lower-cost observer. Complete the remaining [integration checks](docs/decisions/0003-tiered-roadmap.md#postgresql-integration) and record a separate go/no-go decision. |
+| 7c–e · PostgreSQL integration | Can a bounded subset be observed and served correctly? | Check forwarding against the stock server. Complete the remaining [integration checks](docs/decisions/0003-tiered-roadmap.md#postgresql-integration) and record a separate go/no-go decision. |
 
 Schedule one study at a time per physical host. The
 [duration study](experiments/precision-results.md) found substantial
@@ -139,10 +139,11 @@ The [larger fixture](experiments/observer-exposure-results.md) kept reads
 active but missed the timing gate. Its A1 capture cost remains unknown.
 [Split CPU placement](experiments/observer-placement.md#split-stock-result)
 qualified a new matrix. The [first A2 cost test](experiments/observer-cost.md#initial-cost-result)
-passed six of eight comparisons. [Offline range replay](experiments/observer-transport.md#frozen-replay-result)
+passed six of eight comparisons. The [fixed settings variant](experiments/observer-cost.md#fixed-settings-result)
+passed all eight. [Offline range replay](experiments/observer-transport.md#frozen-replay-result)
 verified bytes against the export only.
 Follow the [range decision](docs/decisions/0016-range-observer.md)
-before considering a pass-through adapter. Keep the [dashboard](docs/progress-website.md#research-dashboard)
+for the bounded pass-through experiment. Keep the [dashboard](docs/progress-website.md#research-dashboard)
 on one address and review its milestone text after each decision.
 Use 5a–5c to decide
 whether 6a, 6b or a PostgreSQL adapter is justified. Offline page and trace

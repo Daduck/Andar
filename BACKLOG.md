@@ -298,9 +298,12 @@ and diagnosis. The performance target remains unresolved across depths.
       inconclusive and retain its first eight scans.
 - [x] [Verify bounded A2 capture](experiments/observer-placement.md#mapped-correctness-result)
       and [compare frozen ranges over a private stream](experiments/observer-transport.md#frozen-replay-result).
-- [ ] [Measure mapped capture cost](experiments/observer-cost.md) under
-      split placement. Require every control, coverage and cost threshold
-      under [0016](docs/decisions/0016-range-observer.md).
+- [x] [Measure mapped capture cost](experiments/observer-cost.md) under
+      split placement. Keep the two initial failures, interrupted
+      attempt and eight passing fixed settings results separate.
+- [ ] 7c · [Measure live forwarding](experiments/observer-forward.md)
+      under [0016](docs/decisions/0016-range-observer.md). Include
+      peer failure, queueing, CPU, copies and the full SQL comparison.
 
 ## Conditional on evidence
 
@@ -334,7 +337,7 @@ Any replacement still needs the [4g qualification criteria](experiments/scale-la
 - [ ] 6b · Compare optional RAM and NVMe tiers. Test expiry, partial responses,
       retries, coalescing, waiter release and restart locally. Define explicit
       cost limits and obtain authorization before external trials.
-- [ ] 7c–7d · Measure pass-through overhead and test shadow reads with
+- [ ] 7d · Test [live shadow reads](experiments/forwarding.md) with
       generation and mutation accounting.
 - [ ] 7e · Review the evidence for a frozen subset. Keep PostgreSQL authoritative
       unless a separate decision changes that boundary.

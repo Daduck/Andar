@@ -76,7 +76,10 @@ inconclusive. No AndarDB speedup or observer cost claim follows.
 
 With [separate virtual CPUs](experiments/observer-placement.md#split-stock-result)
 for the backend and I/O workers, all 24 stock observer controls met
-the 5% limit. On a [two-million-row fixture](experiments/observer-placement.md#two-million-rows)
+the 5% limit. Recording range events with [fixed settings](experiments/observer-cost.md#fixed-settings-result)
+passed all eight comparisons. The worst median overhead was 2.82%.
+This qualifies a [forwarding experiment](experiments/observer-forward.md).
+On a [two-million-row fixture](experiments/observer-placement.md#two-million-rows)
 the stock query used 15.56% less time at the median with 512 instead
 of 128 MiB of shared buffers when pages stayed resident. The forced
 eviction comparison was inconclusive. The [frozen reader](experiments/observer-transport.md#frozen-replay-result)

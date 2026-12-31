@@ -15,7 +15,8 @@ Keep the stock counter trials as independent controls.
 
 The [results](../../experiments/observer-results.md) explain all declared
 cold ranges and preserve zero-read warm passes. The observer did not
-meet the timing gate. Keep 7c on hold. Continue to let PostgreSQL own
+meet the original timing gate. The updated decision below addresses
+7c for the qualified build only. Continue to let PostgreSQL own
 all live reads, writes, transaction visibility and recovery.
 
 ## Alternatives and next decision
@@ -163,3 +164,25 @@ with bytes actually supplied by PostgreSQL can establish live coverage.
   Require a larger working set and equal total memory before proposing
   a second cache. The [5c portable file check](../../experiments/io-results.md)
   leaves physical device attribution open.
+
+## Fixed settings decision
+
+The [initial A2 study](../../experiments/observer-cost.md#initial-cost-result)
+missed the gate in both synchronous 8 KiB comparisons. A separate
+[fixed settings build](../../experiments/observer-cost.md#fixed-settings-result)
+met all eight limits. Qualify that exact build, isolated guest,
+workload and resource envelope for [7c](../../experiments/observer-forward.md).
+No result transfers to other placements, configurations or servers.
+
+Forward copies of published metadata asynchronously from the bounded
+trace file to a private echo peer. This keeps peer failure and back
+pressure outside the PostgreSQL completion critical section. Check
+contiguous publication with acquire loads before reading a slot.
+The alternative of a blocking socket inside the callback could delay
+other readers and tie SQL progress to a second process. An offline
+drain alone could hide a peer that cannot keep up.
+
+The [source review](../../experiments/forwarding.md#where-the-bytes-are-available)
+also rules out reading page bytes at the existing end event. Keep
+7d closed until forwarding meets its own controls. No live byte
+substitution or data service is authorized by this decision.

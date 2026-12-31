@@ -208,3 +208,43 @@ transcript alone still awaits verification against the cell archives.
 For a pipe test, set both `-Probe` and `-Cost` on the supervisor
 and use `python3 -m lab.activity --probe --cost` as its child.
 A probe has a reserved nonce and cannot qualify a measurement.
+
+## Fixed settings result
+
+**Eight of eight passed** on the full replacement at `cdf996a`.
+The largest absolute control drift was 2.382%, the worst median
+change was −2.82% and the lowest first quartile was −3.66%.
+These qualify observation only for this split matrix. The two
+implementations ran in separate series. The result cannot isolate a
+per-lookup cost or prove that caching settings alone caused the change.
+
+| Method | KiB | Profile | A/A | Five changes (%) | Q1 | Median | Q3 | Decision |
+|---|---:|---|---:|---|---:|---:|---:|---|
+| sync | 8 | stream | 0.240% | −0.57, −3.66, −1.58, −2.82, −9.46 | −3.66 | −2.82 | −1.58 | within budget |
+| sync | 8 | cold | 0.515% | −1.69, −2.01, −2.93, −1.82, −3.79 | −2.93 | −2.01 | −1.82 | within budget |
+| sync | 128 | stream | 2.098% | −3.59, −0.44, −0.67, −2.03, −1.03 | −2.03 | −1.03 | −0.67 | within budget |
+| sync | 128 | cold | 0.603% | −2.78, −2.24, −0.81, −0.57, −3.17 | −2.78 | −2.24 | −0.81 | within budget |
+| worker | 8 | stream | 2.382% | +0.85, +1.12, −1.05, −1.72, −8.99 | −1.72 | −1.05 | +0.85 | within budget |
+| worker | 8 | cold | 0.910% | +0.58, +2.84, −3.48, +6.07, +1.30 | +0.58 | +1.30 | +2.84 | within budget |
+| worker | 128 | stream | 1.027% | −0.91, −0.56, −0.47, −1.25, −1.87 | −1.25 | −0.91 | −0.56 | within budget |
+| worker | 128 | cold | 0.944% | −0.08, +5.59, +5.12, −0.56, −0.89 | −0.56 | −0.08 | +5.12 | within budget |
+
+The 96 members yielded 3,072 matching measured queries. Of these
+1,280 ran with tracing. All 5,658,360 pages in the traces including
+preparation, warmup and final answers were replayed against the
+frozen exports. The scheduler checks saw two new workers and no
+throttling. The 288 clear receipts covered 1,584 host samples with
+a maximum gap of 290 ms. A competing job was observed during
+subsequent offline replay, outside the measured windows. Both
+guest replays and the independent recount matched the controller
+and ARM64 replays. SHA-256 including LF:
+
+* Report `3e4613ae3b1ace8017318410f8cf7b2786687c2ac9bd07ec341343f09010a3bd`
+* Recount `5e7c255db26007585234cda0a3d22df7862176e0c9e3abd6a8a14624cf060a77`
+
+The observer was slower in 32 of 40 pairs. In 31 of those 32 it
+used more combined CPU. In 28 it was also slower over scans 9–32.
+The cold worker 8 KiB cell had a positive time change even though
+median worker CPU rose by 79.38 ms per member. Account for all
+processes in subsequent work. Keep the original result, interrupted
+attempt and this outcome separate.
