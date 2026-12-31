@@ -12,7 +12,7 @@ def require(condition, label):
         raise ValueError(label)
 
 
-def scans(raw, *, timed=True):
+def scans(raw, *, timed=True, io=None):
     # psql emits adjacent arrays, then one integer. Preserve exact decimal times.
     text = raw.decode("ascii").strip()
     decoder = json.JSONDecoder(parse_float=Decimal)
@@ -33,6 +33,18 @@ def scans(raw, *, timed=True):
         n, hits = plan["Shared Read Blocks"], plan["Shared Hit Blocks"]
         require(type(n) is type(hits) is int and min(n, hits) >= 0 and n+hits == 4425, "pages")
         require(("Execution Time" in row) == timed, "timing mode")
+        if io is not None:
+            count, waits = node["I/O Count"], node["I/O Waits"]
+            peak, capacity = node["Max Prefetch Distance"], node["Prefetch Capacity"]
+            size, distance = node["Average I/O Size"], node["Average Prefetch Distance"]
+            active = node["Average I/Os In Progress"]
+            require(all(type(v) is int for v in (count, waits, peak, capacity)) and
+                    0 < count <= n and 0 <= waits <= count and 0 <= peak <= capacity and
+                    all(type(v) in (Decimal, int) for v in (active, size, distance)) and
+                    active == 1 and 0 <= distance <= peak and abs(size*count-n)*2000 <= count,
+                    "I/O statistics")
+            io.append(dict(count=count, waits=waits, distance=round(distance*1000),
+                           peak=peak, capacity=capacity))
         if timed:
             us = row["Execution Time"]*1000
             require(us == int(us) and us > 0, "microseconds")

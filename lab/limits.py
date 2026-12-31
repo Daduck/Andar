@@ -61,10 +61,13 @@ def summarize(cells, reference):
     return dict(orders=results, shift=all(r["joint"] >= 4 for r in results.values()))
 
 
-def study(root, prior, widths, probe, *, archive=None, host=None, reads=False, serial=False):
+def study(root, prior, widths, probe, *, archive=None, host=None, reads=False, serial=False, waits=False):
     e.require((archive is None) != (host is None), "capture or replay")
+    serial = serial or waits
     reads = reads or serial
     stage = "serial-check" if serial else ("read-check" if reads else STAGE)
+    if waits:
+        stage = "wait-check"
     ref = pressure.read(prior/"request.json")
     candidate = ref["candidate"]
     build = pressure.read(widths/"build.json")
@@ -113,12 +116,14 @@ if __name__ == "__main__":
     mode.add_argument("--run", type=Path)
     mode.add_argument("--host-log", type=Path)
     counter = cli.add_mutually_exclusive_group()
+    counter.add_argument("--waits", action="store_true", help="collect stock IO plans at concurrency one")
     counter.add_argument("--serial", action="store_true", help="repeat read study at concurrency one")
     counter.add_argument("--reads", action="store_true", help="compare adjacent limits with process I/O")
     args = cli.parse_args()
     with slot.exclusive():
         report = study(args.root, args.prior, args.widths, args.probe,
-                       archive=args.run, host=args.host_log, reads=args.reads, serial=args.serial)
+                       archive=args.run, host=args.host_log, reads=args.reads, serial=args.serial,
+                       waits=args.waits)
         if args.run:
             pressure.save(args.root/"pending.json", report)
         else:

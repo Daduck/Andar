@@ -6,7 +6,7 @@ import tempfile
 import uuid
 
 from . import activity, capture, evidence as e, frozen, isolated, observer, observer_events as ev
-from . import cpu_modes, pressure, quiet, scan_groups, scheduler, slot, visibility
+from . import cpu_modes, pressure, quiet, scan_groups, scheduler, slot, visibility, waits
 
 PROFILES = ("stream", "cold")
 BUFFERS = (2, 4, 8, 16)
@@ -16,7 +16,7 @@ STAGES = (*observer.STOCK, "check", *SWEEPS)
 ROWS = 400000
 
 
-def plans(raw, timed, rows=ROWS):
+def plans(raw, timed, rows=ROWS, *, io=None):
     e.require(rows in (ROWS, 1_000_000), "unknown fixture")
     pages = observer.HEAP_PAGES[rows]
     docs = list(visibility.documents(raw))
@@ -35,6 +35,8 @@ def plans(raw, timed, rows=ROWS):
         e.require(("Execution Time" in doc[0]) == timed, "unexpected timing mode")
         us = round(doc[0]["Execution Time"]*1000) if timed else None
         e.require(not timed or us > 0, "nonpositive time")
+        if io is not None:
+            io.append(waits.sample(node, reads))
         result.append((reads, hits, us))
     return result
 
@@ -59,12 +61,13 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
            stage=None, diagnose_ties=False):
     mb = buffers if buffers is not None else (16 if rows == 1_000_000 else 2)
     e.require(buffers is None or (observed and buffers in BUFFERS), "untimed width probe only")
-    concurrency = 1 if stage in ("serial-check", "serial-widths") else 16
+    concurrency = 1 if stage in ("serial-check", "serial-widths", "wait-check") else 16
     config = f"190000|{mb}MB|{concurrency}|off|0|{method}|{width}kB\n"
     e.require(data.pop(label+".settings") == config.encode(), "settings")
     limits = stage in observer.LIMITS
     timed = not limits and not observed and stage not in observer.PRECHECK.values()
-    scans = plans(data.pop(label+".sql"), timed, rows)
+    io = [] if stage == "wait-check" else None
+    scans = plans(data.pop(label+".sql"), timed, rows, io=io)
     pages = observer.HEAP_PAGES[rows]
     groups = ev.parse(data.pop(label+".events"), mapping, width//8)
     e.require(list(groups) == ["prepare", *[f"pass{i}" for i in range(33)], "answer"], "steps")
@@ -89,6 +92,8 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
     floor = pages if label.startswith("cold-") else (3*pages+3)//4
     row = dict(profile=profile, reads=sum(profile), hits=pages*32-sum(profile),
                exposed=min(profile) >= floor, operations=sum(map(len, groups.values())))
+    if io is not None:
+        row["io"] = io[1:]
     if timed:
         row["us"] = sum(s[2] for s in scans[1:])
     if limits or stage in observer.PRECHECK or stage in observer.PRECHECK.values():

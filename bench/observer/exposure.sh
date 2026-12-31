@@ -5,7 +5,7 @@ run_exposure() {
     case "$exposure" in
         stock) pairs=3; sides=2; server=postgres; summary=ON ;;
         million-stock|guarded-stock|scheduler|group-stock|cpu-stock) pairs=3; sides=2; server=postgres; summary=ON; sizes=(16) ;;
-        limit-check|read-check|serial-check)
+        limit-check|read-check|serial-check|wait-check)
             pairs=3; sides=2; server=postgres; summary=OFF; sizes=(16)
             if test "$exposure" != limit-check; then export SCAN_READS=1; fi
             export SCAN_MODES=1 SCAN_FENCE=1 ;;
@@ -36,7 +36,8 @@ run_exposure() {
 }
 
 scan_block() {
-    local pass
+    local pass io=""
+    if test "$exposure" = wait-check; then io="IO, "; fi
     if [[ "$exposure" = scheduler || -n "${SCAN_HZ:-}" ]]; then
         echo 'SELECT pg_backend_pid() AS scan_pid \gset'
         echo '\setenv SCAN_PID :scan_pid'
@@ -51,7 +52,7 @@ scan_block() {
             echo "SELECT 1 / (buffers_skipped = 0)::int FROM pg_buffercache_evict_relation('fixture'::regclass) \g /dev/null"
         fi
         echo "\! echo STEP pass$pass >> $log"
-        echo "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY $summary, FORMAT JSON) EXECUTE probe;"
+        echo "EXPLAIN (ANALYZE, BUFFERS, ${io}TIMING OFF, SUMMARY $summary, FORMAT JSON) EXECUTE probe;"
         if [[ -n "${SCAN_HZ:-}" ]] && ((pass%8 == 0)); then
             echo "\! bash scheduler.sh $pass > results/$label.at$pass"
         fi
@@ -96,12 +97,12 @@ admit_member() {
 
 run_profiles() {
     local first=$width scan_concurrency=16
-    if [[ "$exposure" = serial-* ]]; then scan_concurrency=1; fi
+    if [[ "$exposure" = serial-* || "$exposure" = wait-check ]]; then scan_concurrency=1; fi
     local -a steps=(8 16 24 128)
     for profile in stream cold; do
         for ((i=0; i<pairs; i++)); do
             for ((side=0; side<sides; side++)); do
-                if [[ "$exposure" = read-check || "$exposure" = serial-check ]]; then
+                if [[ "$exposure" = read-check || "$exposure" = serial-check || "$exposure" = wait-check ]]; then
                     if test "$first" = 8; then width=${steps[i+side]}
                     else width=${steps[3-i-side]}; fi
                 elif test "$exposure" = limit-check; then

@@ -11,7 +11,7 @@ HERE = e.ROOT/"bench/observer"
 CELLS = [(method, width) for method in frozen.METHODS for width in (8, 128)]
 HEAP_PAGES = {50_000: 222, 400_000: 1770, 1_000_000: 4425}
 PRECHECK = {"group-stock": "group-check", "cpu-stock": "cpu-check"}
-READ_CHECKS = ("read-check", "serial-check")
+READ_CHECKS = ("read-check", "serial-check", "wait-check")
 LIMITS = ("limit-check", *READ_CHECKS)
 STOCK = ("stock", "million-stock", "sequence", *PRECHECK.values(), *activity.GUARDED)
 

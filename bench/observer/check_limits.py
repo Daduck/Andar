@@ -35,7 +35,8 @@ def digest(obj):
 
 def check(root, report, reference, probe, host):
     meta = json.loads((root/"request.json").read_bytes())
-    serial = meta["stage"] == "serial-check"
+    waits = meta["stage"] == "wait-check"
+    serial = waits or meta["stage"] == "serial-check"
     reads = serial or meta["stage"] == "read-check"
     require((reads or meta["stage"] == "limit-check") and meta["build"] ==
             json.loads((root/"build.json").read_bytes()), "request")
@@ -91,7 +92,13 @@ def check(root, report, reference, probe, host):
                                     and 0 <= int(cpu) <= 100, "admission")
                         require(member["width"] == size and read(label+".settings") ==
                                 f"190000|16MB|{1 if serial else 16}|off|0|worker|{size}kB\n".encode(), "settings")
-                        times, pages = scans(read(label+".sql"), timed=False)
+                        samples = [] if waits else None
+                        times, pages = scans(read(label+".sql"), timed=False, io=samples)
+                        if waits:
+                            hist = refs[size][profile]["histograms"]
+                            require(samples[1:] == member["io"] and
+                                    [s["count"] for s in samples[1:]] == list(map(sum, hist)),
+                                    "I/O samples")
                         require(pages == member["profile"] == refs[size][profile]["profile"] and
                                 min(pages) >= (4425 if profile == "cold" else 3319) and
                                 member["reads"] == sum(pages) and member["exposed"], "page counts")

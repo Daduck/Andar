@@ -60,6 +60,10 @@ def summarize(cells, reference):
                     size = activity.limit_width(first, i, side, reads=True)
                     e.require(m["width"] == size and m["exposed"] and
                               m["profile"] == refs[size][profile]["profile"], "read profile")
+                    if "io" in m:
+                        hist = refs[size][profile]["histograms"]
+                        e.require(len(hist) == 32 and all(s["count"] == sum(h)
+                                  for s, h in zip(m["io"], hist, strict=True)), "stock I/O count")
                 a, b = sorted(pair, key=lambda member: member["width"])
                 low, high = totals(a), totals(b)
                 key = f'{profile}-{a["width"]}-{b["width"]}'
