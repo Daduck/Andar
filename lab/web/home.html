@@ -18,9 +18,9 @@
 <div id="home">
   <div class="line"><h1>Research overview</h1><span id="health" role="status">Connecting</span></div>
   <section id="plan" class="hero">
-    <div class="eyebrow">Storage · 7b.2 verified &nbsp; / &nbsp; 7c in progress</div>
-    <h2>Read tracing passed all eight cost checks.</h2>
-    <p>The first build passed six tests. With fixed settings the largest median overhead was 2.82%, below the 5% limit. Next we measure the cost of forwarding requests to a separate process.</p>
+    <div class="eyebrow">Storage · 7b.2 verified &nbsp; / &nbsp; 7c interrupted</div>
+    <h2>Forwarding worked in 960 scans. Its cost is still unknown.</h2>
+    <p>Tracing alone passed all eight comparisons with a worst median overhead of 2.82%. Host activity interrupted both forwarding trials. Next we need a fresh comparison covering all eight cases.</p>
     <p>On a separate two-million-row test, raising PostgreSQL shared buffers from 128 to 512 MiB reduced query time by 15.56% at the median when pages stayed in memory. The forced eviction result was inconclusive.</p>
     <p id="milestone"></p>
     <details class="roadmap">
@@ -47,7 +47,7 @@
     <div class="sheet path">
       <article><b>7a · Verified offline</b><p>AndarDB can read the exported test table and index pages. PostgreSQL owns all live reads and writes. AndarDB has no SQL endpoint.</p></article>
       <article><b>7b · Tracing verified</b><p>We verified 1,280 traced scans against the same workload on stock PostgreSQL. This applies to a single controlled workload.</p></article>
-      <article><b>7c–d · Connect through PostgreSQL</b><p>The offline reader matched 1,202,584 pages. We still need to measure forwarding cost and compare live reads while PostgreSQL supplies every answer.</p></article>
+      <article><b>7c–d · Connect through PostgreSQL</b><p>The offline reader matched 1,202,584 pages. Live page comparisons are on hold until forwarding meets its cost limit. PostgreSQL still supplies every answer.</p></article>
       <article><b>7e · Decide on limited reads</b><p>Only a frozen subset would be eligible. A complete move still needs a separate design for writes, transactions, logging, crash recovery and restore.</p></article>
     </div>
   </section>
