@@ -2,8 +2,8 @@
 # Run in a disposable Linux build directory. Never install on the host.
 set -euo pipefail
 export LC_ALL=C
-if [[ $# != 2 && !( $# == 3 && $3 == --binary ) ]]; then
-    echo "Usage: build.sh SOURCE_ARCHIVE NEW_DIRECTORY [--binary]" >&2
+if [[ $# != 2 && !( $# == 3 && ( $3 == --binary || $3 == --waits ) ) ]]; then
+    echo "Usage: build.sh SOURCE_ARCHIVE NEW_DIRECTORY [--binary|--waits]" >&2
     exit 2
 fi
 here=$(dirname "$(realpath "$0")")
@@ -20,6 +20,15 @@ make install DESTDIR="$out/stock"
 for ext in pg_prewarm pg_buffercache; do
     make -C "contrib/$ext" -j2 install DESTDIR="$out/stock"
 done
+if [[ ${3:-} == --waits ]]; then
+    python3 "$here/instrument_waits.py" .
+    make -C src/backend -j4
+    cp src/backend/postgres "$out/stock/var/lib/postgresql/local/bin/diagnostic"
+    cd "$out/stock/var/lib/postgresql"
+    sha256sum local/bin/{postgres,diagnostic} > builds
+    tar -cf "$out/waits.tar" local builds
+    exit 0
+fi
 python3 "$here/instrument.py" . "${@:3}"
 make -C src/backend -j4
 cp src/backend/postgres "$out/stock/var/lib/postgresql/local/bin/observed"
