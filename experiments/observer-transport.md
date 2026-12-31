@@ -61,3 +61,28 @@ cargo test --locked --example shadow
 python3 -m unittest lab.test_shadow
 python3 -m lab.shadow runs/mapped runs/capture
 ```
+
+## Failure isolation before injection
+
+The normal replay stops on an unexpected reply. Before considering a
+live adapter, test whether an offline comparator can also distinguish
+a stale request from a change **during** the request, an invalid
+range, corrupt storage, an unmatched reply, a truncated reply and a
+byte mismatch. Keep the primary bytes unchanged. No database or
+mutation of an existing snapshot. Never treat a failed comparison
+as coverage.
+
+Use two synthetic four-page generations with different contents at
+the same offsets. Keep an old reader open across the publication of
+the new generation. Simulate publication after a complete request
+is sent and before the client consumes its reply. Check both the
+generation and a monotonic publication counter to detect an intervening
+switch back. Reverse the generations and repeat. Exercise a copied
+snapshot with a damaged second page to test rejection of the full
+two-page range. Inject truncated and mismatched frames at the client
+boundary. A broken stream must be discarded. Check a fresh reader
+after each failure. Require the exact expected outcome per case and
+zero bytes substituted. Limit each reader to the existing 4 MiB and
+one outstanding request. Reproduce the results on the controller
+and ARM64 without timings. These controls are outside the measured
+request denominator and cannot establish live invalidation safety.
