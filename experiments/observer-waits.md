@@ -332,3 +332,40 @@ diagnostic request counts and capacity per scan, exact contiguous
 coverage and the same answers. Compare request shapes, not costs.
 Use the separate switch-probe budgets and controls. This changes
 shared buffers, so multiple mechanisms could change together.
+
+### Pin budget result
+
+At `ed3aa8a` all 192 scans qualified. Across both orders each row
+had one request count, maximum request size and early share. Stock
+waits are the forward and reverse percentages. All 16 MiB diagnostic
+sequences matched the original 24 KiB sequence. At 24 MiB the
+sequence changed as larger requests became possible.
+
+| Shared MiB | Limit KiB | Requests | Largest pages | Early | Stock waits |
+|---:|---:|---:|---:|---:|---:|
+| 16 | 24 | 1,476 | 3 | 99.86% | 41.47 / 32.51 |
+| 16 | 32 | 1,476 | 3 | 0.07% | 97.98 / 97.51 |
+| 16 | 128 | 1,476 | 3 | 0.07% | 97.93 / 98.36 |
+| 24 | 24 | 1,476 | 3 | 99.86% | 48.98 / 59.00 |
+| 24 | 32 | 1,108 | 4 | 99.73% | 16.72 / 17.17 |
+| 24 | 128 | 494 | 9 | 0.20% | 99.27 / 99.09 |
+
+The prediction held. At 128 KiB prefetch capacity rose from 11 to
+17, consistent with the increase from three to nine pages per read.
+A high wait fraction with 494 requests says little about total CPU.
+ARM64 replay matched canonical JSON
+`64c613e38d58f6db0fbaa1cbba3c3665f32b047a828523240ebf128c9e73cd4a`.
+Repeat the switch commands with `--pins` on capture and replay in a
+new root using the same build and calibration procedure.
+
+### Connection limit control before capture
+
+Hold shared buffers at 16 MiB, keep one scan client, and vary
+`max_connections` between 80, 100 and 120. Test 16, 24, 32 and
+128 KiB in both orders with the same controls and eight cold scans
+per setting. Predict maximum actual read sizes at 128 KiB of at
+least four pages, three and two respectively. Predict over 90%
+early submission at or below these sizes and under 10% above.
+Expect the change at 32 KiB between 80 and 100 and at 24 KiB
+between 100 and 120. Admit all 384 scans or none. Preserve failed
+predictions. No changes to any installed server.
