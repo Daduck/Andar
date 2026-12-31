@@ -128,3 +128,44 @@ order. Register packet and report digests first. One complete series
 for this variant only, with one replacement solely for external
 interruption. No pooling with the first study, no change to the
 thresholds and no inference of a per-lookup cost from separate runs.
+
+## Initial cost result
+
+**Six of eight passed. Keep forwarding closed.** At `919c6a9`
+the synchronous 8 KiB stream control varied by 16.079%. The cold
+control passed, but the observer increased median time by 5.29%,
+above the 5% limit. These failures have distinct interpretations.
+The stream result is inconclusive. The cold series missed the cost
+target with stable controls. All changes and quartiles below are
+percentages. Positive favors the instrumented build.
+
+| Method | KiB | Profile | A/A | Five changes (%) | Q1 | Median | Q3 | Decision |
+|---|---:|---|---:|---|---:|---:|---:|---|
+| sync | 8 | stream | 16.079% | −2.96, −5.66, −4.15, −6.26, −6.00 | −6.00 | −5.66 | −4.15 | inconclusive |
+| sync | 8 | cold | 1.695% | −5.89, −3.16, −6.08, −4.57, −5.29 | −5.89 | −5.29 | −4.57 | diagnostic only |
+| sync | 128 | stream | 0.136% | −2.19, −2.13, +4.22, −2.94, −2.57 | −2.57 | −2.19 | −2.13 | within budget |
+| sync | 128 | cold | 0.005% | −1.45, −1.29, −0.63, −4.15, −1.33 | −1.45 | −1.33 | −1.29 | within budget |
+| worker | 8 | stream | 1.972% | +14.50, +2.41, −0.89, −1.64, +0.77 | −0.89 | +0.77 | +2.41 | within budget |
+| worker | 8 | cold | 3.159% | +0.72, +3.74, +1.46, +0.57, +1.71 | +0.72 | +1.46 | +1.71 | within budget |
+| worker | 128 | stream | 1.628% | −2.19, −2.25, −1.65, −3.77, −0.60 | −2.25 | −2.19 | −1.65 | within budget |
+| worker | 128 | cold | 2.186% | −2.14, −2.89, −2.54, −2.25, −2.02 | −2.54 | −2.25 | −2.14 | within budget |
+
+All 3,072 measured queries matched the required per-scan work. The
+four cells replayed 5,658,360 pages including planning, warmup and
+answer checks. There were three new workers, no recorded throttles,
+288 clear host receipts, 1,588 samples and a maximum gap of 286 ms.
+Two guest replays matched capture. ARM64 and Windows independently
+replayed the archive and matched the recount. LF-terminated SHA-256:
+
+* Report `b871da92fc7049219d587c6def1d3cfc79ac4af27f05016c1e5058490c992be0`
+* Recount `92c94f068b244701320f926b456bbf2c293fe98d300af68c3b317a297f6e0932`
+
+A2 was slower in 31 of 40 comparisons. All 31 used more combined
+scheduled CPU. Thirty were also slower on scans 9–32. In the
+failed stock control the second member took 256.882 ms longer.
+Only 67.470 ms of the difference came from scans 1–8.
+For synchronous cold 8 KiB the median extra backend CPU was
+85.86 ms over 32 scans. In worker cold 8 KiB, median backend CPU
+fell by 44.71 ms but median worker CPU rose by 128.17 ms.
+A shorter SQL duration need not save CPU. Do not treat a positive
+entry in this table as a storage speedup.
