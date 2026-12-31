@@ -142,7 +142,7 @@ def scheduling_counts(pairs):
     return result
 
 
-def recount(raw, method, times, *, modes=False, diagnose_ties=False, fenced=False, reads=False):
+def recount(raw, method, times, *, modes=False, diagnose_ties=False, fenced=False, reads=False, resident=False):
     """Rebuild worker histories by full process identity, including first sightings."""
     data, close, release = [], [], []
     require(len(times) in (0, 32), "group scan count")
@@ -215,7 +215,7 @@ def recount(raw, method, times, *, modes=False, diagnose_ties=False, fenced=Fals
             row["us"] = sum(times[i*8-8:i*8])
             require(row["us"] <= (delta[0]+1)*10000, "short interval")
         result.append(row)
-    if method == "worker":
+    if method == "worker" and not resident:
         require(any(w["cpu_ns"] for r in result for w in r["workers"]+r["births"]), "idle workers")
     if modes:
         # Use the first and last samples directly, independently of the segment sums.

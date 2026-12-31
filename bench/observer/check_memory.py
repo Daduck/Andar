@@ -47,7 +47,7 @@ def plan(doc, mode, ref):
     return dict(**sample, sequence=ref["sequence"], flags=flags, ahead=ahead, largest=largest)
 
 
-def member(read, index, m, mb, width, mode, ref):
+def member(read, index, m, mb, width, mode, ref, retained=False):
     raw = read(f"{index}.sql").decode("ascii")
     config, raw = raw.split("\n", 1)
     require(json.loads(config) == ["190000", f"{mb}MB", "100", "1", "off", "0", "worker",
@@ -63,9 +63,15 @@ def member(read, index, m, mb, width, mode, ref):
         lines = raw.splitlines()
         require(len(lines) == 98, "response count")
         base, hits = json.loads(lines[0])
+        expected = [4425]*32
+        if retained:
+            expected = [4425-32*i for i in range(1, 33)] if mb == 16 else [0]*32
+            require(m["mb"] == mb and m["reads"] == expected, "retained identity")
         for i in range(32):
             answer, duration, counters = lines[1+3*i:4+3*i]
-            require(json.loads(counters) == [base+4425*(i+1), hits] and answer == "3500003500000",
+            base += expected[i]
+            hits += 4425-expected[i]
+            require(json.loads(counters) == [base, hits] and answer == "3500003500000",
                     "answer or exposure")
             value = Decimal(duration.removeprefix("Time: ").removesuffix(" ms"))*1000
             require(duration == f"Time: {value/1000:.3f} ms" and value > 0, "time format")
@@ -74,7 +80,8 @@ def member(read, index, m, mb, width, mode, ref):
         raw = lines[-1]
     require(raw.strip() == "3500003500000", "sum")
     shots = [read(f"{index}.at{edge}") for edge in range(0, 33, 8)]
-    groups, backend = recount(shots, "worker", times, modes=True, fenced=True, reads=True)
+    groups, backend = recount(shots, "worker", times, modes=True, fenced=True, reads=True,
+                              resident=retained and mb == 256)
     require(groups == m["groups"], "scheduler")
     result = {}
     for lo, hi in ((0, 32), (0, 8), (8, 32)):
@@ -84,17 +91,17 @@ def member(read, index, m, mb, width, mode, ref):
     return result
 
 
-def compare_sql(pairs):
+def compare_sql(pairs, retained=False):
     result = {}
-    for i, size in enumerate(("16", "128")):
+    for i, size in enumerate(("24", "128") if retained else ("16", "128")):
         values, controls, means = [], [], []
         for j, p in enumerate(pairs[i::2]):
             a, b = [sum(m["us"]) for m in p["members"]]
             if j < 6:
                 controls.append(100*(b-a)/a)
             else:
-                by_width = {m["width"]: sum(m["us"]) for m in p["members"]}
-                a, b = by_width[24], by_width[128]
+                by_width = {m["mb" if retained else "width"]: sum(m["us"]) for m in p["members"]}
+                a, b = (by_width[16], by_width[256]) if retained else (by_width[24], by_width[128])
                 means.append([a/32000, b/32000])
                 values.append(100*(a-b)/a)
         v = sorted(values)
@@ -135,7 +142,9 @@ def compare_cpu(pairs, costs):
 def check(root, report, reference, host):
     meta = json.loads((root/"request.json").read_bytes())
     study = meta["study"]
-    require(study == report["study"] and study in ("cpu", "sql") and
+    retained = study == "retained"
+    profile = "stream" if retained else "cold"
+    require(study == report["study"] and study in ("cpu", "sql", "retained") and
             meta["reference"] == report["reference"] == digest(reference)
             and meta["build"] == report["build"] == json.loads((root/"build.json").read_bytes()),
             "study identity")
@@ -156,29 +165,36 @@ def check(root, report, reference, host):
         samples = gap = 0
         costs = []
         for number, p in enumerate(report["pairs"]):
-            i, mb = (number//2) % 6, (16, 128)[number%2]
+            i, fixed = (number//2) % 6, ((24, 128) if retained else (16, 128))[number%2]
             step = (("24", "128") if study == "cpu" else ("aa", "ab"))[number//12]
-            require((p["ordinal"], p["mb"], p["step"]) == (i, mb, step)
+            require((p["ordinal"], p["width" if retained else "mb"], p["step"]) == (i, fixed, step)
                     and len(p["members"]) == 2, "order")
             pair = {}
             for side, m in enumerate(p["members"]):
                 index = 2*number+side
-                mode = "p" if study == "sql" else "nh"[(i+side)%2]
-                width = int(step) if study == "cpu" else (24, 128)[(i+(side if step == "ab" else 0))%2]
+                mode = "p" if study != "cpu" else "nh"[(i+side)%2]
+                limits = (16, 256) if retained else (24, 128)
+                value = int(step) if study == "cpu" else limits[(i+(side if step == "ab" else 0))%2]
+                mb, width = (value, fixed) if retained else (fixed, value)
                 nonce = meta["nonces"][number]
                 for edge in ("open", "begin", "end"):
                     key, status, n, interval, span, cpu = lines.pop(0).split()
-                    require(key == f"{nonce}:worker-{width}-cold-{i%3}-{side}:{edge}" and
+                    require(key == f"{nonce}:worker-{width}-{profile}-{i%3}-{side}:{edge}" and
                             re.fullmatch("[0-9a-f]{32}", nonce) and status == "clear" and
                             0 < int(n) and 0 <= int(interval) <= 500 and 0 <= int(cpu) <= 100 and
                             int(interval) <= int(span) <= int(n)*int(interval), "receipt")
                     samples += int(n)
                     gap = max(gap, int(interval))
-                ref = reference["orders"][0][f"{mb}-{width}n"][0]
-                pair[mode] = member(read, index, m, mb, width, mode, ref)
+                if retained:
+                    rows = reference["profiles"][str(mb)]
+                    require(all(row["reads"] == m["reads"] for row in rows), "profile")
+                    ref = next(row["warm"] for row in rows if row["width"] == width)
+                else:
+                    ref = reference["orders"][0][f"{mb}-{width}n"][0]
+                pair[mode] = member(read, index, m, mb, width, mode, ref, retained)
             costs.append(pair)
     require((samples, gap) == (report["samples"], report["gap"]), "host counters")
-    result = compare_sql(report["pairs"]) if study == "sql" else compare_cpu(report["pairs"], costs)
+    result = compare_sql(report["pairs"], retained) if study != "cpu" else compare_cpu(report["pairs"], costs)
     require(report["summary"] == result, "decision")
     return dict(study=study, scans=1536, boundaries=240, samples=samples, gap=gap, summary=result)
 

@@ -10,31 +10,38 @@ from . import observer, pressure, scan_groups, slot, switch_probe, visibility, w
 
 BUDGETS = (16, 128)
 WIDTHS = (24, 128)
+RESIDENCY = (16, 256)
 ANSWER = 3500003500000
 
 
 def schedule(study):
-    e.require(study in ("cpu", "sql"), "study")
+    e.require(study in ("cpu", "sql", "retained"), "study")
+    # For retained SQL the fixed axis is read width and the treatment is memory.
+    budgets = WIDTHS if study == "retained" else BUDGETS
+    limits = RESIDENCY if study == "retained" else WIDTHS
     for step in (WIDTHS if study == "cpu" else ("aa", "ab")):
         for i in range(6):
-            for mb in BUDGETS:
+            for fixed in budgets:
                 if study == "cpu":
                     sides = [(step, "n"), (step, "h")]
                 elif step == "aa":
-                    sides = [(WIDTHS[i % 2], "p")]*2
+                    sides = [(limits[i % 2], "p")]*2
                 else:
-                    sides = [(w, "p") for w in WIDTHS]
-                yield mb, str(step), i, sides[::-1] if i % 2 else sides
+                    sides = [(w, "p") for w in limits]
+                yield fixed, str(step), i, sides[::-1] if i % 2 else sides
 
 
 def commands(study, nonces):
     cmds, tickets = [], []
-    for nonce, (mb, _, i, sides) in zip(nonces, schedule(study), strict=True):
+    retained = study == "retained"
+    profile = "stream" if retained else "cold"
+    for nonce, (fixed, _, i, sides) in zip(nonces, schedule(study), strict=True):
         e.require(re.fullmatch("[0-9a-f]{32}", nonce) and nonce != "0"*32, "trial nonce")
-        for j, (width, mode) in enumerate(sides):
+        for j, (value, mode) in enumerate(sides):
+            mb, width = (value, fixed) if retained else (fixed, value)
             cmds.append(f"member {len(cmds)} {nonce} {mb} {width} {mode} {i%3} {j}")
             for edge in ("open", "begin", "end"):
-                tickets.append(f"{nonce}:worker-{width}-cold-{i%3}-{j}:{edge}")
+                tickets.append(f"{nonce}:worker-{width}-{profile}-{i%3}-{j}:{edge}")
     e.require(len(set(tickets)) == 144 and len(set(nonces)) == 24, "repeated nonce")
     return cmds, tickets
 
@@ -46,7 +53,7 @@ def program(cmds):
             "\n".join(cmds)+"\n(cd results && tar -cf - -- *)\n")
 
 
-def timings(raw):
+def timings(raw, expected=None):
     # Keep the query answer, the psql response time and the next stats row adjacent.
     times = re.findall(rb"^Time: (\d+)\.(\d{3}) ms$", raw, re.M)
     us = [int(a)*1000+int(b) for a, b in times]
@@ -55,20 +62,21 @@ def timings(raw):
     start = list(visibility.documents(parts[0]))
     e.require(len(start) == 4 and start[-1] == ANSWER, "warmup or first answer")
     prev = start[2]
-    for part in parts[1:]:
+    reads = expected if expected is not None else [4425]*32
+    for part, n in zip(parts[1:], reads, strict=True):
         stats, answer = visibility.documents(part)
         e.require(answer == ANSWER and len(stats) == len(prev) == 2 and
                   all(type(n) is int and n >= 0 for n in stats+prev) and
-                  stats == [prev[0]+4425, prev[1]], "stock answer or heap counters")
+                  stats == [prev[0]+n, prev[1]+4425-n], "stock answer or heap counters")
         prev = stats
     return start[:2], us
 
 
-def member(data, index, mb, width, mode, ref):
+def member(data, index, mb, width, mode, ref, expected=None):
     raw = data.pop(f"{index}.sql")
     sql = mode == "p"
     if sql:
-        docs, times = timings(raw)
+        docs, times = timings(raw, expected)
     else:
         docs = list(visibility.documents(raw))
         e.require(len(docs) == 35 and docs.pop() == ANSWER, "diagnostic answer")
@@ -86,8 +94,11 @@ def member(data, index, mb, width, mode, ref):
             row.update(wait_trace.trace(node, mode, row["count"], 4425, width))
         samples.append(row)
     raw_groups = [data.pop(f"{index}.at{n}") for n in scan_groups.EDGES]
-    groups = scan_groups.series(raw_groups, "worker", times, modes=True, fenced=True, reads=True)
+    groups = scan_groups.series(raw_groups, "worker", times, modes=True, fenced=True, reads=True,
+                                resident=expected == [0]*32)
     m = dict(width=width, mode=mode, groups=groups, warmup=samples[0])
+    if expected is not None:
+        m.update(mb=mb, reads=expected)
     if sql:
         m["us"] = times
     else:
@@ -95,12 +106,12 @@ def member(data, index, mb, width, mode, ref):
     return m
 
 
-def sql_summary(pairs):
+def sql_summary(pairs, *, retained=False):
     summary = {}
-    for mb in BUDGETS:
+    for fixed in (WIDTHS if retained else BUDGETS):
         control, changes, means = [], [], []
         for pair in pairs:
-            if pair["mb"] != mb:
+            if pair["width" if retained else "mb"] != fixed:
                 continue
             a, b = [sum(m["us"]) for m in pair["members"]]
             if pair["step"] == "aa":
@@ -113,7 +124,7 @@ def sql_summary(pairs):
         e.require(len(control) == len(changes) == 6, "SQL matrix")
         stable = all(abs(x) <= 5 for x in control)
         gain = median(changes) >= 5 and sum(x > 0 for x in changes) >= 5
-        summary[str(mb)] = dict(stable=stable, controls=control, means_ms=means, improvement=changes,
+        summary[str(fixed)] = dict(stable=stable, controls=control, means_ms=means, improvement=changes,
                                 quartiles=quantiles(changes, n=4, method="inclusive"),
                                 qualified_gain=stable and gain)
     return summary
@@ -149,12 +160,24 @@ def run(root, kind, *, archive=None, host=None):
     ref = root/"reference"
     if archive:
         isolated.prepare(root)
-    reference = memory_probe.study(ref, archive)
+    retained = kind == "retained"
+    if retained:
+        from . import retention
+        reference = retention.study(ref, archive)
+        e.require(reference["stable"] == list(RESIDENCY), "retained reference")
+    else:
+        reference = memory_probe.study(ref, archive)
     build = pressure.read(root/"build.json")
     e.require(build == pressure.read(ref/"build.json"), "reference environment")
     refs = {}
-    for mb in BUDGETS:
+    for mb in (RESIDENCY if retained else BUDGETS):
         for width in WIDTHS:
+            if retained:
+                row = next(r for r in reference["profiles"][str(mb)] if r["width"] == width)
+                expected = [4425-32*i for i in range(1, 33)] if mb == 16 else [0]*32
+                e.require(row["reads"] == expected, "retained exposure")
+                refs[mb, width] = row["warm"]
+                continue
             rows = [r for order in reference["orders"] for mode in "nh"
                     for r in order[f"{mb}-{width}{mode}"]]
             e.require(len({r["sequence"] for r in rows}) == 1, "unstable ranges")
@@ -169,30 +192,38 @@ def run(root, kind, *, archive=None, host=None):
     if archive:
         packet = archive.read_bytes()
         e.require(frozen.sha(packet) == memory_probe.PACKET, "capture packet")
-        isolated.execute(root, 2048, 900, program(cmds), packet, admission=tickets)
+        script = ("profile=stream\n" if retained else "")+program(cmds)
+        isolated.execute(root, 2048, 900, script, packet, admission=tickets)
         pressure.save(root/"receipt.json", dict(sha256=frozen.sha((root/"output").read_bytes())))
     data = observer.files(root)
-    info = pressure.read(ref/"cal/request.json")
-    e.require(data.pop("builds").decode().splitlines() == info["builds"], "server identity")
+    builds = data.pop("builds").decode().splitlines()
+    if retained:
+        e.require(builds[0] == memory_probe.STOCK+"  local/bin/postgres", "stock identity")
+    else:
+        e.require(builds == pressure.read(ref/"cal/request.json")["builds"], "server identity")
     transcript = data.pop("activity")
     if host:
         e.require(transcript == host.read_bytes().replace(b"\r\n", b"\n"), "external host log")
     records = [activity.validate(line, ticket) for line, ticket in
                zip(transcript.decode("ascii").splitlines(), tickets, strict=True)]
     pairs = []
-    for mb, step, ordinal, sides in schedule(kind):
-        members = [member(data, 2*len(pairs)+j, mb, width, mode, refs[mb, width])
-                   for j, (width, mode) in enumerate(sides)]
-        pairs.append(dict(mb=mb, step=step, ordinal=ordinal, members=members))
+    for fixed, step, ordinal, sides in schedule(kind):
+        pair = dict(step=step, ordinal=ordinal, members=[])
+        pair["width" if retained else "mb"] = fixed
+        for j, (value, mode) in enumerate(sides):
+            mb, width = (value, fixed) if retained else (fixed, value)
+            reads = reference["profiles"][str(mb)][0]["reads"] if retained else None
+            pair["members"].append(member(data, 2*len(pairs)+j, mb, width, mode, refs[mb, width], reads))
+        pairs.append(pair)
     e.require(not data, "extra measurements")
-    summary = sql_summary(pairs) if kind == "sql" else cpu_summary(pairs)
+    summary = cpu_summary(pairs) if kind == "cpu" else sql_summary(pairs, retained=retained)
     return dict(**identity, samples=sum(r[0] for r in records), gap=max(r[1] for r in records),
                 pairs=pairs, summary=summary)
 
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("study", choices=("cpu", "sql"))
+    cli.add_argument("study", choices=("cpu", "sql", "retained"))
     cli.add_argument("root", type=Path)
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--run", type=Path)

@@ -26,7 +26,7 @@ def boundary(raw, edge, method, *, modes=False, fenced=False, reads=False):
     return group, tasks, int(tick), int(released) if fenced else int(tick)
 
 
-def series(raw, method, times, *, modes=False, diagnose_ties=False, fenced=False, reads=False):
+def series(raw, method, times, *, modes=False, diagnose_ties=False, fenced=False, reads=False, resident=False):
     e.require(len(raw) == 5 and len(times) == 32, "group matrix")
     e.require(not reads or (fenced and modes), "unfenced read counters")
     shots = [boundary(data, n, method, modes=modes, fenced=fenced, reads=reads)
@@ -68,7 +68,7 @@ def series(raw, method, times, *, modes=False, diagnose_ties=False, fenced=False
             row["us"] = sum(times[8*i:8*i+8])
             e.require(0 < row["us"] <= (elapsed+1)*10000, "group SQL duration")
         rows.append(row)
-    if method == "worker":
+    if method == "worker" and not resident:
         e.require(any(w["cpu_ns"] for r in rows for w in r["workers"]+r["births"]),
                   "no worker activity")
     return rows

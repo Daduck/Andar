@@ -8,7 +8,7 @@ from . import evidence, memory_probe, memory_trials as trials
 
 class MemoryTrials(unittest.TestCase):
     def test_capture_cli_takes_slot_before_launch(self):
-        for kind in ("cpu", "sql"):
+        for kind in ("cpu", "sql", "retained"):
             with patch("sys.argv", ["memory_trials", kind, "study", "--run", "packet"]), \
                     patch("lab.slot.exclusive") as lock, patch.object(trials, "run") as run, \
                     patch("lab.pressure.save") as save:
@@ -31,6 +31,21 @@ class MemoryTrials(unittest.TestCase):
                 self.assertTrue(all(x[3][0] == x[3][1] for x in schedule[:12]))
             for a, b in zip(schedule[12:14], schedule[14:16]):
                 self.assertEqual(a[3], b[3][::-1])
+
+    def test_retained_schedule_and_noise_gate(self):
+        names = [f"{i:032x}" for i in range(1, 25)]
+        commands, tickets = trials.commands("retained", names)
+        self.assertEqual(len(tickets), 144)
+        self.assertTrue(all("-stream-" in ticket for ticket in tickets))
+        self.assertEqual(commands[0].split()[3:5], ["16", "24"])
+        pairs = []
+        for width, step, ordinal, sides in trials.schedule("retained"):
+            members = [dict(mb=mb, width=width, us=[100 if mb == 16 else 90]*32) for mb, _ in sides]
+            pairs.append(dict(width=width, step=step, ordinal=ordinal, members=members))
+        stats = trials.sql_summary(pairs, retained=True)
+        self.assertEqual(stats, check_memory.compare_sql(pairs, True))
+        self.assertEqual(stats["24"]["improvement"], [10]*6)
+        self.assertTrue(stats["128"]["qualified_gain"])
 
     def test_retained_mixed_coverage(self):
         from .retention import profile
