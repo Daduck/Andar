@@ -224,3 +224,60 @@ limit. Predict at least 5% median improvement and five positive
 pairs per limit at 256 MiB. No pooling with the cold series. Preserve
 any failed launch. Allow one independent full run after a host
 interruption only. A shared hit still entails a full scan and sum.
+
+## Evicted SQL result
+
+The fresh stock run at `bf94791` retained all 1,536 responses.
+There were 144 clear receipts, 854 host samples, a 279 ms maximum gap,
+240 scheduler boundaries, no new workers and no recorded throttles.
+The ARM64 checker at `b11a4bb` matched both guest replays, reference,
+host log and summary. It rejected changes to the decision, transcript,
+scheduler counters, settings and client times.
+
+**Neither budget passed the 5% noise gate.** Both directions held
+in every pair, but identical stock executions at 24 KiB disagreed.
+Five of six 24 KiB controls failed. All six 128 KiB controls passed.
+The differences below describe these runs only. Retain the full
+series and do not rerun it in search of a pass.
+
+| MiB | A/A drift, % in order, alternating 24 and 128 KiB | Median saving | Interquartile range |
+|---:|---|---:|---:|
+| 16 | −27.04, −0.17, −10.10, −0.69, −24.04, +1.82 | −52.64% | −69.25 to −47.39% |
+| 128 | −26.58, +1.19, +0.05, +0.83, −17.60, +3.23 | +47.84% | +47.33 to +50.12% |
+
+Client ms per query, mean of 32 calls in each member. Positive saving
+means faster at 128 KiB. Odd pairs ran 24 KiB first.
+
+| Pair | 16 MiB · 24 → 128 KiB | Saving | 128 MiB · 24 → 128 KiB | Saving |
+|---:|---:|---:|---:|---:|
+| 1 | 68.038 → 122.148 | −79.53% | 71.066 → 37.403 | +47.37% |
+| 2 | 79.632 → 116.943 | −46.85% | 70.462 → 37.246 | +47.14% |
+| 3 | 70.677 → 122.674 | −73.57% | 69.668 → 36.701 | +47.32% |
+| 4 | 79.179 → 117.963 | −48.98% | 73.298 → 37.891 | +48.31% |
+| 5 | 77.440 → 121.042 | −56.31% | 74.834 → 36.879 | +50.72% |
+| 6 | 78.698 → 113.146 | −43.77% | 84.456 → 37.453 | +55.65% |
+
+In each failed A/A pair the second backend had fewer voluntary
+switches. For example, the first 16 MiB control recorded 18,235
+versus 6,172 switches and 94.875 versus 69.219 ms per query.
+This does not isolate a cause.
+
+## Fixed read limit before capture
+
+A different question follows from the noisy stock width comparison.
+Can **memory alone at a fixed 128 KiB limit** improve stock response
+even when every query still reads the entire heap? Keep the prior
+eviction and verification rules, including the same unmodified server,
+one fresh same-boot reference, alternating orders, budgets, 32 queries
+and 5% gate. Make no claim for changing width from this comparison.
+
+Use 12 identical-setting controls, three at each of 16, 32, 64 and
+128 MiB. Then compare 16 → 128 MiB and 32 → 64 MiB in six pairs
+each. Alternate the two comparisons and reverse member order on even
+pairs. The latter tests the transition observed on the controller
+with much closer maximum request sizes. Require all six controls
+at the two respective endpoints to pass, median paired improvement
+of at least 5%, and at least five positive pairs per comparison.
+Report every A/A and comparison result. Treat this as a follow-up
+selected after observing the prior controls. One new guest study,
+one independent replacement only after competing work.
