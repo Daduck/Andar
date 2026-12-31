@@ -1,0 +1,47 @@
+# 7b.2 · CPU placement and stock stability
+
+[Decision](../docs/decisions/0016-range-observer.md) ·
+[Prior measurements](observer-memory.md#do-the-first-eight-scans-explain-the-drift)
+
+## Registration before capture
+
+Hypothesis: placing the backend and I/O workers on separate virtual
+CPUs reduces drift in repeated stock queries. In earlier 24 KiB
+controls the faster member of a noisy pair made fewer voluntary
+switches. A scheduler intervention can change the work itself. Do
+not pool timings across placements or treat a switch as a wakeup.
+
+Use the [stock SQL protocol](observer-memory.md#supervised-controls-before-capture)
+on the dedicated four-vCPU guest. Keep the same pinned packet, one
+million rows, 16 MiB shared buffers, one client and one outstanding
+request. Evict before every timed scan. Require zero shared heap hits,
+4,425 reads and the exact sum. Compare 24 and 128 KiB. At each width
+run six A/A pairs per placement, alternating placement order between
+rounds. Run 24 KiB then 128 KiB within each placement. Start a fresh
+server per member. Preserve all 32 calls and five scheduler boundaries.
+Use the normal guest mask 0–3 for free placement. For split placement
+pin the postmaster and its I/O workers to CPU 3 and the query backend
+to CPU 2 before warmup. Verify each mask at each boundary, including
+new workers. No host affinity change, privileged container or new
+network listener. This separates these processes within the guest.
+It cannot reserve physical cores or prevent other tasks using them.
+
+Primary diagnostic per width: all six split A/A pairs within 5% of
+the first member and a lower median absolute drift than free placement.
+For each placement and width count pairs where the slower member also
+made more backend voluntary switches. Predict at least five at free
+24 KiB. Count involuntary switches separately, report ties and retain
+scans 1–8 and 9–32 separately without reclassifying the full block.
+Use the same 144 physical host receipts, dynamic worker fences and
+independent ARM64 recount. One capture up to 900 seconds and 128 MiB
+plus the same-boot reference, two CPUs and 2 GiB. Retain every failure.
+Allow one full new capture only for an externally interrupted attempt.
+
+Regardless of the diagnostic, test the preselected split mask in the
+[original stock matrix](observer-widths.md#independent-guest-control).
+Keep the four cells, cold and stream, full 32 scans, 3 pairs per
+profile and cell, dynamic worker accounting, 5% maximum in **all 24**
+pairs, stock binary, resources, coverage, admission and recount rules.
+Run the million-row and grouped untimed prerequisite on the same boot.
+One matrix, one replacement only on external interruption. No retry
+to obtain a favorable result. Keep 7c closed on any failed gate.
