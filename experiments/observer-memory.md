@@ -281,3 +281,42 @@ of at least 5%, and at least five positive pairs per comparison.
 Report every A/A and comparison result. Treat this as a follow-up
 selected after observing the prior controls. One new guest study,
 one independent replacement only after competing work.
+
+## Retained SQL result
+
+At `4771a1a` the guest reproduced the controller's retained page
+profiles. All 1,536 timed answers matched. Across the 144 receipts
+there were 718 host samples and a 278 ms maximum gap. All 240
+scheduler boundaries reconciled. There were no recorded worker
+births or throttles. The existing active-worker check stays in
+force for exposed runs. For each fully resident member the reader
+requires zero heap reads in every measured scan before allowing
+idle I/O workers. The Mac independently verified the results and
+rejected all five corruptions as in the cold study.
+
+The larger cache was faster in every measured pair. Both controls
+failed qualification. The ranges quantify this sample, without a
+repeatability or application latency claim. Each A/A sequence
+alternates 16 and 256 MiB.
+
+| Limit | A/A drift, % | Median saving | Interquartile range |
+|---:|---|---:|---:|
+| 24 KiB | −33.80, −0.43, +12.21, +1.74, +18.56, −0.47 | +57.76% | +55.48 to +58.81% |
+| 128 KiB | −0.21, −5.60, +0.77, −4.96, −16.89, +0.74 | +71.88% | +71.50 to +71.99% |
+
+Mean ms per prepared SELECT within each member. Odd pairs ran
+16 MiB first. Each 256 MiB member hit all 4,425 pages per scan.
+
+| Pair | 24 KiB · 16 → 256 MiB | Saving | 128 KiB · 16 → 256 MiB | Saving |
+|---:|---:|---:|---:|---:|
+| 1 | 93.670 → 30.943 | +66.97% | 111.989 → 31.402 | +71.96% |
+| 2 | 69.121 → 31.097 | +55.01% | 109.531 → 30.878 | +71.81% |
+| 3 | 68.066 → 33.307 | +51.07% | 110.222 → 30.802 | +72.05% |
+| 4 | 74.439 → 32.099 | +56.88% | 111.699 → 31.278 | +72.00% |
+| 5 | 79.093 → 32.709 | +58.64% | 107.722 → 32.072 | +70.23% |
+| 6 | 75.250 → 30.953 | +58.87% | 110.695 → 31.657 | +71.40% |
+
+Use the [supervised procedure](#reproduce) with study name
+`retained`, replacing `lab.memory_probe` with `lab.retention` when
+replaying the reference. For the memory-only cold study use
+`fixed` with the original `lab.memory_probe` reference.
