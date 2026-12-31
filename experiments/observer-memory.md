@@ -320,3 +320,59 @@ Use the [supervised procedure](#reproduce) with study name
 `retained`, replacing `lab.memory_probe` with `lab.retention` when
 replaying the reference. For the memory-only cold study use
 `fixed` with the original `lab.memory_probe` reference.
+
+## CPU result
+
+At `bf94791` all four registered checks passed in the diagnostic
+build. At 128 KiB deferral left CPU nearly unchanged at 16 MiB,
+but raised median paired CPU by 12.02% at 128 MiB. In the latter
+case five of six pairs met all four thresholds. At 24 KiB five
+pairs met them at 16 MiB and six at 128 MiB. Every paired trace
+preserved the ordered ranges. These results concern the timing
+of read submission inside the instrumented build. Signals are
+not counts of actual wakeups.
+
+Median paired changes from normal to deferred submission. The
+first three changes are percentage points per request. Positive
+CPU means more scheduled backend and worker time.
+
+| MiB / KiB | Scans | Early | Wait | Signal | CPU |
+|---|---|---:|---:|---:|---:|
+| 16 / 24 | 1–32 | −99.86 | +80.61 | +80.71 | +29.93% |
+| 16 / 24 | 1–8 | −99.86 | +80.12 | +80.25 | +31.35% |
+| 16 / 24 | 9–32 | −99.86 | +81.02 | +81.12 | +29.92% |
+| 16 / 128 | 1–32 | −0.07 | −1.34 | −1.34 | −2.34% |
+| 16 / 128 | 1–8 | −0.07 | +0.06 | +0.10 | −0.64% |
+| 16 / 128 | 9–32 | −0.07 | −0.60 | −0.61 | −1.39% |
+| 128 / 24 | 1–32 | −99.86 | +81.04 | +81.10 | +32.76% |
+| 128 / 24 | 1–8 | −99.86 | +78.00 | +78.06 | +34.49% |
+| 128 / 24 | 9–32 | −99.86 | +81.44 | +81.49 | +32.70% |
+| 128 / 128 | 1–32 | −98.21 | +98.16 | +98.16 | +12.02% |
+| 128 / 128 | 1–8 | −98.21 | +98.12 | +98.12 | +7.09% |
+| 128 / 128 | 9–32 | −98.21 | +98.18 | +98.18 | +13.10% |
+
+The first eight scans can mask or exaggerate the effect. At 128 MiB
+and 24 KiB, pair 3 went from −32.59% in scans 1–8 to +29.08% in
+9–32. The deferred backend recorded 5,866 involuntary switches in
+the first group, then 94, 5 and 5. At 16 MiB and 24 KiB, pair 1
+remained negative in both windows. Its deferred backend recorded
+5,915, 5,884, 5,901 and 1,789. Excluding the first group would not
+remove this variability. Keep every pair.
+
+Totals in scheduled ms per 32 scans, normal → deferred. The next
+column gives paired changes in the same order. Normal ran first
+in odd pairs. Quartiles use linear interpolation including endpoints.
+
+| MiB / KiB | CPU ms per block | Change, % | Interquartile range, % |
+|---|---|---|---|
+| 16 / 24 | 3200.6 → 2468.4, 3168.1 → 4156.0, 2981.5 → 4081.1, 3077.9 → 3504.2, 3133.9 → 4032.4, 2969.5 → 3931.3 | −22.88, +31.18, +36.88, +13.85, +28.67, +32.39 | +17.55 to +32.09 |
+| 16 / 128 | 4183.5 → 4050.9, 4214.3 → 4111.3, 4186.1 → 4092.2, 4209.5 → 4177.3, 4108.5 → 4183.2, 4162.3 → 3914.0 | −3.17, −2.44, −2.24, −0.77, +1.82, −5.97 | −2.99 to −1.14 |
+| 128 / 24 | 3003.7 → 4203.0, 3171.2 → 4169.6, 3225.8 → 3673.8, 3021.2 → 4148.9, 3000.2 → 3863.5, 3131.3 → 4196.8 | +39.93, +31.48, +13.89, +37.33, +28.77, +34.03 | +29.45 to +36.50 |
+| 128 / 128 | 1752.2 → 1962.0, 2059.7 → 1957.8, 1708.7 → 1935.8, 1721.8 → 1920.5, 1761.3 → 1973.7, 1749.7 → 1974.6 | +11.97, −4.95, +13.30, +11.54, +12.06, +12.86 | +11.65 to +12.66 |
+
+The guest retained 1,536 scans with 144 clear receipts, 970 host
+samples, a maximum gap of 271 ms, 240 scheduler boundaries and no
+worker births or throttles. ARM64 replay at `b11a4bb` matched both
+guest replays and rejected changes to the decision, transcript,
+scheduler counters, settings and I/O evidence. The controller also
+reproduced the report and independent recount.
