@@ -63,13 +63,16 @@ def controls(raw):
     return rows
 
 
-SCRIPT = r"""
+INIT = r"""
 tar xf -
 sha256sum --check builds >&2
 export PATH="$PWD/local/bin:$PATH" LD_LIBRARY_PATH="$PWD/local/lib" PGDATA="$PWD/db" PGHOST=/tmp
 initdb --auth=trust --no-sync >/dev/null
 export SCAN_SERVER=diagnostic SCAN_HZ=100 SCAN_FENCE=1 SCAN_MODES=1 SCAN_READS=1
 test "$(getconf CLK_TCK)" = "$SCAN_HZ"
+"""
+
+SCRIPT = INIT + r"""
 for mode in r s; do
     export ANDAR_WAIT=$mode
     if test "$mode" = s; then export ANDAR_SLOW_WORKER=1; fi

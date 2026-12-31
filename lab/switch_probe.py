@@ -1,0 +1,111 @@
+"""Delay-free cold scans. Count switches within read waits, never score CPU."""
+import argparse
+from pathlib import Path
+
+from . import evidence as e, isolated, pressure, slot, visibility, waits, wait_trace
+
+ORDER = [str(width)+mode for mode in "pnvhd" for width in (24, 128)]
+# The independent serial-width recount for every cold 24 and 128 KiB scan.
+SEQUENCE = "c38744a8614234b80acf940ffedb2d5bddc9ebe5422a6219d468da5793f948ea"
+
+SCRIPT = wait_trace.INIT + r"""
+for index in """+" ".join(ORDER+ORDER[::-1])+r"""; do
+    export ANDAR_WAIT=${index: -1}
+    width=${index%?}
+    server=diagnostic
+    if test "$ANDAR_WAIT" = p; then server=postgres; fi
+    pg_ctl -s -w -l server.log -p "$PWD/local/bin/$server" -o "-c listen_addresses='' -k /tmp -c shared_buffers=16MB -c autovacuum=off -c max_parallel_workers_per_gather=0 -c effective_io_concurrency=1 -c io_method=worker -c io_combine_limit=${width}kB" start
+    if test -z "${ready:-}"; then
+        psql -X -v ON_ERROR_STOP=1 -Atq postgres <<'SQL'
+CREATE EXTENSION pg_buffercache;
+CREATE TABLE fixture(id integer, value integer);
+INSERT INTO fixture SELECT i,i*7 FROM generate_series(1,1000000) AS i;
+VACUUM (FREEZE, ANALYZE) fixture;
+CHECKPOINT;
+SQL
+        ready=1
+    fi
+    {
+        echo "SELECT json_build_array('$index', current_setting('server_version_num'), current_setting('shared_buffers'), current_setting('effective_io_concurrency'), current_setting('autovacuum'), current_setting('max_parallel_workers_per_gather'), current_setting('io_method'), current_setting('io_combine_limit'));"
+        echo 'PREPARE probe AS SELECT sum(value) FROM fixture;'
+        for ((i=0;i<=32;i++)); do
+            if ((i)); then
+                echo "SELECT 1 / (buffers_skipped = 0)::int FROM pg_buffercache_evict_relation('fixture'::regclass) \g /dev/null"
+            fi
+            echo 'EXPLAIN (ANALYZE, BUFFERS, IO, TIMING OFF, SUMMARY OFF, FORMAT JSON) EXECUTE probe;'
+        done
+        echo 'EXECUTE probe;'
+    } | psql -X -v ON_ERROR_STOP=1 -Atq postgres
+    pg_ctl -s -w -m fast stop
+done
+"""
+
+
+def scan(doc, mode, width, warmup):
+    plan = doc[0]["Plan"]
+    node, = plan["Plans"]
+    pages = node["Shared Read Blocks"]
+    e.require(plan["Node Type"] == "Aggregate" and plan["Actual Rows"] == 1
+              and node["Node Type"] == "Seq Scan" and node["Relation Name"] == "fixture"
+              and node["Actual Rows"] == 1000000 and node["Actual Loops"] == 1
+              and pages+node["Shared Hit Blocks"] == 4425 and "Execution Time" not in doc[0],
+              "switch probe plan")
+    row = waits.sample(node, pages)
+    e.require(warmup or (pages == 4425 and row["count"] == 1476), "different cold scan")
+    if mode == "p":
+        e.require("Andar IO" not in node and "Andar mode" not in node, "unexpected diagnostic")
+        return row
+    trace = wait_trace.trace(node, mode, row["count"], pages, width)
+    e.require(warmup or trace["sequence"] == SEQUENCE, "different cold ranges")
+    groups = {}
+    for item, flag in zip(node["Andar IO"].split(), trace["flags"], strict=True):
+        key = "ahead" if int(item.split(":")[2]) else "direct"
+        group = groups.setdefault(key, dict(count=0, waits=0, signals=0))
+        group["count"] += 1
+        group["waits"] += bool(flag & 3)
+        group["signals"] += bool(flag & 32)
+        if mode in "vd":
+            group["switches"] = group.get("switches", 0) + bool(flag & 64)
+            group["signaled_switches"] = group.get("signaled_switches", 0) + (flag & 96 == 96)
+    return dict(**row, groups=groups)
+
+
+def replay(raw):
+    docs = iter(visibility.documents(raw))
+    result = []
+    for order in (ORDER, ORDER[::-1]):
+        members = {}
+        for label in order:
+            width, mode = int(label[:-1]), label[-1]
+            e.require(next(docs) == [label, "190000", "16MB", "1", "off", "0", "worker", f"{width}kB"],
+                      "switch probe settings")
+            rows = [scan(next(docs), mode, width, i == 0) for i in range(33)]
+            e.require(next(docs) == 3500003500000, "switch probe answer")
+            members[label] = rows[1:]
+        result.append(members)
+    e.require(not list(docs), "extra scans")
+    return result
+
+
+def study(root, calibration, archive=None):
+    control = wait_trace.calibrate(calibration)
+    if archive:
+        packet = archive.read_bytes()
+        e.require(wait_trace.packet_info(packet) == control["binary"], "uncalibrated switch probe")
+        e.require(isolated.prepare(root) == control["build"], "calibration environment")
+        pressure.save(root/"request.json", dict(calibration=e.digest(control)))
+        isolated.execute(root, 512, 300, SCRIPT, packet)
+    e.require((root/"output").stat().st_size <= 64*1024**2 and
+              pressure.read(root/"build.json") == control["build"] and
+              pressure.read(root/"request.json") == dict(calibration=e.digest(control)), "switch identity")
+    return dict(calibration=e.digest(control), orders=replay((root/"output").read_bytes()))
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("root", type=Path)
+    cli.add_argument("calibration", type=Path)
+    cli.add_argument("--run", type=Path)
+    args = cli.parse_args()
+    with slot.exclusive():
+        print(e.encode(study(args.root, args.calibration, args.run)))

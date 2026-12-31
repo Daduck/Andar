@@ -69,6 +69,24 @@ class Waits(unittest.TestCase):
                 check_stock.scans(encode(), timed=False, io=[])
             node[key] = previous
 
+    def test_switch_probe_separates_signals_from_switches(self):
+        from . import switch_probe
+        node = {"Node Type": "Seq Scan", "Relation Name": "fixture",
+                "Actual Rows": 1000000, "Actual Loops": 1,
+                "Shared Read Blocks": 6, "Shared Hit Blocks": 4419,
+                "I/O Count": 3, "I/O Waits": 2, "Average I/O Size": 2.0,
+                "Average I/Os In Progress": 1.0, "Average Prefetch Distance": 1,
+                "Max Prefetch Distance": 2, "Prefetch Capacity": 6,
+                "Andar mode": ord("v"), "Andar IO": "0:1:0:109 1:2:0:45 3:3:2:0"}
+        doc = [{"Plan": {"Node Type": "Aggregate", "Actual Rows": 1, "Plans": [node]}}]
+        groups = switch_probe.scan(doc, "v", 24, True)["groups"]
+        self.assertEqual(groups["direct"], dict(count=2, switches=1, signals=2,
+                                                waits=2, signaled_switches=1))
+        self.assertEqual(groups["ahead"]["switches"], 0)
+        for mode, warm in (("p", True), ("n", True), ("v", False)):
+            with self.assertRaises(evidence.Invalid):
+                switch_probe.scan(doc, mode, 24, warm)
+
     def test_joint_rule_including_exact_cutoffs(self):
         a = dict(scans=32, count=100, waits=20, distance=100000, switches=100, cpu=1000)
         b = dict(a, waits=60, distance=68000, switches=101, cpu=1050)
