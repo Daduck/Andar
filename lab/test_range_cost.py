@@ -1,13 +1,15 @@
 """Cross-check cost boundaries and closed, bounded capture decoding."""
 import gzip
+from io import BytesIO
 from pathlib import Path
 import tempfile
 import unittest
 import zlib
 
-from bench.observer.check_cost import assess
+from bench.observer.check_cost import assess, member
 from bench.observer.cost_groups import delta
-from . import activity, observer, observer_events, range_cost
+from . import activity, exposure, observer, observer_events, range_cost
+from .test_exposure import fixture
 
 
 class CostTests(unittest.TestCase):
@@ -64,6 +66,65 @@ class CostTests(unittest.TestCase):
         b["groups"].pop()
         with self.assertRaises(ValueError):
             delta([a, b], 1)
+
+    def test_paired_scan_replay(self):
+        target = [4425]*32
+        name = "cold-2-0"
+        data = fixture(name, target, True, 1_000_000)
+        data[name+".settings"] = data[name+".settings"].replace(b"8kB", b"128kB")
+        for i in range(5):
+            data[f"{name}.at{8*i}"] = (
+                f"group {100+100*i} {1000000*i} 0 0\n"
+                f"backend 9 2 80 {400000000*i} {i} {i+1} {30*i} {10*i} {i} {i} {i} {i}\n"
+                f"complete\nverify backend 9 2 80 2\nboundary {8*i} 100 {101+100*i} {103+100*i}\n"
+            ).encode()
+        # The independent reader must recover the same warmup exclusion, width
+        # distribution and scheduling groups as the primary parser.
+        class Archive:
+            def extractfile(self, key):
+                return BytesIO(data[key])
+
+        def parse(mapped):
+            raw = data.copy()
+            if mapped:
+                raw[name+".events"], _ = observer_events.decode_mapped(
+                    range_cost.expand(raw.pop(name+".events.gz")), raw.pop(name+".count"))
+            row = exposure.member(raw, name, "sync", 128, {(1663, 5, 12, 0): (0, 4425),
+                                  (1663, 5, 13, 0): (4425, 1)}, [], mapped,
+                                  rows=1_000_000, stage="mapped-cost")
+            self.assertFalse(raw)
+            row["mapped"] = mapped
+            return row
+
+        def verify(row):
+            return member(Archive(), name, "sync", 128, row["mapped"], target, row)
+
+        self.assertEqual(verify(parse(False)), [4000, 141600, 0])
+        slots = []
+        for step in data.pop(name+".events").splitlines():
+            slots.append((b"M2\0\0"+step[5:]).ljust(60, b"\0")+(len(slots)+1).to_bytes(4, "little"))
+            planning = step == b"STEP prepare"
+            pages = 1 if planning else 4425
+            for start in range(0, pages, 16):
+                length = min(16, pages-start)
+                generation = len(slots)
+                for phase in (b"B", b"E"):
+                    result = (1, length, length*8192) if phase == b"E" else (0, 0, 0)
+                    slots.append(observer_events.RECORD.pack(
+                        b"A2", phase, b"A", 7, 42, generation, 9, 1663, 5, 13 if planning else 12, 0,
+                        start, length, *result, len(slots)+1))
+        data[name+".count"] = len(slots).to_bytes(4, "little")
+        data[name+".events.gz"] = gzip.compress(b"".join(slots), compresslevel=1)
+        row = parse(True)
+        self.assertEqual(verify(row), [4000, 141600, 0])
+        for bad in (dict(row, us=1), dict(row, operations=1), dict(row, histograms=[])):
+            with self.assertRaises(ValueError):
+                verify(bad)
+        data[name+".at8"] = data[name+".at8"].replace(b"80 2\n", b"80 3\n")
+        with self.assertRaises(ValueError):
+            verify(row)
+        with self.assertRaises(ValueError):
+            parse(True)
 
     def test_closed_stream(self):
         data = gzip.compress(b"closed")
