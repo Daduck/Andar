@@ -164,3 +164,20 @@ receipts, changed settings, clocks, answers, counts or ranges and
 inconsistent decisions. The independent reader uses the verified
 reference, raw plans and snapshots. No report contains authentication
 material. Keep the journals, process evidence and reports private.
+
+## Retained-buffer question before capture
+
+The forced eviction control isolates PostgreSQL reads. Applications
+also issue consecutive queries without clearing the database cache.
+First determine whether they still do comparable work. Keep the
+same million rows, one client, stock server, packet and connection
+ceiling. Start fresh at 16, 128 and 256 MiB with each read limit,
+in forward and reverse order. Evict before the one excluded warmup,
+then let the next 32 prepared SELECTs run without eviction, process
+snapshots or timings. Require exact answers and 4,425 total heap
+hits plus reads per query. Hypothesis: the 16 MiB control retains
+at least 75% read exposure, 256 MiB becomes fully resident and
+128 MiB lies near a transition. Require the exact 32-scan page
+profiles to match in both orders and at both limits before using
+a given size for a stock timing comparison. Keep mismatches.
+Use one controller container, two CPUs, 2 GiB and 900 seconds.
