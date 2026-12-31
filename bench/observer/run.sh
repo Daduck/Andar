@@ -1,7 +1,12 @@
-if test -n "${nonce:-}"; then
+if test -n "${nonce:-}${relay_size:-}"; then
     head -c "$packet_size" > packet.tar
     test "$(wc -c <packet.tar)" = "$packet_size"
     tar xf packet.tar
+    if test -n "${relay_size:-}"; then
+        head -c "$relay_size" > relay
+        echo "$relay_sha  relay" | sha256sum -c - >&2
+        chmod 700 relay
+    fi
 else
     tar xf -
 fi
@@ -55,6 +60,7 @@ start() {
         fi
         printf '\0\0\0\0' > "$ANDAR_COUNTER"
     fi
+    if [[ -n "${relay_size:-}" && "$2" = observed ]]; then start_relay; fi
     local -a bind=()
     if [[ "${SCAN_PLACEMENT:-}" = split ]]; then bind=(taskset -c 3); fi
     "${bind[@]}" pg_ctl -s -w -l "$log" -p "$PWD/local/bin/$2" -o "-c listen_addresses='' -k /tmp -c shared_buffers=${3}MB -c autovacuum=off -c max_parallel_workers_per_gather=0 -c effective_io_concurrency=${scan_concurrency:-16} -c io_method=$method -c io_combine_limit=${width}kB" start
@@ -64,6 +70,7 @@ start() {
     if test -n "${ANDAR_CAPTURE:-}"; then log=$ANDAR_CAPTURE; fi
 }
 stop() {
+    if [[ -n "${relay_size:-}" && -n "${ANDAR_CAPTURE:-}" ]]; then stop_relay; fi
     pg_ctl -s -m fast -w stop
     trap - EXIT
     if test -n "${ANDAR_CAPTURE:-}"; then
@@ -142,7 +149,7 @@ if [[ "$stock_only" = 0 && "${exposure:-}" != mapped-cost ]]; then
 fi
 
 if test -n "${exposure:-}"; then
-    run_exposure
+    if test -n "${relay_probe:-}"; then relay_controls; else run_exposure; fi
 elif test "$smoke" = 0; then
     pairs=6
     last=8
