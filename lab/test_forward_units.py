@@ -1,10 +1,11 @@
 """Shorter admission windows must retain the complete forwarding decision."""
+from copy import deepcopy
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from . import activity, evidence, observer, range_cost
+from . import activity, evidence, forward_units, observer, range_cost
 
 
 def part(unit, index, attempt=1):
@@ -64,3 +65,71 @@ class UnitTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         range_cost.study(root, root, **(options | bad))
                 cell.assert_called_once()
+
+    def test_require_complete_distinct_inputs_and_keep_bad_costs(self):
+        def profile():
+            relay = dict(records=100, bytes_each_way=6400, batches=32, live_scans=32, copy_ns=1,
+                         echo_ns=2, pending=1, peak=32, longest_echo_ns=1, max_residence_ns=4,
+                         relay_ns=3, peer_us=1)
+            pairs = [[dict(relay=relay) if i and i % 2 == side else {} for side in range(2)]
+                     for i in range(6)]
+            return dict(cost=dict(verdict="within budget"), pairs=pairs)
+
+        history, reports = [], []
+        for i, (method, width) in enumerate(observer.CELLS):
+            record = dict(unit=part(f"{method}-{width}", i), nonce=str(i), build={"v": 1},
+                          reference=str(i))
+            history.append([record])
+            cell = dict(method=method, width=width, activity={"members": 24}, generation=i,
+                        stream=profile(), cold=profile())
+            reports.append(dict(record, cells=[cell]))
+        result = forward_units.combine(history, reports)
+        self.assertTrue(result["passed"])
+        self.assertEqual(len(result["transport"]), 8)
+        reports[-1]["cells"][0]["cold"]["cost"]["verdict"] = "diagnostic only"
+        self.assertFalse(forward_units.combine(history, reports)["passed"])
+        for bad in [reports[:3], reports[::-1], reports+[reports[0]]]:
+            with self.assertRaises(ValueError):
+                forward_units.combine(history, bad)
+        for key in ["guest", "boot", "nonce", "reference", "build", "generation"]:
+            broken = deepcopy((history, reports))
+            first, _, _, last = broken[0]
+            if key == "guest":
+                last[0]["unit"]["guest"] = "b"*64
+            elif key == "boot":
+                last[0]["unit"][key] = first[0]["unit"][key]
+            elif key == "generation":
+                broken[1][-1]["cells"][0][key] = 0
+            elif key == "build":
+                last[0]["build"]["v"] = 2
+            else:
+                last[0][key] = first[0][key]
+            with self.assertRaises(ValueError):
+                forward_units.combine(*broken)
+
+    def test_no_replacement_without_a_refusal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            name = "sync-8"
+            for number in [1, 2]:
+                path = root/str(number)
+                trial = path/"runs"/"trial"
+                trial.mkdir(parents=True)
+                nonce = str(number)*32
+                unit = part(name, number, number)
+                req = dict(nonce=nonce, unit=unit, build={}, reference="ref",
+                           prerequisites=range_cost.FORWARD_INPUTS, relay=range_cost.forward.RELAY)
+                range_cost.pressure.save(trial/"request.json", req)
+                range_cost.pressure.save(trial/"build.json", {})
+                (path/"host.log").write_text(f"{nonce}:sync-8-stream-0-0:open clear 1 4 4 1\n")
+            first = root/"1"/"host.log"
+            with self.assertRaises(ValueError):
+                forward_units.attempts(root, name)
+            first.write_text(first.read_text().replace("clear", "busy"))
+            self.assertEqual(forward_units.attempts(root, name)[0]["stop"]["state"], "busy")
+            (root/"1"/"runs"/"trial"/"pending.json").touch()
+            with self.assertRaises(ValueError):
+                forward_units.attempts(root, name)
+            (root/"3").mkdir()
+            with self.assertRaises(ValueError):
+                forward_units.attempts(root, name)
