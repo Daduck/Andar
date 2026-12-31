@@ -8,10 +8,12 @@ param(
     [Parameter(Mandatory)][string]$FilePath,
     [Parameter(Mandatory)][string]$ArgumentLine,
     [switch]$Cost,
+    [ValidateSet('sync-8','sync-128','worker-8','worker-128')][string]$Unit,
     [switch]$Probe
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+if ($Unit -and !$Cost) { throw 'Unit requires Cost' }
 if ($ControllerLog) {
     . "$PSScriptRoot/controller.ps1"
     Initialize-ControllerLoad $ControllerLog
@@ -65,7 +67,7 @@ try {
     $state = 'clear'
     $inside = $false
     $seen = 0
-    $expected = if ($Cost) { 288 } else { 144 }
+    $expected = if ($Unit) { 72 } elseif ($Cost) { 288 } else { 144 }
     $ordinal = if ($Cost) { '[0-5]' } else { '[0-2]' }
     $pattern = '^[a-f0-9]{32}:(sync|worker)-(8|16|24|128)-(stream|cold)-'+$ordinal+'-[01]:(open|begin|end)$'
     while ($true) {
@@ -95,6 +97,17 @@ try {
         if ($null -eq $key) { break }
         if ($key -cnotmatch $pattern) {
             throw 'Unexpected activity request'
+        }
+        if ($Unit) {
+            $parts = $key.Split(':')
+            if (!$seen) { $nonce = $parts[0] }
+            $scanProfile = if ($seen -lt 36) { 'stream' } else { 'cold' }
+            $pair = [Math]::Floor(($seen%36)/6)
+            $side = [Math]::Floor(($seen%6)/3)
+            $edge = @('open','begin','end')[$seen%3]
+            if ($seen -ge 72 -or $key -cne "${nonce}:$Unit-$scanProfile-$pair-${side}:$edge") {
+                throw 'Unexpected unit sequence'
+            }
         }
         if ([bool]$Probe -ne $key.StartsWith(('0'*32)+':')) { throw 'Wrong activity mode' }
         $total = $sample.total-$initial.total

@@ -84,16 +84,25 @@ def confirm(root, journal):
     return transcript.count(b"\n")
 
 
-def diagnose(journal, *, cost=False):
-    """Describe a stopped host without treating its log as a verified run."""
+def schedule(cost, unit):
     from . import observer
+    if unit is None:
+        return observer.CELLS
+    cells = [(m, w) for m, w in observer.CELLS if f"{m}-{w}" == unit]
+    e.require(cost and len(cells) == 1, "invalid forwarding unit")
+    return cells
+
+
+def diagnose(journal, *, cost=False, unit=None):
+    """Describe a stopped host without treating its log as a verified run."""
+    cells = schedule(cost, unit)
     raw = journal.read_bytes().replace(b"\r\n", b"\n")
     if not raw:
         return dict(state="empty", completed=0)
     rows = raw.decode("ascii").split("\n")
     e.require(rows.pop() == "", "truncated host record")
     nonce = rows[0].partition(":")[0]
-    keys = [k for m, w in observer.CELLS for k in tickets(nonce, m, w, cost=cost)]
+    keys = [k for m, w in cells for k in tickets(nonce, m, w, cost=cost)]
     e.require(len(rows) <= len(keys), "extra host record")
     completed = samples = largest = 0
     state = "incomplete"
@@ -172,16 +181,18 @@ def main():
     mode.add_argument("--probe", action="store_true", help="check the host pipe without a database")
     mode.add_argument("--diagnose", action="store_true", help="inspect only the private host log")
     cli.add_argument("--cost", action="store_true", help="probe or diagnose the 288-receipt schedule")
+    cli.add_argument("--unit", help="one registered 72-receipt cost unit")
     cli.add_argument("root", type=Path, nargs="?")
     cli.add_argument("journal", type=Path, nargs="?")
     args = cli.parse_args()
+    if args.unit and not args.cost:
+        cli.error("--unit requires --cost")
     if args.probe and not args.root:
-        from . import observer
-        for m, w in observer.CELLS:
+        for m, w in schedule(args.cost, args.unit):
             for ticket in tickets("0"*32, m, w, cost=args.cost):
                 reply(ticket)
     elif args.diagnose and args.root and not args.journal:
-        print(e.encode(diagnose(args.root, cost=args.cost)))
+        print(e.encode(diagnose(args.root, cost=args.cost, unit=args.unit)))
     elif args.cost:
         cli.error("use --cost with --probe or --diagnose JOURNAL. For cost replay use lab.range_cost")
     elif not args.probe and not args.diagnose and args.journal:

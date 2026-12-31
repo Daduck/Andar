@@ -135,18 +135,20 @@ if (Test-ControllerHelper $p 0) {throw 'new process'}
             root = Path(folder)
             script = root/"sample.ps1"
             script.write_text("function Get-DesktopActivity {return 800}\nfunction Get-Process {}\n")
-            for cost in (False, True):
-                host = root/("cost.log" if cost else "probe.log")
+            for cost, unit in [(False, None), (True, None), (True, "worker-128")]:
+                host = root/(unit or ("cost.log" if cost else "probe.log"))
+                args = (["--cost"] if cost else [])+(["--unit", unit] if unit else [])
                 result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive",
                                          "-File", str(project/"bench/observer/watch.ps1"),
                                          "-ActivityScript", str(script), "-IdleMinutes", "10",
                                          "-Journal", str(host), "-FilePath", sys.executable,
                                          "-Probe", *(["-Cost"] if cost else []),
-                                         "-ArgumentLine", "-m lab.activity --probe"+(" --cost" if cost else "")],
+                                         *(["-Unit", unit] if unit else []),
+                                         "-ArgumentLine", " ".join(["-m lab.activity --probe", *args])],
                                         cwd=project, capture_output=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(activity.diagnose(host, cost=cost)["state"], "probe")
-                self.assertEqual(len(host.read_text().splitlines()), 288 if cost else 144)
+                self.assertEqual(activity.diagnose(host, cost=cost, unit=unit)["state"], "probe")
+                self.assertEqual(len(host.read_text().splitlines()), 72 if unit else 288 if cost else 144)
 
     @unittest.skipUnless(os.name == "nt", "Windows host process")
     def test_windows_sticky_refusal(self):
