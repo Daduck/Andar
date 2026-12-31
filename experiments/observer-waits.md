@@ -274,3 +274,61 @@ serial replay and standalone range recount to the offline stage.
 The capture itself already runs both checks before the first pair.
 Require every check and both guest replays before interpreting data.
 Keep this last attempt even if it is interrupted.
+
+### Cold switch results
+
+The two orders at `e33df53` produced 640 retained scans and
+944,640 requests. All diagnostic ranges matched the cold reference.
+Each cell below shows the forward and reverse order percentages.
+Each denominator is 47,232 requests per order.
+
+| Request share | Normal 24 | Normal 128 | Deferred 24 | Deferred 128 |
+|---|---:|---:|---:|---:|
+| Stock wait decision | 33.40 / 34.23 | 97.70 / 97.67 | — | — |
+| Diagnostic wait, no sampling | 63.66 / 44.48 | 98.01 / 97.17 | 98.50 / 97.82 | 98.01 / 97.68 |
+| Switch inside read wait, scans 1–8 | 26.48 / 20.80 | 97.39 / 98.09 | 96.59 / 95.65 | 97.36 / 95.81 |
+| Switch inside read wait, scans 9–32 | 29.78 / 21.95 | 97.15 / 97.28 | 97.74 / 95.14 | 96.45 / 97.22 |
+| Switch inside read wait, full | 28.95 / 21.67 | 97.21 / 97.48 | 97.45 / 95.26 | 96.68 / 96.86 |
+
+The normal path submitted 99.86% of requests with earlier buffers
+remaining at 24 KiB versus 0.07% at 128 KiB. Deferral removed that
+head start. The difference persisted after scan eight. The diagnostic
+wait share at normal 24 with switch sampling was 30.66 / 23.11%.
+The direction survives changes to the instrumentation, but the
+magnitudes vary substantially. Never use these counts as a correction
+for stock costs. ARM64 replay matched the desktop result digest
+`a99254e617f060e00d92a8d3972ebd2d4320108bf5c034139d4aa1272b70a8c4`
+over the canonical JSON without its trailing newline.
+
+Build the waits packet at this revision and calibrate in a fresh root
+as above. Use `p` for stock, `n` and `h` for normal and deferred, and
+`v` and `d` for the corresponding switch-sampled versions.
+
+```sh
+python3 -m lab.switch_probe runs/switch runs/calibration --run runs/demand-build/waits.tar > runs/switch.json
+python3 -m lab.switch_probe runs/switch runs/calibration > runs/replay.json
+cmp runs/switch.json runs/replay.json
+```
+
+## Pin budget hypothesis
+
+The 16 MiB cold scans reported prefetch capacity 11 at 128 KiB.
+The [buffer manager](https://github.com/postgres/postgres/blob/REL_19_0/src/backend/storage/buffer/bufmgr.c)
+estimates additional pins by subtracting eight private slots and any
+overflow from its per-backend allowance. If 11 reflects that allowance,
+three pages remain. The read stream may wait for earlier buffers to
+be released when it cannot issue a full pending request, then issue a
+shorter one. This could explain why the same three-page ranges have
+different submission positions.
+
+Before capture, predict a shift already at 32 KiB. At 16 MiB expect
+the same ranges as 24 KiB with under 10% early submissions at 32 and
+128 KiB. At 24 MiB predict that 32 KiB will reach four pages and
+exceed 90% early submission, while 128 KiB still has under 10% early
+submission. Expect over 90% early submission at 24 KiB throughout.
+Compare stock and unsampled normal diagnostics in both orders, with
+eight cold scans per setting after warmup. Require equal stock and
+diagnostic request counts and capacity per scan, exact contiguous
+coverage and the same answers. Compare request shapes, not costs.
+Use the separate switch-probe budgets and controls. This changes
+shared buffers, so multiple mechanisms could change together.
