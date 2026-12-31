@@ -1,6 +1,7 @@
 import unittest
 
 from bench.observer.check_cost import packets
+from bench.observer.forward_groups import summarize
 from . import forward
 
 
@@ -13,6 +14,10 @@ class ForwardingTests(unittest.TestCase):
         data = (log+"batch 99 99 99 2 4 12\nfinish 99\ncpu 100 8\n").encode()
         row = forward.audit(data, trace)
         self.assertEqual(packets(data, trace), row)
+        full = summarize([dict(row, relay_ns=i, peak=i) for i in [3, 5, 1, 4, 2]])
+        self.assertEqual((full["relay_ns"], full["peak"], full["records"]), (3, 5, 495))
+        with self.assertRaises(ValueError):
+            summarize([row]*4)
         self.assertEqual((row["records"], row["live_scans"], row["batches"]), (99, 32, 33))
         self.assertEqual((row["peak"], row["pending"], row["bytes_each_way"]), (5, 0, 6336))
         for bad in (data.replace(b"5 5 5", b"5 5 6"), data.replace(b"5 5 5", b"5 5 4"),
