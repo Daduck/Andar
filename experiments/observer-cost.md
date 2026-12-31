@@ -169,3 +169,25 @@ For synchronous cold 8 KiB the median extra backend CPU was
 fell by 44.71 ms but median worker CPU rose by 128.17 ms.
 A shorter SQL duration need not save CPU. Do not treat a positive
 entry in this table as a storage speedup.
+
+## Fixed settings inputs
+
+The `--fixed` build at `a4e8e35` retained the same stock executable
+and marker. The observed executable SHA-256 was
+`edc7e3a721498f6dd5be6f2a8b0d8a0bbe148bfdd7ae8e527a07f2a7de5a576d`.
+The archived packet was
+`7cdd787676ddffdc6ff618e8c665a87b10352794b06e88a403f149165a4af436`.
+The untimed journal at `e50e6ec` matched the first A2 study on
+counts, faults, exposure and width histograms in all four cells.
+Two local replays matched capture. ARM64 reproduced the report and
+independently counted 710,294 operations over the 256 main scans.
+The report SHA-256 including LF was
+`507f12e046a12f41b90eae5ca1933400b509b7869fdafd62bac2cf60a67a001b`.
+
+Follow the [same capture and replay steps](#capture-and-replay) in
+a new root. Use `--fixed` on the build script and every
+`lab.range_cost` invocation. Use the fixed report for `mapped.json`
+and include the [initial report and recount](#initial-cost-result)
+as `initial.json` and `initial-check.json`. Both variants use the
+same A2 decoder. Leave `lab.exposure mapped` and the independent
+recount commands unchanged.

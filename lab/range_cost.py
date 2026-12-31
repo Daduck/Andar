@@ -15,10 +15,17 @@ INPUTS = {
     "stock-check.json": "023c1ec0f67c8b21d3f1527943d3918f1b09c680b318035331964bf1a64499ee",
     "mapped.json": "d325845c4a6a105f76230ffded1aafc5cc2f10a409cec57ed8a3773c9b200ca9",
 }
+FIXED_PACKET = "7cdd787676ddffdc6ff618e8c665a87b10352794b06e88a403f149165a4af436"
+FIXED_INPUTS = {
+    **INPUTS,
+    "mapped.json": "507f12e046a12f41b90eae5ca1933400b509b7869fdafd62bac2cf60a67a001b",
+    "initial.json": "b871da92fc7049219d587c6def1d3cfc79ac4af27f05016c1e5058490c992be0",
+    "initial-check.json": "92c94f068b244701320f926b456bbf2c293fe98d300af68c3b317a297f6e0932",
+}
 
 
-def qualify(prior):
-    for name, digest in INPUTS.items():
+def qualify(prior, *, fixed=False):
+    for name, digest in (FIXED_INPUTS if fixed else INPUTS).items():
         e.require(frozen.sha((prior/name).read_bytes()) == digest, "unverified prerequisite")
     stock = pressure.read(prior/"stock.json")
     check = pressure.read(prior/"stock-check.json")
@@ -99,25 +106,27 @@ def cell(path, method, width, nonce, builds, reference, stock):
         return result, receipts
 
 
-def study(root, prior, *, archive=None, host=None):
+def study(root, prior, *, archive=None, host=None, fixed=False):
     e.require((archive is None) != (host is None), "capture or replay")
-    stock = qualify(prior)
+    stock = qualify(prior, fixed=fixed)
+    expected = FIXED_PACKET if fixed else PACKET
     if archive:
         packet = archive.read_bytes()
-        e.require(frozen.sha(packet) == PACKET, "changed build")
+        e.require(frozen.sha(packet) == expected, "changed build")
         isolated.prepare(root)
     ref = root/"reference"
     reference = exposure.study(ref, prior, "mapped", archive)
     build = pressure.read(root/"build.json")
     candidate = pressure.read(ref/"request.json")["candidate"]
-    e.require(reference["eligible_mib"] == [16] and candidate["packet"] == PACKET and
+    e.require(reference["eligible_mib"] == [16] and candidate["packet"] == expected and
               build == pressure.read(ref/"build.json"), "mapped precheck")
     if archive:
         from bench.observer.check_widths import check
         e.require(check(ref, reference)["eligible_mib"] == [16], "independent precheck")
     request = root/"request.json"
     nonce = uuid.uuid4().hex if archive else pressure.read(request)["nonce"]
-    identity = dict(nonce=nonce, build=build, reference=e.digest(reference), prerequisites=INPUTS)
+    identity = dict(nonce=nonce, build=build, reference=e.digest(reference),
+                    prerequisites=FIXED_INPUTS if fixed else INPUTS)
     if archive:
         pressure.save(request, identity)
     e.require(pressure.read(request) == identity and nonce != "0"*32, "study identity")
@@ -141,12 +150,13 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("root", type=Path)
     cli.add_argument("prior", type=Path)
+    cli.add_argument("--fixed", action="store_true", help="use the registered fixed-settings packet")
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--run", type=Path)
     mode.add_argument("--host-log", type=Path)
     args = cli.parse_args()
     with slot.exclusive():
-        result = study(args.root, args.prior, archive=args.run, host=args.host_log)
+        result = study(args.root, args.prior, archive=args.run, host=args.host_log, fixed=args.fixed)
         if args.run:
             pressure.save(args.root/"pending.json", result)
         else:

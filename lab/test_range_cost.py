@@ -134,6 +134,19 @@ class CostTests(unittest.TestCase):
             with self.assertRaises((ValueError, zlib.error)):
                 range_cost.expand(bad)
 
+    def test_two_registrations_share_stock_only(self):
+        self.assertNotEqual(range_cost.PACKET, range_cost.FIXED_PACKET)
+        first = range_cost.INPUTS
+        second = range_cost.FIXED_INPUTS
+        self.assertEqual({name for name in first if first[name] == second[name]},
+                         {"stock.json", "stock-check.json"})
+        self.assertEqual(second.keys()-first.keys(), {"initial.json", "initial-check.json"})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/"stock.json").write_bytes(b"{}")
+            with self.assertRaisesRegex(ValueError, "prerequisite"):
+                range_cost.qualify(root, fixed=True)
+
     def test_reject_substitute(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
