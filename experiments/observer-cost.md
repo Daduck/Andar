@@ -42,3 +42,52 @@ replacement only after external interruption, no individual retries.
 Run two complete offline evaluations, a separate recount and an ARM64
 replay. A pass still requires the adapter decision in
 [0016](../docs/decisions/0016-range-observer.md).
+
+## Capture and replay
+
+Use the [supervised transport](observer-activity.md#capture-and-replay)
+with `-Cost` on `bench/observer/watch.ps1`. Its standard streams
+carry admission messages only. The supervisor must cover the whole
+capture, including the fresh untimed precheck. Copy the completed
+transcript into the guest as `runs/host.log` after capture exits.
+
+The pinned study requires the private A1 `request.json` and
+`build.json`, the [qualified stock report and detailed recount](observer-placement.md#split-stock-result)
+as `stock.json` and `stock-check.json`, and the [mapped correctness
+report](observer-placement.md#mapped-correctness-result) as
+`mapped.json` under `runs/prior`. The report digests include the final
+LF. Check the exact archived A2 packet as well. Tar timestamps and
+generation IDs can differ on a new build. New inputs require their
+own registration and full qualification. Never substitute reports
+after reviewing a timed outcome.
+
+Build the locked release `frozen` example. Run only the first command
+through the supervisor, from a clean measurement tree in the approved
+isolated guest. The remaining commands read the journal offline.
+
+```sh
+python3 -m lab.range_cost runs/trial runs/prior --run runs/mapped.tar
+python3 -m lab.exposure mapped runs/trial/reference runs/prior > runs/ref.json
+python3 -m lab.range_cost runs/trial runs/prior --host-log runs/host.log > runs/review-a.json
+python3 -m lab.range_cost runs/trial runs/prior --host-log runs/host.log > runs/review-b.json
+cmp runs/review-a.json runs/review-b.json
+python3 -m bench.observer.check_cost runs/trial runs/review-a.json runs/ref.json runs/host.log > runs/check.json
+```
+
+Compare the captured `runs/trial/pending.json` with the replay excluding
+the final newline. The independent Python reader checks times, tickets,
+histograms, scheduler groups, masks, admissions and the decision.
+The primary replay also checks block identities against the export.
+Keep per-cell results and the exact code revision alongside the
+private journal.
+
+## Descriptive checks
+
+Before opening the timed results, retain the signed difference
+for scans 1–8 and 9–32 in each pair. Sum scheduled CPU separately
+for backend and workers, including new workers from their first
+appearance. Count backend voluntary switches. Compare with the
+same stock member within each pair. Test whether a slower observer
+also used more CPU and whether the effect persists after the first
+eight scans. These diagnostics cannot change a verdict, identify
+device latency or assign causality to one call.

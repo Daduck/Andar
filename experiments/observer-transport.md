@@ -86,3 +86,23 @@ zero bytes substituted. Limit each reader to the existing 4 MiB and
 one outstanding request. Reproduce the results on the controller
 and ARM64 without timings. These controls are outside the measured
 request denominator and cannot establish live invalidation safety.
+
+## Failure isolation result
+
+At `6404b74` the controller and ARM64 reproduced all 18 cases, nine
+per direction. Two controls matched. Four publication changes were
+detected, including the two switches back to the original generation.
+The other twelve cases comprised two stale requests, two ineligible
+ranges, two failed reads, two mismatched sequence numbers, two
+truncated responses and two byte mismatches. Each damaged second
+page caused rejection of the full two-page range. All 18 fresh
+readers succeeded. The comparator returns a disposition only. No
+replacement bytes can reach a caller through that interface.
+
+Rebuild both release examples, then run `python3 -m lab.shadow_faults`.
+The LF-terminated report SHA-256 was
+`2a11102b2012f708ac07c053b39a8d1c9890cc6261218e7f35b1aed8ec787409`.
+Both machines reproduced the full earlier frozen replay after the
+protocol checks changed. Publication here is a simulated counter.
+A PostgreSQL integration would need its own reliable invalidation
+source for updates, rewrites, truncation and reuse of physical pages.
