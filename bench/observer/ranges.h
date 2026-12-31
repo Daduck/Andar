@@ -23,8 +23,18 @@ static int
 andar_fault(PgAioHandle *ioh, int result)
 {
     const PgAioTargetData *td = &ioh->target_data;
-    const char *fault = getenv("ANDAR_FAULT");
-    const char *block = getenv("ANDAR_BLOCK");
+    const char *fault;
+    const char *block;
+#ifdef ANDAR_FIXED_SETTINGS
+    static int enabled = -1;
+
+    if (enabled < 0)
+        enabled = getenv("ANDAR_FAULT") != NULL;
+    if (!enabled)
+        return result;
+#endif
+    fault = getenv("ANDAR_FAULT");
+    block = getenv("ANDAR_BLOCK");
 
     if (!fault || !block || result <= 0 || td->smgr.forkNum != MAIN_FORKNUM ||
         td->smgr.rlocator.relNumber != (Oid) atoi(getenv("ANDAR_HEAP")) ||

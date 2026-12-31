@@ -4,6 +4,27 @@
 static bool
 andar_match(RelFileLocator loc)
 {
+#ifdef ANDAR_FIXED_SETTINGS
+    /* Only the disposable lab restarts the server for every change. */
+    static bool ready;
+    static Oid db, heap, idx;
+
+    if (!ready)
+    {
+        const char *database = getenv("ANDAR_DB");
+        const char *table = getenv("ANDAR_HEAP");
+        const char *index_id = getenv("ANDAR_INDEX");
+
+        if (!database || !table || !index_id)
+            _exit(97);
+        db = (Oid) atoi(database);
+        heap = (Oid) atoi(table);
+        idx = (Oid) atoi(index_id);
+        ready = true;
+    }
+    return loc.spcOid == 1663 && loc.dbOid == db &&
+        (loc.relNumber == heap || loc.relNumber == idx);
+#else
     const char *db = getenv("ANDAR_DB");
     const char *heap = getenv("ANDAR_HEAP");
     const char *idx = getenv("ANDAR_INDEX");
@@ -11,6 +32,7 @@ andar_match(RelFileLocator loc)
     return db && heap && idx && loc.spcOid == 1663 &&
         loc.dbOid == (Oid) atoi(db) &&
         (loc.relNumber == (Oid) atoi(heap) || loc.relNumber == (Oid) atoi(idx));
+#endif
 }
 
 /* One append per event. No allocation, locks, timestamps or page contents. */
