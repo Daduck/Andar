@@ -76,6 +76,21 @@ print('archive')
                 with self.assertRaises(evidence.Invalid):
                     activity.confirm(root, host)
 
+    def test_cost_refusal_after_the_third_pair(self):
+        with tempfile.TemporaryDirectory() as folder:
+            host = Path(folder)/"host.log"
+            keys = list(activity.tickets(NONCE, "sync", 8, cost=True))
+            prefix = "".join(k+" clear 1 150 150 3\n" for k in keys[:18])
+            host.write_text(prefix+keys[18]+" busy 1 152 152 96\n")
+            result = activity.diagnose(host, cost=True)
+            self.assertEqual((result["completed"], result["state"], result["last"]),
+                             (6, "busy", "sync-8-stream-3-0:open"))
+            with self.assertRaises(evidence.Invalid):
+                activity.diagnose(host)
+            host.write_text(host.read_text()+keys[19]+" clear 1 150 150 3\n")
+            with self.assertRaises(evidence.Invalid):
+                activity.diagnose(host, cost=True)
+
     def test_partial_log_cannot_clear_a_refusal(self):
         with tempfile.TemporaryDirectory() as folder:
             host = Path(folder)/"host.log"
@@ -120,16 +135,18 @@ if (Test-ControllerHelper $p 0) {throw 'new process'}
             root = Path(folder)
             script = root/"sample.ps1"
             script.write_text("function Get-DesktopActivity {return 800}\nfunction Get-Process {}\n")
-            host = root/"probe.log"
-            result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive",
-                                     "-File", str(project/"bench/observer/watch.ps1"),
-                                     "-ActivityScript", str(script), "-IdleMinutes", "10",
-                                     "-Journal", str(host), "-FilePath", sys.executable,
-                                     "-Probe", "-ArgumentLine", "-m lab.activity --probe"],
-                                    cwd=project, capture_output=True, timeout=30)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(activity.diagnose(host)["state"], "probe")
-            self.assertEqual(len(host.read_text().splitlines()), 144)
+            for cost in (False, True):
+                host = root/("cost.log" if cost else "probe.log")
+                result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive",
+                                         "-File", str(project/"bench/observer/watch.ps1"),
+                                         "-ActivityScript", str(script), "-IdleMinutes", "10",
+                                         "-Journal", str(host), "-FilePath", sys.executable,
+                                         "-Probe", *(["-Cost"] if cost else []),
+                                         "-ArgumentLine", "-m lab.activity --probe"+(" --cost" if cost else "")],
+                                        cwd=project, capture_output=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(activity.diagnose(host, cost=cost)["state"], "probe")
+                self.assertEqual(len(host.read_text().splitlines()), 288 if cost else 144)
 
     @unittest.skipUnless(os.name == "nt", "Windows host process")
     def test_windows_sticky_refusal(self):

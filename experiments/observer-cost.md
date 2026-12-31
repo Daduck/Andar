@@ -191,3 +191,20 @@ and include the [initial report and recount](#initial-cost-result)
 as `initial.json` and `initial-check.json`. Both variants use the
 same A2 decoder. Leave `lab.exposure mapped` and the independent
 recount commands unchanged.
+
+## Interrupted fixed settings attempt
+
+A competing job started on the physical host during the untimed
+prerequisite at `cdf996a`. The first open request was refused as busy.
+There were zero completed members, one host sample and no timing
+decision. The guest exited with code 1. The archived bundle SHA-256
+was `804ffc86380a50c4e4061d634af312fb372e40a39448ba7deae6da228a6fcbe2`.
+Keep it separate from the one full replacement using the unchanged
+packet, source and supervisor after fresh admission.
+
+Inspect either complete or stopped host logs with
+`python3 -m lab.activity --cost --diagnose runs/host.log`. A full
+transcript alone still awaits verification against the cell archives.
+For a pipe test, set both `-Probe` and `-Cost` on the supervisor
+and use `python3 -m lab.activity --probe --cost` as its child.
+A probe has a reserved nonce and cannot qualify a measurement.
