@@ -51,3 +51,20 @@ isolated fixture. Verify that delayed service is visible in the queue
 counters. Require all failure controls and both independent offline
 checks. Use all original noise, median and lower-quartile thresholds.
 A failure holds 7d. No observation authorizes serving data.
+
+## Batching before timing
+
+An untimed worker 128 KiB smoke test at `3c890c7` passed both
+32-scan progress checks. It sent 88,459 stream slots in 52,676
+messages and 100,385 cold slots in 61,127 messages. Delay, refusal,
+peer exit and an incorrect echo left the sum and retry intact.
+The relay sent mostly tiny packets whenever the writer stayed just
+ahead of it. Do not rank the SQL paths from this probe.
+
+Before timing, test coalescing in the relay only. When the observed
+backlog is below 256 and the stream is still open, allow up to one
+millisecond of requested sleep for new arrivals. Do not delay a full
+packet or the end drain. This is a requested sleep, not a deadline.
+Require live progress in both profiles and fewer than one packet per
+ten records in that same controller smoke test. Keep the 256-slot
+maximum, full echo check, timing criteria and all failure cases.
