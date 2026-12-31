@@ -93,3 +93,74 @@ raw plans, timings, group boundaries and host transcript. Require
 two matching guest replays, an independent recount and ARM64 replay.
 Neither a change in requests per scan nor a difference in CPU time
 alone qualifies as an improvement in SQL response.
+
+## Sweep result
+
+The sweep at `c54431e` retained 576 evicted scans and 48 fully
+resident controls. The latter read no heap pages into shared buffers.
+All evicted scans read all 4,425 pages. Both orders and both diagnostic
+modes had identical ordered ranges at each setting, and request
+counts matched stock. The first three numeric columns below describe
+the diagnostic with the 128 KiB limit. Early means that the reader
+still held earlier buffers at submission. Shares pool 16 scans at
+each setting. The last two columns are stock wait decisions.
+
+| Shared MiB | Largest read in pages | Requests | Early | Waits at 24 KiB | Waits at 128 KiB |
+|---:|---:|---:|---:|---:|---:|
+| 16 | 3 | 1,476 | 0.07% | 41.68% | 96.33% |
+| 32 | 15 | 298 | 0.34% | 49.83% | 99.10% |
+| 64 | 16 | 280 | 98.19% | 53.27% | 2.08% |
+| 128 | 16 | 280 | 98.21% | 50.81% | 1.85% |
+| 256 | 16 | 280 | 98.21% | 88.95% | 5.38% |
+| 1,024 | 16 | 280 | 98.19% | 86.55% | 9.22% |
+
+The mechanism changed between 32 and 64 MiB. At 128 KiB, deferring
+submission raised the wait share by less than one point at 16 and
+32 MiB. At 64 MiB and above it raised the share by at least 88
+points in both orders. At 24 KiB, at least 99.8% of requests were
+early in each pooled setting but stock wait shares still varied.
+The calibration shows why a wait decision need not imply a sleep.
+More memory alone did not guarantee fewer waits.
+
+ARM64 replay matched canonical JSON
+`2990ea1478c1e4194474b82726fbf0b7c024f97e18b6d2974eda19709083b8e8`.
+The first guest launcher at `9ac7e89` failed before the first receipt
+because the entry point lacked the slot import. Preserve the failed
+launch. Both entry points now have a regression test.
+
+## Reproduce
+
+Use the [private build](observer-waits.md#wait-path-diagnostic) with
+the same toolchain. Verify the pinned binary hashes in the packet.
+Use a fresh private root per study. Keep the Git tree clean and
+the isolated container image local. Never run the packet on the host.
+
+```sh
+python3 -m lab.memory_probe runs/ladder --run runs/demand-build/waits.tar > runs/ladder.json
+python3 -m lab.memory_probe runs/ladder > runs/review-ladder.json
+cmp runs/ladder.json runs/review-ladder.json
+```
+
+For each of `sql` and `cpu`, reserve stdout and stdin for the
+[existing host supervisor](observer-activity.md#capture-and-replay).
+The following examples use `sql`. The capture command only works
+over that channel. It verifies a fresh reference on the same guest
+before issuing receipts. Copy the full external transcript back
+as `runs/host.log`, then run the remaining commands offline.
+
+```sh
+python3 -m lab.memory_trials sql runs/trial --run runs/demand-build/waits.tar
+python3 -m lab.memory_probe runs/trial/reference > runs/ref.json
+python3 -m lab.memory_trials sql runs/trial --host-log runs/host.log > runs/review-a.json
+python3 -m lab.memory_trials sql runs/trial --host-log runs/host.log > runs/review-b.json
+cmp runs/review-a.json runs/review-b.json
+python3 -m bench.observer.check_memory runs/trial runs/review-a.json runs/ref.json runs/host.log > runs/check.json
+```
+
+Require equality with the capture's `pending.json` after removing
+the final newline. Replay the raw archive on ARM64 using the same
+data readers and compare all files. Reject missing or reordered
+receipts, changed settings, clocks, answers, counts or ranges and
+inconsistent decisions. The independent reader uses the verified
+reference, raw plans and snapshots. No report contains authentication
+material. Keep the journals, process evidence and reports private.
