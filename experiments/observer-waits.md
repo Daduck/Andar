@@ -262,3 +262,15 @@ in addition to calibration. No SQL or CPU measurements, host admission
 verdict or score. Background work and two extra system calls per
 request can change the observed fractions. A switch within a call
 does not identify the reason for every switch or measure its duration.
+
+### Independent diagnostic after interruption
+
+The corrected guest at `0896a70` stopped at host receipt 129 of 144
+with competing work. Retain the rejected archive. Do not select
+pairs or use any CPU data from it. Register one independent diagnostic
+at that exact revision with fresh journals and boot, identical inputs,
+workload, admission rules and thresholds. Move the redundant standalone
+serial replay and standalone range recount to the offline stage.
+The capture itself already runs both checks before the first pair.
+Require every check and both guest replays before interpreting data.
+Keep this last attempt even if it is interrupted.
