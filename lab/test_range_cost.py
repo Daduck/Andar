@@ -12,6 +12,34 @@ from . import activity, exposure, observer, observer_events, range_cost
 from .test_exposure import fixture
 
 
+def scan_files(name, target, *, mapped):
+    data = fixture(name, target, True, 1_000_000)
+    data[name+".settings"] = data[name+".settings"].replace(b"8kB", b"128kB")
+    for i in range(5):
+        data[f"{name}.at{8*i}"] = (
+            f"group {100+100*i} {1000000*i} 0 0\n"
+            f"backend 9 2 80 {400000000*i} {i} {i+1} {30*i} {10*i} {i} {i} {i} {i}\n"
+            f"complete\nverify backend 9 2 80 2\nboundary {8*i} 100 {101+100*i} {103+100*i}\n"
+        ).encode()
+    if mapped:
+        slots = []
+        for step in data.pop(name+".events").splitlines():
+            slots.append((b"M2\0\0"+step[5:]).ljust(60, b"\0")+(len(slots)+1).to_bytes(4, "little"))
+            planning = step == b"STEP prepare"
+            pages = 1 if planning else 4425
+            for start in range(0, pages, 16):
+                length = min(16, pages-start)
+                generation = len(slots)
+                for phase in (b"B", b"E"):
+                    result = (1, length, length*8192) if phase == b"E" else (0, 0, 0)
+                    slots.append(observer_events.RECORD.pack(
+                        b"A2", phase, b"A", 7, 42, generation, 9, 1663, 5, 13 if planning else 12, 0,
+                        start, length, *result, len(slots)+1))
+        data[name+".count"] = len(slots).to_bytes(4, "little")
+        data[name+".events.gz"] = gzip.compress(b"".join(slots), compresslevel=1)
+    return data
+
+
 class CostTests(unittest.TestCase):
     def test_schedule(self):
         receipts = []
@@ -70,14 +98,7 @@ class CostTests(unittest.TestCase):
     def test_paired_scan_replay(self):
         target = [4425]*32
         name = "cold-2-0"
-        data = fixture(name, target, True, 1_000_000)
-        data[name+".settings"] = data[name+".settings"].replace(b"8kB", b"128kB")
-        for i in range(5):
-            data[f"{name}.at{8*i}"] = (
-                f"group {100+100*i} {1000000*i} 0 0\n"
-                f"backend 9 2 80 {400000000*i} {i} {i+1} {30*i} {10*i} {i} {i} {i} {i}\n"
-                f"complete\nverify backend 9 2 80 2\nboundary {8*i} 100 {101+100*i} {103+100*i}\n"
-            ).encode()
+        data = scan_files(name, target, mapped=False)
         # The independent reader must recover the same warmup exclusion, width
         # distribution and scheduling groups as the primary parser.
         class Archive:
@@ -100,21 +121,7 @@ class CostTests(unittest.TestCase):
             return member(Archive(), name, "sync", 128, row["mapped"], target, row)
 
         self.assertEqual(verify(parse(False)), [4000, 141600, 0])
-        slots = []
-        for step in data.pop(name+".events").splitlines():
-            slots.append((b"M2\0\0"+step[5:]).ljust(60, b"\0")+(len(slots)+1).to_bytes(4, "little"))
-            planning = step == b"STEP prepare"
-            pages = 1 if planning else 4425
-            for start in range(0, pages, 16):
-                length = min(16, pages-start)
-                generation = len(slots)
-                for phase in (b"B", b"E"):
-                    result = (1, length, length*8192) if phase == b"E" else (0, 0, 0)
-                    slots.append(observer_events.RECORD.pack(
-                        b"A2", phase, b"A", 7, 42, generation, 9, 1663, 5, 13 if planning else 12, 0,
-                        start, length, *result, len(slots)+1))
-        data[name+".count"] = len(slots).to_bytes(4, "little")
-        data[name+".events.gz"] = gzip.compress(b"".join(slots), compresslevel=1)
+        data = scan_files(name, target, mapped=True)
         row = parse(True)
         self.assertEqual(verify(row), [4000, 141600, 0])
         for bad in (dict(row, us=1), dict(row, operations=1), dict(row, histograms=[])):

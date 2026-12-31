@@ -1,11 +1,15 @@
 """Shorter admission windows must retain the complete forwarding decision."""
 from copy import deepcopy
+from io import BytesIO
 from pathlib import Path
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from . import activity, evidence, forward_units, observer, range_cost
+from bench.observer import check_cost
+from . import activity, evidence, forward, forward_units, frozen, observer, pressure, range_cost
+from .test_range_cost import scan_files
 
 
 def part(unit, index, attempt=1):
@@ -133,3 +137,57 @@ class UnitTests(unittest.TestCase):
             (root/"3").mkdir()
             with self.assertRaises(ValueError):
                 forward_units.attempts(root, name)
+
+    def test_primary_and_independent_unit_journals(self):
+        # Exercise both real journal parsers. Synthetic pages have no live cluster or reader.
+        nonce = "f"*32
+        target = [4425]*32
+        log = "".join(f"{key} clear 1 4 4 1\n" for key in
+                      activity.tickets(nonce, "sync", 128, cost=True)).encode()
+        files = {"activity": log, "builds": b"test\n", "setup.events": b"", "export.tar": b"",
+                 "stage": b"mapped-cost\n", "cell": b"sync 128 1\n"}
+        templates = [scan_files("x", target, mapped=mapped) for mapped in (False, True)]
+        count = int.from_bytes(templates[1]["x.count"], "little")
+        ends = [*range(128, count, 128), count]
+        templates[1]["x.exit"] = b"0\n"
+        templates[1]["x.relay"] = ("".join(f"batch {n} {n} {n} 3 4 8\n" for n in ends)
+                                    +f"finish {count}\ncpu 1000 10\n").encode()
+        stock = dict(method="sync", width=128)
+        reference = dict(stock, buffers={"16": {}})
+        for profile in ("stream", "cold"):
+            stock[profile] = [dict(members=[dict(profile=target)]*2)]*3
+            reference["buffers"]["16"][profile] = dict(profile=target)
+            for i in range(6):
+                for side in range(2):
+                    sample = templates[i > 0 and i % 2 == side]
+                    files.update({f"{profile}-{i}-{side}"+k[1:]: v for k, v in sample.items()})
+        meta = dict(generation=7, heap=4425, index=1, manifest=dict(
+            mapping={"fixture": "base/5/12", "fixture_pkey": "base/5/13"},
+            offsets={"fixture.bin": 0, "fixture_pkey.bin": 4425}))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            host, path = root/"host.log", root/"sync-128"
+            path.mkdir()
+            host.write_bytes(log)
+            with tarfile.open(path/"output", "w:") as archive:
+                for key, raw in files.items():
+                    info = tarfile.TarInfo(key)
+                    info.size = len(raw)
+                    archive.addfile(info, BytesIO(raw))
+            pressure.save(path/"receipt.json", dict(sha256=evidence.file_hash([path/"output"])))
+            with (patch.object(frozen, "unpack"), patch.object(frozen, "oracle"),
+                  patch.object(frozen, "inspect", return_value=(meta, b"", b""))):
+                cell, receipts = range_cost.cell(path, "sync", 128, nonce, ["test"], reference,
+                                                 stock, forwarding=True)
+            self.assertEqual(receipts, log)
+            request = dict(nonce=nonce, unit=part("sync-128", 1), relay=forward.RELAY)
+            report = dict(request, cells=[cell], controls={})
+            pressure.save(root/"request.json", dict(request, controls=evidence.digest({})))
+            refs = dict(cells=[{}, reference, {}, {}])
+            with patch.object(check_cost, "controls", return_value={}):
+                checked = check_cost.check(root, report, refs, host)
+                self.assertEqual((checked["scans"], checked["receipts"]), (768, 72))
+                self.assertNotIn("passed", checked)
+                cell["cold"]["pairs"][1][1]["relay"]["records"] -= 1
+                with self.assertRaisesRegex(ValueError, "echoes"):
+                    check_cost.check(root, report, refs, host)
