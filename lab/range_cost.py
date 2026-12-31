@@ -1,5 +1,6 @@
 """Gated cost study of the mapped observer on a disposable, split-CPU guest."""
 import argparse
+import re
 from pathlib import Path
 import tempfile
 import uuid
@@ -125,8 +126,31 @@ def cell(path, method, width, nonce, builds, reference, stock, *, forwarding=Fal
         return result, receipts
 
 
-def study(root, prior, *, archive=None, host=None, fixed=False, forwarding=False, relay=None):
+def unit_identity(name, attempt, previous=None):
+    """Pseudonymous identifiers for a private comparison on one Linux guest."""
+    e.require(attempt in (1, 2), "unit attempt")
+    study = "forward-units-v1"
+    if previous is None:
+        machine = Path("/etc/machine-id").read_text().strip()
+        boot_id = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        e.require(re.fullmatch("[a-f0-9]{32}", machine) and machine != "0"*32, "guest identity")
+        guest = e.digest([study, machine])
+        boot = e.digest([study, uuid.UUID(boot_id).hex])
+    else:
+        guest, boot = previous["guest"], previous["boot"]
+        e.require(all(re.fullmatch("[a-f0-9]{64}", s) for s in (guest, boot)), "private identity")
+    return dict(study=study, name=name, attempt=attempt, guest=guest, boot=boot)
+
+
+def study(root, prior, *, archive=None, host=None, fixed=False, forwarding=False, relay=None,
+          unit=None, attempt=None):
     e.require((archive is None) != (host is None), "capture or replay")
+    selected = activity.schedule(forwarding, unit)
+    e.require((unit is None) == (attempt is None), "unit and attempt required together")
+    part = None
+    if unit is not None:
+        previous = None if archive else pressure.read(root/"request.json")["unit"]
+        part = unit_identity(unit, attempt, previous)
     stock = qualify(prior, fixed=fixed, forwarding=forwarding)
     e.require((relay is not None) == (forwarding and archive is not None), "relay input")
     binary = relay.read_bytes() if relay else None
@@ -143,7 +167,7 @@ def study(root, prior, *, archive=None, host=None, fixed=False, forwarding=False
     candidate = pressure.read(ref/"request.json")["candidate"]
     e.require(reference["eligible_mib"] == [16] and candidate["packet"] == expected and
               build == pressure.read(ref/"build.json"), "mapped precheck")
-    if archive:
+    if archive or part:
         from bench.observer.check_widths import check
         e.require(check(ref, reference)["eligible_mib"] == [16], "independent precheck")
     request = root/"request.json"
@@ -154,11 +178,14 @@ def study(root, prior, *, archive=None, host=None, fixed=False, forwarding=False
         proof = forward.controls(root/"controls", candidate["builds"],
                                  packet=packet if archive else None, binary=binary)
         identity.update(relay=forward.RELAY, controls=e.digest(proof))
+    if part:
+        identity["unit"] = part
     if archive:
         pressure.save(request, identity)
     e.require(pressure.read(request) == identity and nonce != "0"*32, "study identity")
     cells, logs = [], []
-    for i, (method, width) in enumerate(observer.CELLS):
+    for method, width in selected:
+        i = observer.CELLS.index((method, width))
         path = root/f"{method}-{width}"
         if archive:
             launch(path, method, width, packet, nonce, binary)
@@ -168,9 +195,13 @@ def study(root, prior, *, archive=None, host=None, fixed=False, forwarding=False
         logs.append(log)
     if host:
         e.require(b"".join(logs) == host.read_bytes().replace(b"\r\n", b"\n"), "external transcript")
-    e.require(len({c["generation"] for c in cells}) == 4, "repeated generation")
-    passed = all(c[p]["cost"]["verdict"] == "within budget" for c in cells for p in exposure.PROFILES)
-    report = dict(cells=cells, passed=passed, reference=identity["reference"], build=build)
+    e.require(len({c["generation"] for c in cells}) == len(selected), "repeated generation")
+    report = dict(cells=cells, reference=identity["reference"], build=build)
+    if part:
+        report.update(unit=part, nonce=nonce)
+    else:
+        report["passed"] = all(c[p]["cost"]["verdict"] == "within budget"
+                               for c in cells for p in exposure.PROFILES)
     if forwarding:
         report.update(relay=forward.RELAY, controls=proof)
     return report
@@ -183,13 +214,15 @@ if __name__ == "__main__":
     cli.add_argument("--fixed", action="store_true", help="use the registered fixed-settings packet")
     cli.add_argument("--forward", action="store_true", help="7c live metadata pass-through")
     cli.add_argument("--relay", type=Path, help="pinned peer executable for 7c capture only")
+    cli.add_argument("--unit", help="registered forwarding configuration, requires --attempt")
+    cli.add_argument("--attempt", type=int, choices=(1, 2))
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--run", type=Path)
     mode.add_argument("--host-log", type=Path)
     args = cli.parse_args()
     with slot.exclusive():
         result = study(args.root, args.prior, archive=args.run, host=args.host_log, fixed=args.fixed,
-                       forwarding=args.forward, relay=args.relay)
+                       forwarding=args.forward, relay=args.relay, unit=args.unit, attempt=args.attempt)
         if args.run:
             pressure.save(args.root/"pending.json", result)
         else:

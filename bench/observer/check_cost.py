@@ -133,7 +133,17 @@ def check(root, report, reference, host):
     lines = []
     summary = []
     order = [(m, w) for m in ("sync", "worker") for w in (8, 128)]
-    for (method, width), cell, ref in zip(order, report["cells"], reference["cells"], strict=True):
+    refs = reference["cells"]
+    require(len(refs) == 4 and ("unit" in request) == ("unit" in report), "scope")
+    if "unit" in request:
+        unit = request["unit"]
+        require(forwarding and unit == report["unit"] and unit["study"] == "forward-units-v1"
+                and unit["attempt"] in (1, 2) and nonce == report["nonce"] and nonce != "0"*32
+                and "passed" not in report, "unit identity")
+        index = [f"{m}-{w}" for m, w in order].index(unit["name"])
+        refs = [refs[index]]
+        order = [order[index]]
+    for (method, width), cell, ref in zip(order, report["cells"], refs, strict=True):
         require(all((r["method"], r["width"]) == (method, width) for r in (cell, ref)), "order")
         with tarfile.open(journal(root/f"{method}-{width}"), "r:") as archive:
             require(len(set(archive.getnames())) == len(archive.getnames()), "duplicate")
@@ -158,7 +168,9 @@ def check(root, report, reference, host):
                 require(result == cell[profile]["cost"], "cost")
                 summary.append(dict(method=method, width=width, profile=profile, **result))
             require(next(records, None) is None, "extra receipt")
-    require(lines == host.read_text().splitlines() and len(lines) == 288, "transcript")
+    require(lines == host.read_text().splitlines() and len(lines) == 72*len(order), "transcript")
+    if "unit" in request:
+        return dict(unit=unit, nonce=nonce, scans=768, receipts=72, summary=summary)
     passed = all(row["verdict"] == "within budget" for row in summary)
     require(passed is report["passed"], "decision")
     return dict(passed=passed, scans=32*len(lines)//3, receipts=len(lines), summary=summary)
