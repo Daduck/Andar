@@ -32,3 +32,26 @@ rejection of the old response even after the original bytes return.
 Keep outcomes separate from live coverage. The publication sequence
 is known to the single writer and simulated on replay. This cannot
 detect an unannounced concurrent writer.
+
+## Result
+
+At `09cb57d` the six closed exports passed. The sum went from
+35,350 to 35,351 and back. The restored page still differed from
+the initial page at 38 byte positions in the same file. The rewrite
+changed the physical file. Truncation assigned a third file. The
+refill used block zero there and reproduced the original sum.
+
+Both the controller and ARM64 verifier reproduced five current
+matches and six rejections. These include the reply held until the
+original publication returned. No request was made for the empty
+heap. The replay uses the bytes of a complete earlier response and
+a known later epoch. It does not time the reply against a writer.
+The export SHA-256 was
+`1f48df54381779cc40fe45861bd9db3fbbfbb6ea37a96f271b2d4d410394ca85`.
+The LF-terminated report SHA-256 was
+`4ab901bfc161c52486427b27d6acc93c682439f085a7cb38a2823c3eba2bcd2f`.
+
+On a clean checkout build the locked release examples `frozen` and
+`shadow`. Run `python -m lab.publication runs/publication --capture`
+on the isolated Docker controller with a fresh root. Omit `--capture`
+to replay the resulting `output` and `receipt.json` offline.

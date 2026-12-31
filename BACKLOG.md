@@ -301,6 +301,8 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] [Measure mapped capture cost](experiments/observer-cost.md) under
       split placement. Keep the two initial failures, interrupted
       attempt and eight passing fixed settings results separate.
+- [x] Reject old responses across [known publication changes](experiments/observer-publication.md)
+      on closed exports. A live invalidation source remains open.
 - [ ] 7c · [Measure live forwarding](experiments/observer-forward.md)
       under [0016](docs/decisions/0016-range-observer.md). Include
       peer failure, queueing, CPU, copies and the full SQL comparison.

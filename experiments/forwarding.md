@@ -53,7 +53,8 @@ It does not establish a relation or snapshot generation.
    retry and never substitute returned bytes into PostgreSQL.
    Classify advice and shared-buffer hits separately. Retain all
    errors, missing replies and eligibility exclusions in the report.
-4. **Mutation control.** In a separate disposable fixture, introduce
+4. **Mutation control.** The [closed export exercise](observer-publication.md)
+   tested known writer steps offline. In a separate disposable fixture, introduce
    an update, a rewrite, truncation and reuse. Invalidate the affected
    generation before accepting another comparison. Demonstrate that
    an old reply cannot match after switching away and back. A reusable
