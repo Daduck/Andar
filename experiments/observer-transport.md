@@ -30,3 +30,34 @@ In particular the export is the comparison oracle. A live shadow
 study would have to compare bytes actually returned by PostgreSQL
 and account for generation changes during each request. Require
 the stock, cost and adapter gates before connecting to a database.
+
+## Frozen replay result
+
+At `3af89b9` both transports returned identical reports. The
+Windows controller used anonymous pipes and ARM64 macOS used a
+connected Unix socket pair. The comparison normalized the final
+Windows line ending only. The SHA-256 including LF was
+`39a0bd7646dc7332174330256102df97938348c53e5b01a1322e5fd942cf4abe`.
+
+| Disposition | Requests | Pages compared |
+|---|---:|---:|
+| Compared completed bytes | 784,074 | 1,202,584 |
+| Advice without bytes | 64 | 0 |
+| Injected I/O error | 4 | 0 |
+| Total observed | 784,142 | 1,202,584 |
+
+Every comparable byte matched. Four cancellations after data transfer
+are included in the compared count. Two short completions left one
+page each, both covered by later retries. The reader also rejected
+four stale and eight out-of-bounds or oversized requests outside the
+denominator. No PostgreSQL result depended on the reader. These
+journals cannot measure live generation changes, queueing or fallback.
+
+Reproduce from the [mapped capture](observer-placement.md#mapped-correctness-result).
+
+```sh
+cargo build --locked --release --example frozen --example shadow
+cargo test --locked --example shadow
+python3 -m unittest lab.test_shadow
+python3 -m lab.shadow runs/mapped runs/capture
+```

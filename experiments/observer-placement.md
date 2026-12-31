@@ -194,3 +194,83 @@ python3 -m lab.exposure mapped runs/mapped runs/capture > runs/replayed.json
 cmp runs/captured.json runs/replayed.json
 python3 bench/observer/check_widths.py runs/mapped runs/captured.json
 ```
+
+## Split stock result
+
+At `93e64b6` all **24 of 24** stock pairs passed the original 5%
+test. The maximum absolute change was 4.136% in the worker stream
+at 8 KiB. The earlier failed series remain separate. This qualifies
+the [A2 cost test](observer-cost.md) under the same split placement.
+It establishes neither a physical core reservation nor the cost of
+tracing.
+
+Each entry gives both sums of 32 executor times in ms and absolute
+drift as a percentage of the first sum. The window includes scans
+1–8. Forced eviction is labeled cold. Stream keeps shared buffers.
+
+| Method | KiB | Profile | Pair 1 | Pair 2 | Pair 3 |
+|---|---:|---|---|---|---|
+| sync | 8 | stream | 1585.189 → 1616.747 (1.99%) | 1596.084 → 1564.325 (1.99%) | 1607.116 → 1592.670 (0.90%) |
+| sync | 8 | cold | 1655.122 → 1669.405 (0.86%) | 1642.596 → 1653.337 (0.65%) | 1635.932 → 1679.677 (2.67%) |
+| sync | 128 | stream | 1454.633 → 1430.776 (1.64%) | 1414.939 → 1472.026 (4.03%) | 1417.503 → 1413.943 (0.25%) |
+| sync | 128 | cold | 1504.954 → 1470.317 (2.30%) | 1453.044 → 1442.720 (0.71%) | 1445.968 → 1454.560 (0.59%) |
+| worker | 8 | stream | 2313.995 → 2228.739 (3.68%) | 2367.428 → 2269.508 (4.14%) | 2230.973 → 2256.793 (1.16%) |
+| worker | 8 | cold | 2392.690 → 2485.386 (3.87%) | 2488.850 → 2485.307 (0.14%) | 2447.428 → 2463.770 (0.67%) |
+| worker | 128 | stream | 3536.581 → 3561.909 (0.72%) | 3546.548 → 3535.043 (0.32%) | 3770.174 → 3644.898 (3.32%) |
+| worker | 128 | cold | 3885.376 → 3897.124 (0.30%) | 3860.535 → 3919.039 (1.52%) | 3907.973 → 3842.957 (1.66%) |
+
+The 1,536 scans matched the preregistered read profiles. Both new
+workers appeared in one pair. All 240 boundaries reconciled. The
+144 receipts covered 783 samples with a maximum gap of 280 ms.
+Two guest replays matched capture. ARM64 reproduced the width,
+preliminary and control reports and the independent recount with
+per-pair details. LF-terminated SHA-256 values are
+`a1c17eb9618393eaad331900f55610a0c38c103b9644efe84884f05826273ad4`
+for the stock report and
+`023c1ec0f67c8b21d3f1527943d3918f1b09c680b318035331964bf1a64499ee`
+for the recount.
+
+## Two million rows
+
+At `90445d4` all six retained comparisons favored 512 MiB. The
+median reduction in client time was **15.56%** with an inclusive
+interquartile range of 14.95% to 15.92%. All six retained controls
+passed. At 128 MiB reads fell by 48 pages per call from 8,802 to
+7,314. At 512 MiB every measured call hit all 8,850 pages. This
+result applies to the prepared aggregate on stock PostgreSQL and
+its shared buffers. It does not estimate an AndarDB cache benefit
+or count physical disk reads.
+
+Evicting before each call restored 8,850 reads. The median reduction
+was −1.41%. The second control failed, leaving the cold comparison
+inconclusive. Each row shows mean ms per SELECT at 128 and 512 MiB,
+the reduction at 512 MiB, and the signed drift of the matching
+identical-setting control. Positive control drift means slower second.
+
+| Round | Control MiB | Retained 128 → 512 | Control | Evicted 128 → 512 | Control |
+|---:|---:|---|---:|---|---:|
+| 1 | 128 | 70.982 → 59.703 (+15.89%) | +1.37% | 72.594 → 73.669 (-1.48%) | +0.62% |
+| 2 | 512 | 73.092 → 59.901 (+18.05%) | +0.30% | 72.205 → 73.133 (-1.29%) | -43.65% |
+| 3 | 128 | 71.994 → 61.294 (+14.86%) | +2.00% | 72.272 → 80.133 (-10.88%) | -0.94% |
+| 4 | 512 | 70.718 → 61.298 (+13.32%) | -3.86% | 72.275 → 73.243 (-1.34%) | +0.85% |
+| 5 | 128 | 71.071 → 60.248 (+15.23%) | +4.25% | 71.157 → 72.481 (-1.86%) | +0.24% |
+| 6 | 512 | 71.746 → 60.313 (+15.94%) | +0.58% | 73.674 → 73.774 (-0.14%) | +1.58% |
+
+The failed 512 MiB control averaged 130.732 then 73.672 ms.
+In a descriptive follow-up scans 1–8 took 2,458.550 then 643.761 ms,
+accounting for 96% of the full difference. During those groups the
+I/O workers used about 2,135 then 326 ms of CPU and the backend made
+3,402 then 326 voluntary switches. Later groups each took under 583 ms.
+Keep this early excursion. It does not explain the separate
+[late drift](observer-memory.md#do-the-first-eight-scans-explain-the-drift)
+or establish a cause.
+
+All 144 receipts were clear across 795 samples with a maximum gap of
+299 ms. There were no recorded worker births or throttles. Two guest
+evaluations, ARM64 and controller replays agreed on all 1,536 calls.
+The independent checks matched and rejected changed answers to the
+qualification question, logs, counters, settings and durations.
+Use the [supervised recipe](observer-memory.md#reproduce) with
+`lab.memory_trials large` and `lab.retention --large` for the
+reference. LF-terminated report SHA-256:
+`b2cfbc86782fdda6adcf06ced9290ae7345917a6dbdfccdf0813bddd4b46180f`.
