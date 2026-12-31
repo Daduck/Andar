@@ -193,3 +193,34 @@ with the same frozen revision, schedule and limits on a new guest
 boot. If the CPU run also encounters competing work, apply the
 same limit of one independent full capture after the interruption.
 Never repeat a completed series for unfavorable noise or effects.
+
+### Retained exposure result and stock memory comparison
+
+The controller at `0565a7a` retained all 384 responses and ARM64
+reproduced the digest
+`16fbd7dd918c688793b31fbdf2f7b4924ad46a439adb049094815c0005fe2dc0`.
+Use `python3 -m lab.retention runs/retained --run runs/demand-build/waits.tar`
+and omit the packet on replay.
+
+* At 16 MiB the two widths and two orders read 4,393 pages in
+  the first retained scan and 3,401 in the last, losing 32 per scan.
+* At 128 MiB reads fell from 4,390 to 3,305 at 24 KiB and from
+  4,377 to 2,889 at 128 KiB. Exclude this budget from matched
+  retained timing. Keep its forced eviction control separate.
+* At 256 MiB all 32 retained scans were shared hits in every member.
+
+**Before timing:** compare stock SQL at 16 versus 256 MiB with
+the same read limit. The intentional difference is cache residency.
+Hold query, row count, answer, container limit and client schedule
+fixed. Reproduce the exact retained profile on the guest first and
+require each timed query to match that budget's reference. An idle
+worker set is acceptable only for a verified all-hit member.
+Use the same host gates, timing rules, budgets and paired orders as
+the forced eviction SQL study. Replace the first twelve pairs with
+six A/A controls at each read limit alternating memory sizes. Then
+use six 16 versus 256 MiB pairs per limit, alternating order. Require
+all six controls at a limit within 5% for a qualified result at that
+limit. Predict at least 5% median improvement and five positive
+pairs per limit at 256 MiB. No pooling with the cold series. Preserve
+any failed launch. Allow one independent full run after a host
+interruption only. A shared hit still entails a full scan and sum.
