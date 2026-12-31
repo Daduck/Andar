@@ -376,3 +376,107 @@ worker births or throttles. ARM64 replay at `b11a4bb` matched both
 guest replays and rejected changes to the decision, transcript,
 scheduler counters, settings and I/O evidence. The controller also
 reproduced the report and independent recount.
+
+## Fixed limit SQL result
+
+At `74b05b5` the guest recorded all 1,536 responses with **zero
+shared heap hits** and 4,425 heap reads per query. Even with this
+forced eviction and the same 128 KiB limit, every pair favored the
+larger budget. A change in cache hits cannot explain this result.
+The actual ranges and submission pattern can both change. The
+diagnostic does not isolate their respective contributions.
+
+**Neither comparison qualified.** One identical-setting pair at
+16 MiB and one at 32 MiB exceeded the 5% limit. Retain the full
+series. All 144 receipts were clear across 698 host samples, with
+a maximum gap of 303 ms. There were 240 scheduler boundaries, no
+worker births and no recorded throttles. ARM64 verified both guest
+replays and rejected the same five corruptions as in the other SQL
+studies.
+
+| Shared MiB | A/A drift, % | Median saving | Interquartile range | Passed |
+|---|---|---:|---:|---|
+| 16 → 128 | +0.57, −2.27, +2.78, −4.02, −9.73, −0.71 | +66.68% | +63.26 to +67.73% | No |
+| 32 → 64 | −0.32, +1.46, +7.81, −0.54, −0.07, +2.60 | +31.89% | +29.80 to +32.90% | No |
+
+Mean client ms per SELECT. The smaller budget ran first in odd
+pairs. The A/A controls above alternate smaller and larger budgets.
+
+| Pair | 16 → 128 MiB | Saving | 32 → 64 MiB | Saving |
+|---:|---:|---:|---:|---:|
+| 1 | 102.514 → 38.553 | +62.39% | 53.624 → 38.213 | +28.74% |
+| 2 | 98.223 → 41.303 | +57.95% | 59.185 → 38.160 | +35.52% |
+| 3 | 123.172 → 37.801 | +69.31% | 56.286 → 38.587 | +31.45% |
+| 4 | 117.996 → 37.983 | +67.81% | 55.994 → 37.466 | +33.09% |
+| 5 | 110.663 → 37.759 | +65.88% | 55.385 → 39.188 | +29.24% |
+| 6 | 115.611 → 37.604 | +67.47% | 55.441 → 37.510 | +32.34% |
+
+## Do the first eight scans explain the drift?
+
+This is a post hoc check of the identical-setting controls, with
+no change to any decision. For each of the first two SQL studies,
+all five pairs with more than 5% drift over 32 calls also exceeded
+5% over calls 9–32. In the retained study, one additional control
+went from 4.96% drift overall to 5.97% in the later window.
+Ignoring the first eight scans would leave substantial variation.
+
+| Study and comparison | Controls | Over 5% in 1–8 | Over 5% in 9–32 | Over 5% in 1–32 |
+|---|---:|---:|---:|---:|
+| Evicted, 16 MiB | 6 | 1 | 3 | 3 |
+| Evicted, 128 MiB | 6 | 2 | 2 | 2 |
+| Retained, 24 KiB | 6 | 4 | 3 | 3 |
+| Retained, 128 KiB | 6 | 1 | 3 | 2 |
+| Fixed limit, 16 and 128 MiB | 6 | 2 | 0 | 1 |
+| Fixed limit, 32 and 64 MiB | 6 | 4 | 2 | 1 |
+
+In the first evicted 16 MiB control the second execution was 4.43%
+faster in scans 1–8 and 33.50% faster in 9–32. In retained 24 KiB
+control 3 the sign reversed, from 11.62% faster to 22.16% slower.
+At the fixed 128 KiB limit, both failed controls had larger drift
+in the first eight scans. The 16 MiB control went from −30.48% to
+−1.47% and the 32 MiB control from +28.08% to +2.06%. In that
+first window the respective backend involuntary switch counts were
+19 versus 3,564 and 1,542 versus 443. Two *other* controls at 32
+and 64 MiB crossed 5% in scans 9–32. A shorter window can change
+which pairs look noisy. No exclusions or new verdicts follow.
+These windows are parts of the same pair, never extra replicates.
+
+To recount, run this after verifying each stock SQL report with
+`bench.observer.check_memory`. The output gives signed percentage
+drift in scans 1–8, 9–32 and 1–32. Positive means slower on the
+second execution. Compare the last value to the original controls.
+
+```sh
+python3 - runs/review-a.json <<'PY'
+import json, sys
+
+with open(sys.argv[1]) as source:
+    report = json.load(source)
+axis = {"sql": "mb", "retained": "width", "fixed": "contrast"}[report["study"]]
+for pair in report["pairs"]:
+    if pair["step"] != "aa":
+        continue
+    label, i = str(pair[axis]), pair["ordinal"]
+    drift = []
+    for lo, hi in [(0, 8), (8, 32), (0, 32)]:
+        a, b = [sum(m["us"][lo:hi]) for m in pair["members"]]
+        drift.append(100 * (b - a) / a)
+    assert drift[-1] == report["summary"][label]["controls"][i]
+    print(label, i + 1, *drift)
+PY
+```
+
+## Offline verification
+
+SHA-256 of each private report including the final LF. For each
+study both guest replays and the ARM64 replay matched byte for
+byte. The controller reproduced each report and independent check.
+These hashes identify the captured series. A new measurement has
+different nonces and scheduler evidence.
+
+| Study | Capture | ARM64 check | Report SHA-256 |
+|---|---|---|---|
+| `sql` | `bf94791` | `b11a4bb` | `494972433ea6f9348ed07d22bbe16bf3cead43dd91a3e768bbad4de0344323b4` |
+| `retained` | `4771a1a` | `4771a1a` | `4ab23f410df3c1c0f27f719b6871886004628be73534249abcc5a4b53a5f034f` |
+| `cpu` | `bf94791` | `b11a4bb` | `73a98ae412dbe30ff76473e761c956ec22b3ec6c71c048b712e68fd2f9090dba` |
+| `fixed` | `74b05b5` | `74b05b5` | `5184fa0c51a54222fe119ba2f6fc39cc2eb63bddf9e2760270b6a775bbe47b7d` |
