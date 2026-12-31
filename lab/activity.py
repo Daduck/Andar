@@ -22,12 +22,22 @@ def limit_width(first, pair, side, *, reads=False):
     return first if (pair+side) % 2 == 0 else (128 if first == 8 else 8)
 
 
-def tickets(nonce, method, width, *, alternate=False, reads=False):
+def intervention(first, pair, side):
+    e.require(first in (24, 128), "diagnostic order")
+    schedule = ((24, "n"), (128, "n"), (24, "n"), (24, "h"), (128, "n"), (128, "h"))
+    index = 2*pair+side
+    return schedule[index if first == 24 else 5-index]
+
+
+def tickets(nonce, method, width, *, alternate=False, reads=False, intervention_run=False):
     e.require(re.fullmatch("[0-9a-f]{32}", nonce), "activity run")
     for profile in ("stream", "cold"):
         for pair in range(3):
             for side in range(2):
-                size = limit_width(width, pair, side, reads=reads) if alternate else width
+                if intervention_run:
+                    size, _ = intervention(width, pair, side)
+                else:
+                    size = limit_width(width, pair, side, reads=reads) if alternate else width
                 for edge in ("open", "begin", "end"):
                     yield f"{nonce}:{method}-{size}-{profile}-{pair}-{side}:{edge}"
 
@@ -48,9 +58,10 @@ def validate(line, ticket):
     return count, gap, elapsed, cpu
 
 
-def audit(raw, nonce, method, width, *, alternate=False, reads=False):
+def audit(raw, nonce, method, width, *, alternate=False, reads=False, intervention_run=False):
     lines = raw.decode("ascii").split("\n")
-    expected = list(tickets(nonce, method, width, alternate=alternate, reads=reads))
+    expected = list(tickets(nonce, method, width, alternate=alternate, reads=reads,
+                            intervention_run=intervention_run))
     e.require(lines.pop() == "" and len(lines) == len(expected), "missing host receipt")
     rows = [validate(line, key) for line, key in zip(lines, expected)]
     return dict(members=len(rows)//3, samples=sum(r[0] for r in rows),

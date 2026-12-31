@@ -1,11 +1,45 @@
 import json
 import unittest
 
-from bench.observer import check_stock
-from . import evidence, exposure, test_exposure, waits
+from bench.observer import check_demand, check_stock
+from . import activity, demand, evidence, exposure, test_exposure, waits, wait_trace
 
 
 class Waits(unittest.TestCase):
+    def test_signal_is_not_a_sleep_and_lost_requests_fail(self):
+        node = {"Andar mode": ord("n"), "Prefetch Capacity": 6, "I/O Waits": 2,
+                "Andar IO": "0:1:0:0 1:2:0:5 3:3:2:45 "}
+        row = wait_trace.trace(node, "n", 3, 6, 24)
+        self.assertEqual(row["ahead"], 1)
+        self.assertEqual(row["flags"], [0, 5, 45])
+        for raw in ("0:1:0:0", "0:1:0:0 1:2:0:5 3:3:2:33", "0:1:0:0 1:2:0:5 3:3:2:109"):
+            with self.assertRaises(evidence.Invalid):
+                wait_trace.trace({**node, "Andar IO": raw}, "n", 3, 6, 24)
+        with self.assertRaises(evidence.Invalid):
+            wait_trace.trace(node, "h", 3, 6, 24)
+
+    def test_intervention_order_and_specificity(self):
+        order = [(24, "n"), (128, "n"), (24, "n"), (24, "h"), (128, "n"), (128, "h")]
+        for first, expected in ((24, order), (128, order[::-1])):
+            self.assertEqual([activity.intervention(first, i, j) for i in range(3) for j in range(2)],
+                             expected)
+            tickets = list(activity.tickets("1"*32, "worker", first, intervention_run=True))
+            self.assertEqual([int(t.split("-")[1]) for t in tickets[::3]], [t[0] for t in expected]*2)
+        baseline = dict(ahead=90, waits=30, signal=20, cpu=1000, count=100)
+        held = dict(baseline, ahead=50, waits=70, signal=60, cpu=1050)
+        bins = {}
+        for profile in ("stream", "cold"):
+            for step in ("normal", "24", "128"):
+                bins[profile+"-"+step] = [
+                    dict(normal=baseline, other=(held if step == "24" else baseline).copy(), reversed=r)
+                    for r in (False, True)*2]
+        for expected in (True, False):
+            result = demand.evaluate(bins)["cold"]
+            self.assertEqual(result["passed"], expected)
+            self.assertEqual(check_demand.verdict(bins, "cold"), result)
+            for pair in bins["cold-128"]:
+                pair["other"]["cpu"] = 1100
+
     def test_native_io_and_invalid_fields(self):
         raw = test_exposure.fixture("cold", [4425]*32, False, 1_000_000)["cold.sql"]
         rows = [json.loads(line) for line in raw.splitlines()]

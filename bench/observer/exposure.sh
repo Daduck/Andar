@@ -5,7 +5,7 @@ run_exposure() {
     case "$exposure" in
         stock) pairs=3; sides=2; server=postgres; summary=ON ;;
         million-stock|guarded-stock|scheduler|group-stock|cpu-stock) pairs=3; sides=2; server=postgres; summary=ON; sizes=(16) ;;
-        limit-check|read-check|serial-check|wait-check)
+        limit-check|read-check|serial-check|wait-check|demand-check)
             pairs=3; sides=2; server=postgres; summary=OFF; sizes=(16)
             if test "$exposure" != limit-check; then export SCAN_READS=1; fi
             export SCAN_MODES=1 SCAN_FENCE=1 ;;
@@ -37,7 +37,7 @@ run_exposure() {
 
 scan_block() {
     local pass io=""
-    if test "$exposure" = wait-check; then io="IO, "; fi
+    if [[ "$exposure" = wait-check || "$exposure" = demand-check ]]; then io="IO, "; fi
     if [[ "$exposure" = scheduler || -n "${SCAN_HZ:-}" ]]; then
         echo 'SELECT pg_backend_pid() AS scan_pid \gset'
         echo '\setenv SCAN_PID :scan_pid'
@@ -99,10 +99,19 @@ run_profiles() {
     local first=$width scan_concurrency=16
     if [[ "$exposure" = serial-* || "$exposure" = wait-check ]]; then scan_concurrency=1; fi
     local -a steps=(8 16 24 128)
+    local -a limits=(24 128 24 24 128 128) modes=(n n n h n h)
+    local index
     for profile in stream cold; do
         for ((i=0; i<pairs; i++)); do
             for ((side=0; side<sides; side++)); do
-                if [[ "$exposure" = read-check || "$exposure" = serial-check || "$exposure" = wait-check ]]; then
+                if test "$exposure" = demand-check; then
+                    server=diagnostic
+                    scan_concurrency=1
+                    index=$((2*i+side))
+                    if test "$first" = 128; then index=$((5-index)); fi
+                    width=${limits[index]}
+                    export ANDAR_WAIT=${modes[index]}
+                elif [[ "$exposure" = read-check || "$exposure" = serial-check || "$exposure" = wait-check ]]; then
                     if test "$first" = 8; then width=${steps[i+side]}
                     else width=${steps[3-i-side]}; fi
                 elif test "$exposure" = limit-check; then

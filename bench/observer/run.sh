@@ -7,7 +7,12 @@ else
 fi
 warm_mb=32
 if test -n "${exposure:-}"; then
-    test "$(cat capture)" = A1 && test "$smoke" = 1 && test "$binary" = 1 || exit 1
+    test "$smoke" = 1 && test "$binary" = 1 || exit 1
+    if test "$exposure" = demand-check; then
+        test "$stock_only" = 1 && test -x local/bin/diagnostic && test ! -e capture || exit 1
+    else
+        test "$(cat capture)" = A1
+    fi
     if [[ "$exposure" = million* || "$exposure" = read-widths || "$exposure" = serial-widths || -n "${nonce:-}" || "$exposure" = sequence || "$exposure" = group-check || "$exposure" = cpu-check ]]; then
         export fixture_rows=1000000 fixture_sum=3500003500000 warm_mb=160
     else

@@ -6,7 +6,7 @@ import tempfile
 import uuid
 
 from . import activity, capture, evidence as e, frozen, isolated, observer, observer_events as ev
-from . import cpu_modes, pressure, quiet, scan_groups, scheduler, slot, visibility, waits
+from . import cpu_modes, pressure, quiet, scan_groups, scheduler, slot, visibility, waits, wait_trace
 
 PROFILES = ("stream", "cold")
 BUFFERS = (2, 4, 8, 16)
@@ -16,7 +16,7 @@ STAGES = (*observer.STOCK, "check", *SWEEPS)
 ROWS = 400000
 
 
-def plans(raw, timed, rows=ROWS, *, io=None):
+def plans(raw, timed, rows=ROWS, *, io=None, diagnostic=None):
     e.require(rows in (ROWS, 1_000_000), "unknown fixture")
     pages = observer.HEAP_PAGES[rows]
     docs = list(visibility.documents(raw))
@@ -36,7 +36,11 @@ def plans(raw, timed, rows=ROWS, *, io=None):
         us = round(doc[0]["Execution Time"]*1000) if timed else None
         e.require(not timed or us > 0, "nonpositive time")
         if io is not None:
-            io.append(waits.sample(node, reads))
+            sample = waits.sample(node, reads)
+            if diagnostic:
+                mode, width = diagnostic
+                sample.update(wait_trace.trace(node, mode, sample["count"], reads, width))
+            io.append(sample)
         result.append((reads, hits, us))
     return result
 
@@ -58,16 +62,16 @@ def widths(groups, profile, width):
 
 
 def member(data, label, method, width, mapping, indices, observed, *, buffers=None, rows=ROWS,
-           stage=None, diagnose_ties=False):
+           stage=None, diagnose_ties=False, mode=None):
     mb = buffers if buffers is not None else (16 if rows == 1_000_000 else 2)
     e.require(buffers is None or (observed and buffers in BUFFERS), "untimed width probe only")
-    concurrency = 1 if stage in ("serial-check", "serial-widths", "wait-check") else 16
+    concurrency = 1 if stage in ("serial-check", "serial-widths", "wait-check", "demand-check") else 16
     config = f"190000|{mb}MB|{concurrency}|off|0|{method}|{width}kB\n"
     e.require(data.pop(label+".settings") == config.encode(), "settings")
     limits = stage in observer.LIMITS
     timed = not limits and not observed and stage not in observer.PRECHECK.values()
-    io = [] if stage == "wait-check" else None
-    scans = plans(data.pop(label+".sql"), timed, rows, io=io)
+    io = [] if stage in ("wait-check", "demand-check") else None
+    scans = plans(data.pop(label+".sql"), timed, rows, io=io, diagnostic=(mode, width) if mode else None)
     pages = observer.HEAP_PAGES[rows]
     groups = ev.parse(data.pop(label+".events"), mapping, width//8)
     e.require(list(groups) == ["prepare", *[f"pass{i}" for i in range(33)], "answer"], "steps")
@@ -94,6 +98,8 @@ def member(data, label, method, width, mapping, indices, observed, *, buffers=No
                exposed=min(profile) >= floor, operations=sum(map(len, groups.values())))
     if io is not None:
         row["io"] = io[1:]
+        if mode:
+            row["mode"] = mode
     if timed:
         row["us"] = sum(s[2] for s in scans[1:])
     if limits or stage in observer.PRECHECK or stage in observer.PRECHECK.values():
@@ -153,7 +159,8 @@ def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=Fals
         result = dict(method=method, width=width, generation=report["generation"])
         if limits or stage in activity.GUARDED:
             result["activity"] = activity.audit(data.pop("activity"), nonce, method, width,
-                                                alternate=limits, reads=stage in observer.READ_CHECKS)
+                                                alternate=limits, reads=stage in observer.READ_CHECKS,
+                                                intervention_run=stage == "demand-check")
         mapping, catalog = {}, report["manifest"]
         for name, source in catalog["mapping"].items():
             _, db, rel = source.split("/")
@@ -173,9 +180,13 @@ def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=Fals
 
         def read(profile, i, side, buffers=None):
             label = f"{profile}-{i}-{side}"
-            size = activity.limit_width(width, i, side, reads=stage in observer.READ_CHECKS) if limits else width
+            size, mode = width, None
+            if stage == "demand-check":
+                size, mode = activity.intervention(width, i, side)
+            elif limits:
+                size = activity.limit_width(width, i, side, reads=stage in observer.READ_CHECKS)
             row = member(data, label, method, size, mapping, indices,
-                         observed, buffers=buffers, rows=rows, stage=stage, diagnose_ties=diagnose_ties)
+                         observed, buffers=buffers, rows=rows, stage=stage, diagnose_ties=diagnose_ties, mode=mode)
             if limits:
                 row["width"] = size
             if stage == "scheduler":
