@@ -1,6 +1,8 @@
 # Included after the verified PostgreSQL packet and a fresh initdb.
 profile=${profile:-cold}
 probe=${probe:-0}
+fixture_rows=${fixture_rows:-1000000}
+[[ "$fixture_rows" = 1000000 || "$fixture_rows" = 2000000 ]]
 mkdir results
 cp builds results/builds
 sql() {
@@ -57,6 +59,7 @@ block() {
 
 member() {
     local id=$1 nonce=$2 mb=$3 width=$4 mode=$5 pair=$6 side=$7
+    local profile=${9:-$profile}
     local -a bind=()
     export SCAN_PLACEMENT=${8:-}
     case "$SCAN_PLACEMENT" in
@@ -70,10 +73,10 @@ member() {
     admit open
     "${bind[@]}" pg_ctl -s -w -l server.log -p "$PWD/local/bin/$SCAN_SERVER" -o "-c listen_addresses='' -k /tmp -c shared_buffers=${mb}MB -c max_connections=100 -c autovacuum=off -c max_parallel_workers_per_gather=0 -c effective_io_concurrency=1 -c io_method=worker -c io_combine_limit=${width}kB" start || { tail server.log >&2; exit 1; }
     if test "$id" = 0; then
-        sql <<'SQL'
+        sql <<SQL
 CREATE EXTENSION pg_buffercache;
 CREATE TABLE fixture(id integer, value integer);
-INSERT INTO fixture SELECT i,i*7 FROM generate_series(1,1000000) AS i;
+INSERT INTO fixture SELECT i,i*7 FROM generate_series(1,$fixture_rows) AS i;
 VACUUM (FREEZE, ANALYZE) fixture;
 CHECKPOINT;
 SQL

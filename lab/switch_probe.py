@@ -74,17 +74,19 @@ done
 """
 
 
-def scan(doc, mode, width, warmup, *, pins=False):
+def scan(doc, mode, width, warmup, *, pins=False, large=False):
+    e.require(not large or (mode == "p" and pins), "large stock only")
+    rows, heap = (2000000, 8850) if large else (1000000, 4425)
     plan = doc[0]["Plan"]
     node, = plan["Plans"]
     pages = node["Shared Read Blocks"]
     e.require(plan["Node Type"] == "Aggregate" and plan["Actual Rows"] == 1
               and node["Node Type"] == "Seq Scan" and node["Relation Name"] == "fixture"
-              and node["Actual Rows"] == 1000000 and node["Actual Loops"] == 1
-              and pages+node["Shared Hit Blocks"] == 4425 and "Execution Time" not in doc[0],
+              and node["Actual Rows"] == rows and node["Actual Loops"] == 1
+              and pages+node["Shared Hit Blocks"] == heap and "Execution Time" not in doc[0],
               "switch probe plan")
     row = waits.sample(node, pages)
-    e.require(warmup or (pages == 4425 and (pins or row["count"] == 1476)), "different cold scan")
+    e.require(warmup or (pages == heap and (pins or row["count"] == 1476)), "different cold scan")
     if mode == "p":
         e.require("Andar IO" not in node and "Andar mode" not in node, "unexpected diagnostic")
         return row

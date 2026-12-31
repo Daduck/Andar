@@ -13,10 +13,17 @@ WIDTHS = (24, 128)
 RESIDENCY = (16, 256)
 CONTRASTS = {"16-128": (16, 128), "32-64": (32, 64)}
 ANSWER = 3500003500000
-AXIS = {"placement": "width", "retained": "width", "fixed": "contrast", "sql": "mb", "cpu": "mb"}
+LARGE = (128, 512)
+AXIS = {"large": "profile", "placement": "width", "retained": "width", "fixed": "contrast", "sql": "mb", "cpu": "mb"}
+
+
+def fixture(large):
+    return (14000007000000, 8850) if large else (ANSWER, 4425)
 
 
 def sql_axes(study):
+    if study == "large":
+        return {p: LARGE for p in ("cold", "stream")}
     if study == "placement":
         return {width: (16,) for width in WIDTHS}
     if study == "fixed":
@@ -27,6 +34,8 @@ def sql_axes(study):
 
 
 def settings(study, axis, value):
+    if study == "large":
+        return value, 128
     if study == "fixed":
         return value, 128
     return (value, axis) if study in ("retained", "placement") else (axis, value)
@@ -62,6 +71,9 @@ def commands(study, nonces):
         for j, (value, mode) in enumerate(sides):
             mb, width = settings(study, fixed, value)
             cmds.append(f"member {len(cmds)} {nonce} {mb} {width} {mode} {i%3} {j}")
+            if study == "large":
+                profile = fixed
+                cmds[-1] += " split "+profile
             if study == "placement":
                 cmds[-1] += " "+step
             for edge in ("open", "begin", "end"):
@@ -77,30 +89,31 @@ def program(cmds):
             "\n".join(cmds)+"\n(cd results && tar -cf - -- *)\n")
 
 
-def timings(raw, expected=None):
+def timings(raw, expected=None, *, large=False):
+    total, heap = fixture(large)
     # Keep the query answer, the psql response time and the next stats row adjacent.
     times = re.findall(rb"^Time: (\d+)\.(\d{3}) ms$", raw, re.M)
     us = [int(a)*1000+int(b) for a, b in times]
     e.require(len(us) == 32 and min(us) > 0, "client times")
     parts = re.split(rb"^Time: \d+\.\d{3} ms\n", raw, flags=re.M)
     start = list(visibility.documents(parts[0]))
-    e.require(len(start) == 4 and start[-1] == ANSWER, "warmup or first answer")
+    e.require(len(start) == 4 and start[-1] == total, "warmup or first answer")
     prev = start[2]
-    reads = expected if expected is not None else [4425]*32
+    reads = expected if expected is not None else [heap]*32
     for part, n in zip(parts[1:], reads, strict=True):
         stats, answer = visibility.documents(part)
-        e.require(answer == ANSWER and len(stats) == len(prev) == 2 and
+        e.require(answer == total and type(n) is int and 0 <= n <= heap and len(stats) == len(prev) == 2 and
                   all(type(n) is int and n >= 0 for n in stats+prev) and
-                  stats == [prev[0]+n, prev[1]+4425-n], "stock answer or heap counters")
+                  stats == [prev[0]+n, prev[1]+heap-n], "stock answer or heap counters")
         prev = stats
     return start[:2], us
 
 
-def member(data, index, mb, width, mode, ref, expected=None, placement=None):
+def member(data, index, mb, width, mode, ref, expected=None, placement=None, *, large=False):
     raw = data.pop(f"{index}.sql")
     sql = mode == "p"
     if sql:
-        docs, times = timings(raw, expected)
+        docs, times = timings(raw, expected, large=large)
     else:
         docs = list(visibility.documents(raw))
         e.require(len(docs) == 35 and docs.pop() == ANSWER, "diagnostic answer")
@@ -109,7 +122,7 @@ def member(data, index, mb, width, mode, ref, expected=None, placement=None):
                           f"{width}kB"], "server settings")
     samples = []
     for doc in docs[1:]:
-        row = switch_probe.scan(doc, mode, width, False, pins=True)
+        row = switch_probe.scan(doc, mode, width, False, pins=True, large=large)
         e.require((row["count"], row["capacity"]) == (ref["count"], ref["capacity"]),
                   "reference counts")
         if not sql:
@@ -208,11 +221,12 @@ def run(root, kind, *, archive=None, host=None):
     ref = root/"reference"
     if archive:
         isolated.prepare(root)
-    retained = kind == "retained"
+    large = kind == "large"
+    retained = kind == "retained" or large
     if retained:
         from . import retention
-        reference = retention.study(ref, archive)
-        e.require(reference["stable"] == list(RESIDENCY), "retained reference")
+        reference = retention.study(ref, archive, large=large)
+        e.require(reference["stable"] == list(LARGE if large else RESIDENCY), "retained reference")
     else:
         reference = memory_probe.study(ref, archive)
     build = pressure.read(root/"build.json")
@@ -224,7 +238,12 @@ def run(root, kind, *, archive=None, host=None):
             if retained:
                 row = next(r for r in reference["profiles"][str(mb)] if r["width"] == width)
                 expected = [4425-32*i for i in range(1, 33)] if mb == 16 else [0]*32
-                e.require(row["reads"] == expected, "retained exposure")
+                if large:
+                    e.require(len(row["reads"]) == 32 and
+                              (min(row["reads"])*4 >= 3*8850 if mb == 128 else max(row["reads"]) == 0),
+                              "large exposure")
+                else:
+                    e.require(row["reads"] == expected, "retained exposure")
                 refs[mb, width] = row["warm"]
                 continue
             rows = [r for order in reference["orders"] for mode in "nh"
@@ -242,6 +261,8 @@ def run(root, kind, *, archive=None, host=None):
         packet = archive.read_bytes()
         e.require(frozen.sha(packet) == memory_probe.PACKET, "capture packet")
         script = ("profile=stream\n" if retained else "")+program(cmds)
+        if large:
+            script = "fixture_rows=2000000\n"+script
         isolated.execute(root, 2048, 900, script, packet, admission=tickets)
         pressure.save(root/"receipt.json", dict(sha256=frozen.sha((root/"output").read_bytes())))
     data = observer.files(root)
@@ -262,8 +283,10 @@ def run(root, kind, *, archive=None, host=None):
         for j, (value, mode) in enumerate(sides):
             mb, width = settings(kind, fixed, value)
             reads = reference["profiles"][str(mb)][0]["reads"] if retained else None
-            row = member(data, 2*len(pairs)+j, mb, width, mode, refs[mb, width], reads,
-                         step if kind == "placement" else None)
+            if large and fixed == "cold":
+                reads = [8850]*32
+            mask = "split" if large else (step if kind == "placement" else None)
+            row = member(data, 2*len(pairs)+j, mb, width, mode, refs[mb, width], reads, mask, large=large)
             if kind == "fixed":
                 row["mb"] = mb
             pair["members"].append(row)

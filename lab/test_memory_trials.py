@@ -60,6 +60,22 @@ class MemoryTrials(unittest.TestCase):
             self.assertEqual(group, dict(drift=[10]*6, median_abs=10,
                                          voluntary=[-1]*6, involuntary=[0]*6))
 
+    def test_large_sql_budgets_and_profiles(self):
+        cmds, keys = trials.commands("large", [f"{i:032x}" for i in range(1, 25)])
+        self.assertEqual(len(keys), 144)
+        self.assertEqual([cmd.split()[-2:] for cmd in cmds[::2]],
+                         [["split", "cold"], ["split", "stream"]]*12)
+        self.assertEqual([int(cmd.split()[3]) for cmd in cmds[24:32]], [128, 512]*2+[512, 128]*2)
+        pairs = []
+        for profile, step, ordinal, sides in trials.schedule("large"):
+            members = [dict(mb=mb, width=128, us=[100 if mb == 128 or profile == "cold" else 60]*32)
+                       for mb, _ in sides]
+            pairs.append(dict(profile=profile, step=step, ordinal=ordinal, members=members))
+        stats = trials.sql_summary(pairs, "large")
+        self.assertEqual(stats, check_memory.compare_sql(pairs, large=True))
+        self.assertFalse(stats["cold"]["qualified_gain"])
+        self.assertTrue(stats["stream"]["qualified_gain"])
+
     def test_retained_schedule_and_noise_gate(self):
         names = [f"{i:032x}" for i in range(1, 25)]
         commands, tickets = trials.commands("retained", names)
