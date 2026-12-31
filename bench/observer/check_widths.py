@@ -12,18 +12,29 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def count(raw, counter, limit, *, overlap=None):
-    """Read the fixed A1 byte offsets directly. Exclude planning, warmup and answer."""
+def count(raw, counter, limit, *, overlap=None, mapped=False):
+    """Read the fixed record offsets directly. Exclude planning, warmup and answer."""
     cursor = 0
     counts = []
     tickets = set()
     pending = {}
     markers = iter(["prepare", *[f"pass{i}" for i in range(33)], "answer"])
     step = None
+    if mapped:
+        require(0 < counter <= 524288 and len(raw) == 64*counter, "mapping length")
     while cursor < len(raw):
-        if raw.startswith(b"STEP ", cursor):
+        if mapped:
+            require(struct.unpack_from("<I", raw, cursor+60)[0] == cursor//64+1, "slot")
+        if mapped and raw.startswith(b"M2\0\0", cursor):
+            step = raw[cursor+4:cursor+60].rstrip(b"\0").decode("ascii")
+            tickets.add(cursor//64+1)
+            end = cursor+63
+        elif not mapped and raw.startswith(b"STEP ", cursor):
             end = raw.index(b"\n", cursor)
             step = raw[cursor+5:end].decode("ascii")
+        else:
+            end = None
+        if end is not None:
             require(not pending and step == next(markers, None), "step order")
             if step.startswith("pass") and step != "pass0":
                 counts.append([0]*limit)
@@ -33,12 +44,13 @@ def count(raw, counter, limit, *, overlap=None):
             continue
         tag = raw[cursor:cursor+4]
         length, status, done, size, ticket = struct.unpack_from("<5I", raw, cursor+44)
-        require(step and tag in (b"A1BA", b"A1EA"), "not a scan record")
+        version = b"A2" if mapped else b"A1"
+        require(step and tag in (version+b"BA", version+b"EA"), "not a scan record")
         require(0 < ticket <= counter and ticket not in tickets, "ticket")
         tickets.add(ticket)
         identity = raw[cursor+4:cursor+20]
         target = raw[cursor+24:cursor+48]
-        if tag == b"A1BA":
+        if tag.endswith(b"BA"):
             require(identity not in pending and not (status or done or size), "begin")
             pending[identity] = target
             if overlap is not None and step.startswith("pass") and step != "pass0":
@@ -65,7 +77,7 @@ def check(root, report, *, overlap=False):
     cells = report["cells"]
     expected = [(m, w) for m in ("sync", "worker") for w in (8, 128)]
     study = json.loads((root/"request.json").read_bytes())["stage"]
-    require(study in ("widths", "million", "read-widths", "serial-widths"), "unknown study")
+    require(study in ("widths", "million", "mapped", "read-widths", "serial-widths"), "unknown study")
     if study in ("read-widths", "serial-widths"):
         expected = [("worker", n) for n in (8, 16, 24, 128)]
     require([(r["method"], r["width"]) for r in cells] == expected, "cells")
@@ -90,7 +102,7 @@ def check(root, report, *, overlap=False):
                     raw = archive.extractfile(label+".events").read()
                     counter, = struct.unpack("<I", archive.extractfile(label+".count").read())
                     samples = [] if overlap else None
-                    rows = count(raw, counter, width//8, overlap=samples)
+                    rows = count(raw, counter, width//8, overlap=samples, mapped=study == "mapped")
                     if overlap:
                         traces[f"{method}-{width}-{mb}-{profile}"] = samples
                     reference = cell["buffers"][str(mb)][profile]

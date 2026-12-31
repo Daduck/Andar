@@ -30,6 +30,21 @@ class CaptureTests(unittest.TestCase):
             ev.parse(ev.decode(self.marker+record(b"B", 1), b"\1\0\0\0")[0],
                      {(1663, 5, 123, 0): (0, 1)}, 1)
 
+    def test_mapped_reservation_and_publication(self):
+        marker = b"M2\0\0cold".ljust(60, b"\0") + (1).to_bytes(4, "little")
+        begin = record(b"B", 2).replace(b"A1", b"A2")
+        end = record(b"E", 3).replace(b"A1", b"A2")
+        raw = marker+begin+end
+        count = (3).to_bytes(4, "little")
+        self.assertEqual(ev.decode_mapped(raw, count), ev.decode(self.marker+self.pair, self.count))
+        for bad in (raw[:-1], marker+end+begin, marker+begin+bytes(64),
+                    raw.replace(b"M2", b"A2"), raw.replace(b"A2", b"A1"),
+                    raw.replace(b"cold", b"c\0ld")):
+            with self.assertRaises(e.Invalid):
+                ev.decode_mapped(bad, count)
+        with self.assertRaises(e.Invalid):
+            ev.decode_mapped(raw, (2).to_bytes(4, "little"))
+
     def test_signed_and_unsigned_fields(self):
         raw = ev.RECORD.pack(b"A1", b"E", b"S", 10, -1, 2**64-1, 10, 1663, 5,
                              2**32-1, 0, 2**31, 1, 4, 0, -5, 1)

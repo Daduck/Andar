@@ -23,7 +23,7 @@ def launch(path, method, width, smoke, packet, *, stock_only=False, binary=False
     e.require((limits or exposure in activity.GUARDED) == (nonce is not None), "activity channel")
     admission = None
     if exposure is not None:
-        e.require(exposure in (*STOCK, "check", "widths", "million", "read-widths", "serial-widths", *LIMITS) and
+        e.require(exposure in (*STOCK, "check", "widths", "million", "mapped", "read-widths", "serial-widths", *LIMITS) and
                   binary and smoke and stock_only == (limits or exposure in STOCK), "exposure stage")
         prelude = f"exposure={exposure}\n"+(HERE/"exposure.sh").read_text()+"\n"
         if limits or exposure in ("scheduler", *PRECHECK, *PRECHECK.values()):

@@ -11,9 +11,10 @@ if test -n "${exposure:-}"; then
     if test "$exposure" = demand-check; then
         test "$stock_only" = 1 && test -x local/bin/diagnostic && test ! -e capture || exit 1
     else
-        test "$(cat capture)" = A1
+        if test "$exposure" = mapped; then test "$(cat capture)" = A2
+        else test "$(cat capture)" = A1; fi
     fi
-    if [[ "$exposure" = million* || "$exposure" = read-widths || "$exposure" = serial-widths || -n "${nonce:-}" || "$exposure" = sequence || "$exposure" = group-check || "$exposure" = cpu-check || "$exposure" = split-check ]]; then
+    if [[ "$exposure" = mapped || "$exposure" = million* || "$exposure" = read-widths || "$exposure" = serial-widths || -n "${nonce:-}" || "$exposure" = sequence || "$exposure" = group-check || "$exposure" = cpu-check || "$exposure" = split-check ]]; then
         export fixture_rows=1000000 fixture_sum=3500003500000 warm_mb=160
     else
         export fixture_rows=400000 fixture_sum=560001400000 warm_mb=64
@@ -42,11 +43,16 @@ sql() { psql -X -v ON_ERROR_STOP=1 -Atq "$@"; }
 start() {
     label=$1
     log="$PWD/$label.log"
+    marker="echo STEP"
     test ! -e "$log"
     if test "$binary" = 1 && test "$2" = observed; then
         export ANDAR_CAPTURE="$PWD/results/$label.events"
         export ANDAR_COUNTER="$PWD/results/$label.count"
         : > "$ANDAR_CAPTURE"
+        if [[ "${exposure:-}" = mapped ]]; then
+            truncate -s 33554432 "$ANDAR_CAPTURE"
+            marker="$PWD/local/bin/mark"
+        fi
         printf '\0\0\0\0' > "$ANDAR_COUNTER"
     fi
     local -a bind=()
@@ -61,12 +67,19 @@ stop() {
     pg_ctl -s -m fast -w stop
     trap - EXIT
     if test -n "${ANDAR_CAPTURE:-}"; then
+        if [[ "${exposure:-}" = mapped ]]; then
+            # All writers have exited. Keep the bounded prefix, including any holes.
+            local count
+            count=$(od -An -tu4 "$ANDAR_COUNTER")
+            (( count > 0 && count <= 524288 ))
+            truncate -s "$((64 * count))" "$ANDAR_CAPTURE"
+        fi
         unset ANDAR_CAPTURE ANDAR_COUNTER
     else
         awk '/^(ANDAR |STEP )/' "$log" > "results/$label.events"
     fi
 }
-step() { echo "STEP $1" >> "$log"; }
+step() { $marker "$1" >> "$log"; }
 start setup postgres 32
 sql -c "CREATE EXTENSION pg_prewarm"
 stop
@@ -81,10 +94,10 @@ if test "$stock_only" = 0; then
             echo "PREPARE probe AS $query;"
             echo "EXPLAIN (FORMAT JSON) EXECUTE probe;"
             for phase in cold warm; do
-                echo "\\! echo STEP $phase >> $log"
+                echo "\\! $marker $phase >> $log"
                 echo "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) EXECUTE probe;"
             done
-            echo "\\! echo STEP answer >> $log"
+            echo "\\! $marker answer >> $log"
             echo "EXECUTE probe;"
         } | sql > "results/$work.sql"
         stop
@@ -148,10 +161,10 @@ elif test "$smoke" = 0; then
             {
                 echo "PREPARE probe AS $scan;"
                 for ((pass=0; pass<=last; pass++)); do
-                    echo "\\! echo STEP pass$pass >> $log"
+                    echo "\\! $marker pass$pass >> $log"
                     echo "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) EXECUTE probe;"
                 done
-                echo "\\! echo STEP answer >> $log"
+                echo "\\! $marker answer >> $log"
                 echo "EXECUTE probe;"
             } | sql > "results/$label.sql"
             stop

@@ -17,7 +17,7 @@ run_exposure() {
             return ;;
         check) pairs=1; sides=1; server=observed; summary=OFF ;;
         widths) pairs=1; sides=1; server=observed; summary=OFF; sizes=(2 4 8 16) ;;
-        million|read-widths|serial-widths) pairs=1; sides=1; server=observed; summary=OFF; sizes=(16) ;;
+        mapped|million|read-widths|serial-widths) pairs=1; sides=1; server=observed; summary=OFF; sizes=(16) ;;
         *) exit 1 ;;
     esac
     if [[ "$exposure" = split-* ]]; then
@@ -57,7 +57,7 @@ scan_block() {
         if test "$profile" = cold && test "$pass" != 0; then
             echo "SELECT 1 / (buffers_skipped = 0)::int FROM pg_buffercache_evict_relation('fixture'::regclass) \g /dev/null"
         fi
-        echo "\! echo STEP pass$pass >> $log"
+        echo "\! $marker pass$pass >> $log"
         echo "EXPLAIN (ANALYZE, BUFFERS, ${io}TIMING OFF, SUMMARY $summary, FORMAT JSON) EXECUTE probe;"
         if [[ -n "${SCAN_HZ:-}" ]] && ((pass%8 == 0)); then
             echo "\! bash scheduler.sh $pass > results/$label.at$pass"
@@ -66,7 +66,7 @@ scan_block() {
     if test "$exposure" = scheduler; then
         echo "\! bash scheduler.sh > results/$label.after"
     fi
-    echo "\! echo STEP answer >> $log"
+    echo "\! $marker answer >> $log"
     echo "EXECUTE probe;"
 }
 
@@ -126,7 +126,7 @@ run_profiles() {
                     if (((i+side)%2)); then width=$((136-first)); fi
                 fi
                 if test -n "${nonce:-}"; then admit_member open; fi
-                if test "$exposure" = widths || test "$exposure" = million ||
+                if test "$exposure" = mapped || test "$exposure" = widths || test "$exposure" = million ||
                     test "$exposure" = read-widths || test "$exposure" = serial-widths; then
                     start "$profile-$mb-$side" "$server" "$mb"
                 else

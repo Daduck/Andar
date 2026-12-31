@@ -37,13 +37,39 @@ def decode(raw, counter):
     return b"".join(lines), total
 
 
-def decode_cell(files):
+def decode_mapped(raw, counter):
+    """Read only quiescent A2 files. Reservations define order, publication proves completion."""
+    total = int.from_bytes(counter, "little")
+    e.require(len(counter) == 4 and 0 < total <= 1 << 19 and
+              len(raw) == total*RECORD.size, "mapped count")
+    result = bytearray()
+    events = 0
+    for i in range(total):
+        pos = i*RECORD.size
+        tag, phase, kind, *fields, ticket = RECORD.unpack_from(raw, pos)
+        e.require(ticket == i+1, "unpublished or misplaced slot")
+        if tag == b"M2":
+            name = raw[pos+4:pos+60].rstrip(b"\0")
+            e.require(phase == kind == b"\0" and 0 < len(name) <= 24 and name.isalnum(),
+                      "mapped step")
+            result.extend(b"STEP "+name+b"\n")
+        else:
+            e.require(tag == b"A2" and phase in (b"B", b"F", b"E")
+                      and kind in (b"S", b"A", b"P"), "mapped format")
+            result.extend(b"ANDAR "+phase+b" "+kind+b" "+" ".join(map(str, fields)).encode()+b"\n")
+            events += 1
+    e.require(events > 0, "empty mapped capture")
+    return bytes(result), events
+
+
+def decode_cell(files, *, mapped=False):
+    decode_file = decode_mapped if mapped else decode
     total = 0
     for path in list(files):
         if path.endswith(".events") and path != "setup.events":
             counter = path.removesuffix(".events")+".count"
             e.require(counter in files, "missing counter")
-            files[path], count = decode(files[path], files.pop(counter))
+            files[path], count = decode_file(files[path], files.pop(counter))
             total += count
     return total
 

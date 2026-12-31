@@ -10,7 +10,7 @@ from . import cpu_modes, pressure, quiet, scan_groups, scheduler, slot, visibili
 
 PROFILES = ("stream", "cold")
 BUFFERS = (2, 4, 8, 16)
-SWEEPS = {"widths": BUFFERS, "million": (16,), "read-widths": (16,), "serial-widths": (16,)}
+SWEEPS = {"mapped": (16,), "widths": BUFFERS, "million": (16,), "read-widths": (16,), "serial-widths": (16,)}
 READ_CELLS = [("worker", size) for size in (8, 16, 24, 128)]
 STAGES = (*observer.STOCK, "check", *SWEEPS)
 ROWS = 400000
@@ -147,12 +147,15 @@ def cell(path, method, width, builds, stage, nonce=None, *, diagnose_growth=Fals
          diagnose_ties=False):
     data = observer.files(path)
     limits = stage in observer.LIMITS
-    rows = 1_000_000 if stage in (*observer.LIMITS, "read-widths", "serial-widths", "million",
+    rows = 1_000_000 if stage in (*observer.LIMITS, "read-widths", "serial-widths", "million", "mapped",
                                   "million-stock", "sequence", *observer.PRECHECK.values(), *activity.GUARDED) else ROWS
     observed = not limits and stage not in observer.STOCK
     e.require(data.pop("stage") == (stage+"\n").encode() and
               data["builds"].decode().splitlines() == builds, "stage or build")
-    count = ev.decode_cell(data) if observed else 0
+    count = ev.decode_cell(data, mapped=stage == "mapped") if observed else 0
+    if stage == "mapped":
+        e.require(len(builds) == 3 and builds[2].endswith("  local/bin/mark"), "mapped marker")
+        data["builds"] = b"".join(data["builds"].splitlines(keepends=True)[:2])
     with tempfile.TemporaryDirectory() as tmp:
         scratch = Path(tmp)
         archive = scratch/"output"
@@ -309,6 +312,11 @@ def study(root, prior, stage, archive=None, *, widths_root=None, groups_root=Non
         identity["nonce"] = uuid.uuid4().hex if archive else pressure.read(root/"request.json")["nonce"]
     ref = pressure.read(prior/"request.json")
     candidate = ref["candidate"]
+    if stage == "mapped":
+        candidate = (capture.inspect_packet(archive.read_bytes(), ref["candidate"], mapped=True)
+                     if archive else pressure.read(root/"request.json")["candidate"])
+        e.require(candidate["builds"][0] == ref["candidate"]["builds"][0] and
+                  candidate["builds"][1] != ref["candidate"]["builds"][1], "mapped identity")
     e.require(ref["build"] == pressure.read(prior/"build.json") and
               ref["build"]["image"] == pressure.IMAGE, "reference")
     if groups_root is not None:
@@ -317,7 +325,7 @@ def study(root, prior, stage, archive=None, *, widths_root=None, groups_root=Non
         identity["group_report"] = e.digest(check)
     if archive:
         packet = archive.read_bytes()
-        e.require(capture.inspect_packet(packet, ref["original"]) == candidate, "changed packet")
+        e.require(capture.inspect_packet(packet, ref["original"], mapped=stage == "mapped") == candidate, "changed packet")
         build = isolated.prepare(root)
         if guarded or stage in observer.PRECHECK.values():
             e.require(build == pressure.read(widths_root/"build.json"), "different width environment")

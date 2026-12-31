@@ -7,15 +7,18 @@ import tarfile
 from . import evidence as e, frozen, isolated, observer, pressure, quiet, slot
 
 
-def inspect_packet(packet, prior):
+def inspect_packet(packet, prior, *, mapped=False):
     with tarfile.open(fileobj=io.BytesIO(packet), mode="r:") as archive:
         files = archive.getnames()
-        for name in ("capture", "builds", "local/bin/postgres", "local/bin/observed"):
+        paths = ["local/bin/postgres", "local/bin/observed"]
+        if mapped:
+            paths.append("local/bin/mark")
+        for name in ("capture", "builds", *paths):
             e.require(files.count(name) == 1 and archive.getmember(name).isreg(), "build entry")
-        e.require(archive.extractfile("capture").read() == b"A1\n", "binary tag")
+        e.require(archive.extractfile("capture").read() == (b"A2\n" if mapped else b"A1\n"), "binary tag")
         lines = archive.extractfile("builds").read().decode("ascii").splitlines()
         expected = [frozen.sha(archive.extractfile(path).read())+"  "+path
-                    for path in ("local/bin/postgres", "local/bin/observed")]
+                    for path in paths]
         e.require(lines == expected and lines[0] == prior["builds"][0]
                   and lines[1][:64] not in {line[:64] for line in prior["builds"]}, "binary builds")
     return dict(packet=frozen.sha(packet), builds=lines)
