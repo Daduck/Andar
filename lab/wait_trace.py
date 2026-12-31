@@ -68,6 +68,8 @@ tar xf -
 sha256sum --check builds >&2
 export PATH="$PWD/local/bin:$PATH" LD_LIBRARY_PATH="$PWD/local/lib" PGDATA="$PWD/db" PGHOST=/tmp
 initdb --auth=trust --no-sync >/dev/null
+export SCAN_SERVER=diagnostic SCAN_HZ=100 SCAN_FENCE=1 SCAN_MODES=1 SCAN_READS=1
+test "$(getconf CLK_TCK)" = "$SCAN_HZ"
 for mode in r s; do
     export ANDAR_WAIT=$mode
     if test "$mode" = s; then export ANDAR_SLOW_WORKER=1; fi
@@ -84,7 +86,13 @@ SQL
 SELECT 1 / (buffers_skipped = 0)::int FROM pg_buffercache_evict_relation('fixture'::regclass) \g /dev/null
 EXPLAIN (ANALYZE, BUFFERS, IO, TIMING OFF, SUMMARY OFF, FORMAT JSON) SELECT sum(i) FROM fixture;
 SELECT sum(i) FROM fixture;
+SELECT pg_backend_pid() AS scan_pid \gset
+\setenv SCAN_PID :scan_pid
+\! bash scheduler.sh 0 > census
 SQL
+    grep -q '^boundary 0 100 ' census
+    test "$(grep -c '^worker ' census)" -ge 2
+    test "$(grep -c '^backend ' census)" = 1
     pg_ctl -s -w -m fast stop
 done
 """
@@ -96,7 +104,8 @@ def calibrate(root, archive=None):
         info = packet_info(packet)
         isolated.prepare(root)
         pressure.save(root/"request.json", info)
-        isolated.execute(root, 512, 120, SCRIPT, packet)
+        census = (e.ROOT/"bench/observer/scheduler.sh").read_text()
+        isolated.execute(root, 512, 120, "cat >scheduler.sh <<'END'\n"+census+"\nEND\n"+SCRIPT, packet)
     return dict(build=pressure.read(root/"build.json"), binary=pressure.read(root/"request.json"),
                 controls=controls((root/"output").read_bytes()))
 

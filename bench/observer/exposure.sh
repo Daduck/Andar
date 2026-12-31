@@ -106,6 +106,7 @@ run_profiles() {
             for ((side=0; side<sides; side++)); do
                 if test "$exposure" = demand-check; then
                     server=diagnostic
+                    export SCAN_SERVER=diagnostic
                     scan_concurrency=1
                     index=$((2*i+side))
                     if test "$first" = 128; then index=$((5-index)); fi
@@ -129,6 +130,11 @@ run_profiles() {
                 step prepare
                 if test -n "${nonce:-}"; then admit_member begin; fi
                 scan_block | sql > "results/$label.sql"
+                if test "$exposure" = demand-check; then
+                    for edge in 0 8 16 24 32; do
+                        grep -q "^boundary $edge $SCAN_HZ " "results/$label.at$edge"
+                    done
+                fi
                 if test -n "${nonce:-}"; then admit_member end; fi
                 stop
             done

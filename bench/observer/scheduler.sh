@@ -1,5 +1,7 @@
 # Invoked by the same psql session on both sides of the 32-scan block.
 set -euo pipefail
+server=${SCAN_SERVER:-postgres}
+[[ "$server" = postgres || "$server" = diagnostic ]]
 read -r uptime _ < /proc/uptime
 while read -r name value; do
     case "$name" in
@@ -14,7 +16,10 @@ task() {
     local role=$1 pid=$2 run wait slices
     local -a fields
     read -ra fields < "/proc/$pid/stat"
-    test "${fields[1]}" = '(postgres)'
+    test "${fields[1]}" = "($server)"
+    if test "$server" = diagnostic; then
+        test "/proc/$pid/exe" -ef "$PWD/local/bin/diagnostic"
+    fi
     if [[ "${confirm:-}" = 1 ]]; then
         echo "verify $role $pid ${fields[3]} ${fields[21]}"
         return
@@ -47,7 +52,7 @@ task() {
 enumerate_tasks() {
     task backend "$SCAN_PID"
     for dir in /proc/[0-9]*; do
-        if [[ -r "$dir/comm" && $(<"$dir/comm") = postgres ]]; then
+        if [[ -r "$dir/comm" && $(<"$dir/comm") = "$server" ]]; then
             IFS= read -r -d '' name < "$dir/cmdline" || true
             if [[ "$name" = "postgres: io worker "* ]]; then
                 task worker "${dir##*/}"
