@@ -73,7 +73,12 @@ for mode in r s; do
     if test "$mode" = s; then export ANDAR_SLOW_WORKER=1; fi
     pg_ctl -s -w -l server.log -p "$PWD/local/bin/diagnostic" -o "-c listen_addresses='' -k /tmp -c shared_buffers=16MB -c autovacuum=off -c max_parallel_workers_per_gather=0 -c effective_io_concurrency=1 -c io_method=worker -c io_combine_limit=24kB" start
     if test "$mode" = r; then
-        psql -X -v ON_ERROR_STOP=1 -Atq postgres -c 'create extension pg_buffercache; create table fixture as select i from generate_series(1,20000) as i; checkpoint;'
+        psql -X -v ON_ERROR_STOP=1 -Atq postgres <<'SQL'
+CREATE EXTENSION pg_buffercache;
+CREATE TABLE fixture AS SELECT i FROM generate_series(1,20000) AS i;
+VACUUM (FREEZE, ANALYZE) fixture;
+CHECKPOINT;
+SQL
     fi
     psql -X -v ON_ERROR_STOP=1 -Atq postgres <<'SQL'
 SELECT 1 / (buffers_skipped = 0)::int FROM pg_buffercache_evict_relation('fixture'::regclass) \g /dev/null
