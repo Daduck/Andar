@@ -81,3 +81,16 @@ Its SHA-256 is `6442e79eecda052ca65e92aae75f925906c4b22803c56000bc48281ed3f231ee
 Use `lab.range_cost --fixed --forward` with the additional verified
 7b.2 report and recount as `qualified.json` and `qualified-check.json`.
 Supply `--relay runs/relay` only at capture. Replay without the executable.
+
+## Interrupted series
+
+Revision `3a0acf5` passed the untimed checks. After 72 members,
+the host rejected the opening request of the first worker 128 KiB
+member as busy. The transcript contained 216 clear receipts and
+one refusal, with 987 samples and a largest gap of 296 ms.
+The controller verified all eight completed journal hashes and
+the partial bundle
+`2406601a1aaba080e533f6ad499fb43fe3ba8d909c48aa5ad6e641eac2506ff7`.
+There was no pending report. Exclude the entire series. Use the
+one allowed replacement from the first prerequisite with the
+identical code, packet and supervision.
