@@ -1,0 +1,53 @@
+import json
+import unittest
+
+from . import evidence, memory_probe, memory_trials as trials
+
+
+class MemoryTrials(unittest.TestCase):
+    def test_schedule_and_receipts(self):
+        for kind in ("cpu", "sql"):
+            schedule = list(trials.schedule(kind))
+            self.assertEqual(len(schedule), 24)
+            names = [f"{i:032x}" for i in range(1, 25)]
+            commands, tickets = trials.commands(kind, names)
+            self.assertEqual((len(commands), len(set(tickets))), (48, 144))
+            with self.assertRaises(evidence.Invalid):
+                trials.commands(kind, [names[0]]*24)
+            self.assertEqual([x[0] for x in schedule], [16, 128]*12)
+            if kind == "sql":
+                self.assertTrue(all(x[3][0] == x[3][1] for x in schedule[:12]))
+            for a, b in zip(schedule[12:14], schedule[14:16]):
+                self.assertEqual(a[3], b[3][::-1])
+
+    def test_query_counters_and_units(self):
+        data = ["[]", "[]", "[5000,9]"]
+        for i in range(32):
+            data += [str(trials.ANSWER), "Time: 53.026 ms", json.dumps([5000+(i+1)*4425, 9])]
+        raw = ("\n".join(data+[str(trials.ANSWER)])+"\n").encode()
+        self.assertEqual(trials.timings(raw)[1], [53026]*32)
+        for old, new in ((b"9425", b"9424"), (b"[5000,9]", b"[5000,8]"),
+                         (b"3500003500000", b"1"), (b"53.026", b"0.000")):
+            with self.assertRaises(evidence.Invalid):
+                trials.timings(raw.replace(old, new, 1))
+
+    def test_noise_rejects_a_gain_without_dropping_it(self):
+        pairs = []
+        for mb, step, ordinal, sides in trials.schedule("sql"):
+            members = [dict(us=[10000 if w == 24 else 8000]*32) for w, _ in sides]
+            pairs.append(dict(mb=mb, step=step, ordinal=ordinal, members=members))
+        for us, expected in ((10500, True), (10501, False)):
+            pairs[0]["members"][1]["us"] = [us]*32
+            s = trials.sql_summary(pairs)
+            self.assertEqual(s["16"]["qualified_gain"], expected)
+            self.assertTrue(s["128"]["qualified_gain"])
+            self.assertEqual(s["16"]["improvement"], [20]*6)
+
+    def test_resident_must_have_zero_reads(self):
+        node = {"Node Type": "Seq Scan", "Relation Name": "fixture", "Actual Rows": 1000000,
+                "Actual Loops": 1, "Shared Read Blocks": 0, "Shared Hit Blocks": 4425}
+        doc = [{"Plan": {"Node Type": "Aggregate", "Actual Rows": 1, "Plans": [node]}}]
+        memory_probe.resident(doc)
+        node["Shared Read Blocks"] = 1
+        with self.assertRaises(evidence.Invalid):
+            memory_probe.resident(doc)
