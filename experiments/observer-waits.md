@@ -43,6 +43,18 @@ decision can race with completion. It cannot count actual sleeps,
 wakeups or device operations. Check that distinction independently
 before interpreting the mechanism.
 
+### Independent run after an interrupted capture
+
+The first native run at `e147fae` aborted at host receipt 114 of
+144. The host reported a competing process during a stock member.
+The guard records a class, so the exact process is unknown. Preserve
+the entire attempt as rejected, including the first 113 clear
+receipts. No pair selection, inference or reuse of measurements.
+Before inspecting any CPU differences, register one independent run
+of the same revision, inputs, thresholds and budgets with a new boot
+and new journals. Keep the two attempts separate. If the second
+capture fails, report it as inconclusive.
+
 ## Separate diagnostic before capture
 
 Use the same pinned source, compiler options and worker method
