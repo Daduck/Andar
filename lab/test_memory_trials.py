@@ -2,6 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 
+from bench.observer import check_memory
 from . import evidence, memory_probe, memory_trials as trials
 
 
@@ -45,14 +46,36 @@ class MemoryTrials(unittest.TestCase):
     def test_noise_rejects_a_gain_without_dropping_it(self):
         pairs = []
         for mb, step, ordinal, sides in trials.schedule("sql"):
-            members = [dict(us=[10000 if w == 24 else 8000]*32) for w, _ in sides]
+            members = [dict(width=w, us=[10000 if w == 24 else 8000]*32) for w, _ in sides]
             pairs.append(dict(mb=mb, step=step, ordinal=ordinal, members=members))
         for us, expected in ((10500, True), (10501, False)):
             pairs[0]["members"][1]["us"] = [us]*32
             s = trials.sql_summary(pairs)
+            self.assertEqual(s, check_memory.compare_sql(pairs))
             self.assertEqual(s["16"]["qualified_gain"], expected)
             self.assertTrue(s["128"]["qualified_gain"])
             self.assertEqual(s["16"]["improvement"], [20]*6)
+
+    def test_cpu_criterion_has_a_specificity_control(self):
+        pairs = []
+        for mb, step, ordinal, sides in trials.schedule("cpu"):
+            members = []
+            for width, mode in sides:
+                treated = mode == "h" and (mb, width) != (16, 128)
+                members.append(dict(mode=mode, io=[dict(count=1, ahead=int(not treated),
+                                                        flags=[61 if treated else 0],
+                                                        waits=int(treated), distance=1)]*32,
+                                    groups=[dict(births=[], workers=[], throttles=0,
+                                                 backend=dict(cpu_ns=105 if treated else 100,
+                                                              user_ticks=0, kernel_ticks=0, calls=0,
+                                                              returned=0, voluntary=1, involuntary=0))]*4))
+            pairs.append(dict(mb=mb, step=step, ordinal=ordinal, members=members))
+        self.assertTrue(all(trials.cpu_summary(pairs)["passed"].values()))
+        for i in (0, 2):
+            for m in pairs[i]["members"]:
+                for g in m["groups"]:
+                    g["backend"]["cpu_ns"] = 100
+        self.assertFalse(trials.cpu_summary(pairs)["passed"]["16-24"])
 
     def test_resident_must_have_zero_reads(self):
         node = {"Node Type": "Seq Scan", "Relation Name": "fixture", "Actual Rows": 1000000,
