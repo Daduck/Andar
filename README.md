@@ -74,6 +74,15 @@ hits. The median reduction was 31.89%. Identical runs varied by up
 to 7.81%, above the 5% limit. All six SQL comparisons remain
 inconclusive. No AndarDB speedup or observer cost claim follows.
 
+With [separate virtual CPUs](experiments/observer-placement.md#split-stock-result)
+for the backend and I/O workers, all 24 stock observer controls met
+the 5% limit. On a [two-million-row fixture](experiments/observer-placement.md#two-million-rows)
+the stock query used 15.56% less time at the median with 512 instead
+of 128 MiB of shared buffers when pages stayed resident. The forced
+eviction comparison was inconclusive. The [frozen reader](experiments/observer-transport.md#frozen-replay-result)
+matched 1,202,584 pages across a private process boundary. PostgreSQL
+still serves every live request.
+
 The [5b model](experiments/object-results.md) compared 10, 100 and 1,000
 databases. At 100 databases one strategy saved 36.61% against point reads
 but increased the worst measurable database's p99 by 38.75% against

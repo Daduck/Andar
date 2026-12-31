@@ -71,9 +71,9 @@ and next check here when evidence changes.
 | Storage | 7a | Verified | Read frozen pages byte for byte |
 | Storage | 7b | Verified | Trace coverage passed, timing failed |
 | Storage | 7b.1 | Verified | Binary replay passed. Five of twelve stock pairs failed |
-| Storage | 7b.2 | Open | [Larger shared buffers changed read submission](experiments/observer-memory.md#cpu-result). All six SQL comparisons failed the noise check. Test scheduling effects on identical runs before assessing recording cost |
-| Storage | 7c | Blocked | Qualify a cheaper observer before forwarding |
-| Storage | 7d–e | Planned | Shadow reads and review |
+| Storage | 7b.2 | Open | [All 24 split controls passed](experiments/observer-placement.md#split-stock-result). Assess [mapped observer cost](experiments/observer-cost.md) against the unchanged thresholds |
+| Storage | 7c | Blocked | Require qualified observation and a separate adapter decision before forwarding |
+| Storage | 7d–e | Planned | [Offline range replay verified](experiments/observer-transport.md#frozen-replay-result). Live shadow reads and review remain open |
 | Platform | E1–3 | Verified | Local recovery and private pool |
 | Platform | E4–5 | Verified | Bounded search and replication |
 | Platform | E6 | Verified | Sustained campaigns |

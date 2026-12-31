@@ -287,12 +287,20 @@ and diagnosis. The performance target remains unresolved across depths.
       every eight-scan group, including [the early outliers](experiments/observer-waits.md#the-exception).
       Predeclare how to test scheduler effects without dropping pairs.
       Distinguish actual wakeups from signals before claiming exact counts.
-- [ ] Test whether stock A/A drift follows the number of voluntary
-      switches at 24 KiB. Predeclare the comparison and keep the
-      128 KiB control, all 32 scans, the 5% rule and host checks.
-      Separate schedule changes from cache residency. Keep forwarding
-      on hold under
-      [0016](docs/decisions/0016-range-observer.md).
+- [x] [Compare CPU placement](experiments/observer-placement.md#placement-result).
+      The slower 24 KiB member made more voluntary switches in all
+      twelve pairs. Only 128 KiB passed the placement criterion.
+- [x] [Recheck the four stock cells](experiments/observer-placement.md#split-stock-result)
+      with split placement. All 24 pairs passed, including the first
+      eight scans. Keep the 5% threshold and record new workers.
+- [x] [Double the fixture](experiments/observer-placement.md#two-million-rows).
+      Retained 512 MiB passed against 128 MiB. Keep the cold result
+      inconclusive and retain its first eight scans.
+- [x] [Verify bounded A2 capture](experiments/observer-placement.md#mapped-correctness-result)
+      and [compare frozen ranges over a private stream](experiments/observer-transport.md#frozen-replay-result).
+- [ ] [Measure mapped capture cost](experiments/observer-cost.md) under
+      split placement. Require every control, coverage and cost threshold
+      under [0016](docs/decisions/0016-range-observer.md).
 
 ## Conditional on evidence
 

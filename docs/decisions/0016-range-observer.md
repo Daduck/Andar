@@ -137,6 +137,17 @@ one identical-setting pair. [Later scans](../../experiments/observer-memory.md#d
 still showed substantial drift. Keep the full block and the 5% rule.
 Do not infer a production memory setting or authorize forwarding.
 
+The [split guest](../../experiments/observer-placement.md#split-stock-result)
+qualified one specific stock matrix for [A2 timing](../../experiments/observer-cost.md).
+The [larger fixture](../../experiments/observer-placement.md#two-million-rows)
+passed the retained comparison only. Keep the virtual CPU masks and
+host checks as part of the workload. Do not generalize the noise bound
+to other workloads or discard an early outlier. A2 uses reservation
+order with separate publication checks after shutdown.
+[Offline byte comparisons](../../experiments/observer-transport.md#frozen-replay-result)
+exercise a separate reader against a clean export. Only comparison
+with bytes actually supplied by PostgreSQL can establish live coverage.
+
 * Backend counters and resident sets miss identities, ordering or
   outcomes. One record at submission cannot distinguish a successful
   read from a short completion, error or cancellation.
