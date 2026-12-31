@@ -70,7 +70,7 @@ start() {
     if test -n "${ANDAR_CAPTURE:-}"; then log=$ANDAR_CAPTURE; fi
 }
 stop() {
-    if [[ -n "${relay_size:-}" && -n "${ANDAR_CAPTURE:-}" ]]; then stop_relay; fi
+    if [[ -n "${relay_size:-}" && -n "${relay_pid:-}" ]]; then stop_relay; fi
     pg_ctl -s -m fast -w stop
     trap - EXIT
     if test -n "${ANDAR_CAPTURE:-}"; then

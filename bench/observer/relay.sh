@@ -13,10 +13,11 @@ start_relay() {
 }
 
 stop_relay() {
-    : > "$relay_done"
+    if test "${relay_expected:-0}" = 0; then : > "$relay_done"; fi
     local status=0
     wait "$relay_pid" || status=$?
     echo "$status" > "results/$label.exit"
+    relay_pid=""
     test "$status" = "${relay_expected:-0}"
 }
 
@@ -32,6 +33,9 @@ relay_controls() {
         start "$relay_mode" observed 16
         step first
         sql -c "$scan" > "results/$label.sql"
+        if test "$relay_expected" != 0; then
+            stop_relay
+        fi
         step retry
         sql -c "$scan" >> "results/$label.sql"
         stop

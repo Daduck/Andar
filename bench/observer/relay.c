@@ -112,6 +112,13 @@ int main(int argc, char **argv)
         if (finishing && sent == high)
             break;
 
+        if (!finishing && sent < high && high-sent < BATCH) {
+            Ns age = t-seen[sent];
+            if (age < 1000000ULL) {
+                usleep((1000000ULL-age+999)/1000);
+                continue;
+            }
+        }
         unsigned end = sent;
         while (end < high && end-sent < BATCH && load(&slots[end][15]) == end+1)
             end++;

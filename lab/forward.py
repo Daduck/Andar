@@ -4,7 +4,7 @@ from pathlib import Path
 
 from . import evidence as e, frozen, observer, observer_events as ev
 
-RELAY = "c397b624da4eb5e5ee1a42016a093a91c6931f08d0715628a3becd89d5f6cf41"
+RELAY = "6442e79eecda052ca65e92aae75f925906c4b22803c56000bc48281ed3f231ee"
 OUTCOMES = {"refuse": 10, "exit": 11, "corrupt": 12, "delay": 0}
 
 
