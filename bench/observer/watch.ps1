@@ -1,7 +1,8 @@
 # Windows host end of guarded-stock. Run inside the existing idle supervisor.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][string]$ActivityScript,
+    [Parameter(Mandatory,ParameterSetName='Remote')][string]$ActivityScript,
+    [Parameter(Mandatory,ParameterSetName='Controller')][string]$ControllerLog,
     [Parameter(Mandatory)][ValidateRange(1,1440)][int]$IdleMinutes,
     [Parameter(Mandatory)][string]$Journal,
     [Parameter(Mandatory)][string]$FilePath,
@@ -10,7 +11,12 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-. $ActivityScript
+if ($ControllerLog) {
+    . "$PSScriptRoot/controller.ps1"
+    Initialize-ControllerLoad $ControllerLog
+} else {
+    . $ActivityScript
+}
 Add-Type -TypeDefinition @"
 using System.Runtime.InteropServices;
 public static class HostClock {
@@ -29,6 +35,9 @@ function Read-HostSample {
         $other = @(Get-Process | Where-Object {
             $_.Id -ne $ChildId -and $_.ProcessName -in $competing
         })
+        if ($ControllerLog) {
+            $other = @($other | Where-Object { !(Test-ControllerHelper $_ $ChildId) })
+        }
         if ($null -eq $seconds -or $seconds -lt 0 -or
             ![HostClock]::GetSystemTimes([ref]$idle,[ref]$kernel,[ref]$user)) { throw 'unavailable' }
         $state = if ($seconds -lt 60*$IdleMinutes) {'active'} elseif ($other.Count) {'busy'} else {'clear'}
@@ -88,6 +97,10 @@ try {
         $cpu = if ($total -gt 0) {
             [int][Math]::Round(100*(1-($sample.idle-$initial.idle)/$total))
         } else { 0 }
+        # A pipe-only probe can finish within one Windows accounting tick.
+        if ($ControllerLog -and !$Probe -and $key.EndsWith(':end') -and ($cpu -gt 40 -or $total -le 0)) {
+            $state = 'busy'
+        }
         $line = "$key $state $count $gap $($now-$start) $cpu"
         $log.WriteLine($line)
         $child.StandardInput.WriteLine($line)
@@ -100,6 +113,7 @@ try {
     if ($seen -ne 144 -or $state -ne 'clear') { throw 'Incomplete or rejected host evidence' }
 } finally {
     $log.Dispose()
+    if ($ControllerLog) { $script:helperLog.Dispose() }
     if ($child) {
         $child.StandardInput.Close()
         if (!$child.HasExited -and !$child.WaitForExit(5000)) { $child.Kill() }

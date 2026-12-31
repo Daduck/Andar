@@ -91,6 +91,29 @@ print('archive')
                 activity.diagnose(host)
 
     @unittest.skipUnless(os.name == "nt", "Windows host process")
+    def test_controller_rejects_reuse_and_busy_helpers(self):
+        project = Path(__file__).resolve().parents[1]
+        script = """
+$ErrorActionPreference = 'Stop'
+. ./bench/observer/controller.ps1
+$script:helperLog = [IO.StringWriter]::new()
+$script:helpers = @{17=@{role='example';born=1;first=0;previous=0}}
+$p = [pscustomobject]@{Id=17;ProcessName='python';StartTime=1;CPU=0.01}
+if (!(Test-ControllerHelper $p 0)) {throw 'quiet'}
+$p.CPU=0.08
+if (Test-ControllerHelper $p 0) {throw 'burst'}
+$p.StartTime=2
+if (Test-ControllerHelper $p 0) {throw 'reuse'}
+$p.StartTime=1
+$p.CPU=0.05
+if (Test-ControllerHelper $p 0) {throw 'regression'}
+$p.Id=18
+if (Test-ControllerHelper $p 0) {throw 'new process'}
+"""
+        subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+                       cwd=project, check=True, timeout=30)
+
+    @unittest.skipUnless(os.name == "nt", "Windows host process")
     def test_windows_probe_round_trip(self):
         project = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as folder:

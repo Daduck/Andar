@@ -55,6 +55,29 @@ of the same revision, inputs, thresholds and budgets with a new boot
 and new journals. Keep the two attempts separate. If the second
 capture fails, report it as inconclusive.
 
+The second guest capture aborted on receipt 18 of 144. A runner
+was active when inspected. The native guest result is **inconclusive**.
+Both partial archives and host logs are retained, with no CPU claims.
+
+### Separate desktop replication
+
+On the Windows controller use one fresh isolated local Docker study
+with the native protocol above, including the same primary rule and
+same-boot reference. The desktop has other running containers.
+Retain this as a separate diagnostic stratum with no raw timing or
+CPU comparisons across machines. The registered guest result stays
+inconclusive. No retries or pooling with partial evidence.
+
+Use the shared Windows/WSL slot, the original receipt order and
+500 ms sample gap bound. Reject new competing jobs. Identify the
+controller's existing dashboard, telemetry and export processes by
+command and creation time, and the slot helper by parent and command.
+Limit each identified process to 50 ms CPU per sample interval and
+two seconds total during supervision. Reject unknown processes in
+the monitored classes, user input, missing counters or over 40%
+aggregate CPU across any measured scan block. Preserve the local
+supervision log. No changes to worker admission or CI.
+
 ## Separate diagnostic before capture
 
 Use the same pinned source, compiler options and worker method
