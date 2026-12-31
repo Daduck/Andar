@@ -20,13 +20,20 @@ def script(pins, connections=False):
         order = ["16-"+name for name in CONNECTION_ORDER]
     else:
         order = PIN_ORDER if pins else ["16-"+name for name in ORDER]
+    return cold_script(order, 8 if pins or connections else 32)
+
+
+def cold_script(order, scans, *, prewarm=False):
     schedule = " ".join(order+order[::-1])
-    return wait_trace.INIT + f"scans={8 if pins or connections else 32}\nfor entry in {schedule}" + r"""; do
+    return wait_trace.INIT + f"prewarm={int(prewarm)}\nscans={scans}\nfor entry in {schedule}" + r"""; do
     mb=${entry%%-*}
     index=${entry#*-}
     setting=""
     column=""
-    if [[ "$index" = *-* ]]; then
+    if ((prewarm)); then
+        setting="-c max_connections=100"
+        column=", current_setting('max_connections')"
+    elif [[ "$index" = *-* ]]; then
         setting="-c max_connections=${index%-*}"
         column=", current_setting('max_connections')"
         index=${index#*-}
@@ -44,6 +51,7 @@ INSERT INTO fixture SELECT i,i*7 FROM generate_series(1,1000000) AS i;
 VACUUM (FREEZE, ANALYZE) fixture;
 CHECKPOINT;
 SQL
+        if ((prewarm)); then psql -X -v ON_ERROR_STOP=1 -Atq postgres -c 'CREATE EXTENSION pg_prewarm'; fi
         ready=1
     fi
     {
@@ -55,6 +63,10 @@ SQL
             fi
             echo 'EXPLAIN (ANALYZE, BUFFERS, IO, TIMING OFF, SUMMARY OFF, FORMAT JSON) EXECUTE probe;'
         done
+        if ((prewarm && mb >= 64)); then
+            echo "SELECT pg_prewarm('fixture');"
+            echo 'EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, SUMMARY OFF, FORMAT JSON) EXECUTE probe;'
+        fi
         echo 'EXECUTE probe;'
     } | psql -X -v ON_ERROR_STOP=1 -Atq postgres
     pg_ctl -s -w -m fast stop
