@@ -181,3 +181,15 @@ at least 75% read exposure, 256 MiB becomes fully resident and
 profiles to match in both orders and at both limits before using
 a given size for a stock timing comparison. Keep mismatches.
 Use one controller container, two CPUs, 2 GiB and 900 seconds.
+
+### Independent capture after competing work
+
+The first stock SQL attempt at `bf94791` was interrupted by a busy
+host on receipt 141 of 144. A runner was active on inspection.
+The supervisor stopped the run. Retain the archive as rejected.
+No inspection of partial timings, pair reuse or pooling. Before
+evaluating any timing results, allow one independent stock capture
+with the same frozen revision, schedule and limits on a new guest
+boot. If the CPU run also encounters competing work, apply the
+same limit of one independent full capture after the interruption.
+Never repeat a completed series for unfavorable noise or effects.
