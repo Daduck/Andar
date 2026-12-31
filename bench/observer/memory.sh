@@ -21,6 +21,9 @@ admit() {
 block() {
     echo 'SELECT pg_backend_pid() AS scan_pid \gset'
     echo '\setenv SCAN_PID :scan_pid'
+    if [[ "$SCAN_PLACEMENT" = split ]]; then
+        echo '\! taskset -cp 2 "$SCAN_PID" >/dev/null'
+    fi
     echo "SELECT json_build_array(current_setting('server_version_num'),current_setting('shared_buffers'),current_setting('max_connections'),current_setting('effective_io_concurrency'),current_setting('autovacuum'),current_setting('max_parallel_workers_per_gather'),current_setting('io_method'),current_setting('io_combine_limit'));"
     echo 'PREPARE probe AS SELECT sum(value) FROM fixture;'
     echo "SELECT 1 / (buffers_skipped = 0)::int FROM pg_buffercache_evict_relation('fixture'::regclass) \g /dev/null"
@@ -54,10 +57,18 @@ block() {
 
 member() {
     local id=$1 nonce=$2 mb=$3 width=$4 mode=$5 pair=$6 side=$7
+    local -a bind=()
+    export SCAN_PLACEMENT=${8:-}
+    case "$SCAN_PLACEMENT" in
+        free) bind=(taskset -c 0-3) ;;
+        split) bind=(taskset -c 3) ;;
+        "") ;;
+        *) exit 1 ;;
+    esac
     export SCAN_SERVER=diagnostic ANDAR_WAIT=$mode
     if test "$mode" = p; then export SCAN_SERVER=postgres; fi
     admit open
-    pg_ctl -s -w -l server.log -p "$PWD/local/bin/$SCAN_SERVER" -o "-c listen_addresses='' -k /tmp -c shared_buffers=${mb}MB -c max_connections=100 -c autovacuum=off -c max_parallel_workers_per_gather=0 -c effective_io_concurrency=1 -c io_method=worker -c io_combine_limit=${width}kB" start || { tail server.log >&2; exit 1; }
+    "${bind[@]}" pg_ctl -s -w -l server.log -p "$PWD/local/bin/$SCAN_SERVER" -o "-c listen_addresses='' -k /tmp -c shared_buffers=${mb}MB -c max_connections=100 -c autovacuum=off -c max_parallel_workers_per_gather=0 -c effective_io_concurrency=1 -c io_method=worker -c io_combine_limit=${width}kB" start || { tail server.log >&2; exit 1; }
     if test "$id" = 0; then
         sql <<'SQL'
 CREATE EXTENSION pg_buffercache;

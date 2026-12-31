@@ -13,10 +13,12 @@ WIDTHS = (24, 128)
 RESIDENCY = (16, 256)
 CONTRASTS = {"16-128": (16, 128), "32-64": (32, 64)}
 ANSWER = 3500003500000
-AXIS = {"retained": "width", "fixed": "contrast", "sql": "mb", "cpu": "mb"}
+AXIS = {"placement": "width", "retained": "width", "fixed": "contrast", "sql": "mb", "cpu": "mb"}
 
 
 def sql_axes(study):
+    if study == "placement":
+        return {width: (16,) for width in WIDTHS}
     if study == "fixed":
         return CONTRASTS
     if study == "retained":
@@ -27,11 +29,17 @@ def sql_axes(study):
 def settings(study, axis, value):
     if study == "fixed":
         return value, 128
-    return (value, axis) if study == "retained" else (axis, value)
+    return (value, axis) if study in ("retained", "placement") else (axis, value)
 
 
 def schedule(study):
-    e.require(study in ("cpu", "sql", "retained", "fixed"), "study")
+    e.require(study in AXIS, "study")
+    if study == "placement":
+        for i in range(6):
+            for mask in ("free", "split")[::(-1 if i % 2 else 1)]:
+                for width in WIDTHS:
+                    yield width, mask, i, [(16, "p")]*2
+        return
     axes = sql_axes(study)
     for step in (WIDTHS if study == "cpu" else ("aa", "ab")):
         for i in range(6):
@@ -49,11 +57,13 @@ def commands(study, nonces):
     cmds, tickets = [], []
     retained = study == "retained"
     profile = "stream" if retained else "cold"
-    for nonce, (fixed, _, i, sides) in zip(nonces, schedule(study), strict=True):
+    for nonce, (fixed, step, i, sides) in zip(nonces, schedule(study), strict=True):
         e.require(re.fullmatch("[0-9a-f]{32}", nonce) and nonce != "0"*32, "trial nonce")
         for j, (value, mode) in enumerate(sides):
             mb, width = settings(study, fixed, value)
             cmds.append(f"member {len(cmds)} {nonce} {mb} {width} {mode} {i%3} {j}")
+            if study == "placement":
+                cmds[-1] += " "+step
             for edge in ("open", "begin", "end"):
                 tickets.append(f"{nonce}:worker-{width}-{profile}-{i%3}-{j}:{edge}")
     e.require(len(set(tickets)) == 144 and len(set(nonces)) == 24, "repeated nonce")
@@ -86,7 +96,7 @@ def timings(raw, expected=None):
     return start[:2], us
 
 
-def member(data, index, mb, width, mode, ref, expected=None):
+def member(data, index, mb, width, mode, ref, expected=None, placement=None):
     raw = data.pop(f"{index}.sql")
     sql = mode == "p"
     if sql:
@@ -108,6 +118,8 @@ def member(data, index, mb, width, mode, ref, expected=None):
             row.update(wait_trace.trace(node, mode, row["count"], 4425, width))
         samples.append(row)
     raw_groups = [data.pop(f"{index}.at{n}") for n in scan_groups.EDGES]
+    if placement:
+        raw_groups = [scan_groups.verify_masks(shot, placement) for shot in raw_groups]
     groups = scan_groups.series(raw_groups, "worker", times, modes=True, fenced=True, reads=True,
                                 resident=expected == [0]*32)
     m = dict(width=width, mode=mode, groups=groups, warmup=samples[0])
@@ -141,6 +153,28 @@ def sql_summary(pairs, kind="sql"):
         summary[str(fixed)] = dict(stable=stable, controls=control, means_ms=means, improvement=changes,
                                 quartiles=quantiles(changes, n=4, method="inclusive"),
                                 qualified_gain=stable and gain)
+    return summary
+
+
+def placement_summary(pairs):
+    summary = {}
+    for width in WIDTHS:
+        for mask in ("free", "split"):
+            rows = [p for p in pairs if p["width"] == width and p["step"] == mask]
+            e.require([p["ordinal"] for p in rows] == list(range(6)), "placement matrix")
+            for lo, hi in ((0, 32), (0, 8), (8, 32)):
+                drift = []
+                signs = {"voluntary": [], "involuntary": []}
+                for p in rows:
+                    a, b = [m["groups"][lo//8:hi//8] for m in p["members"]]
+                    x, y = [sum(g["us"] for g in groups) for groups in (a, b)]
+                    drift.append(100*(y-x)/x)
+                    for key in signs:
+                        u, v = [sum(g["backend"][key] for g in groups) for groups in (a, b)]
+                        product = (v-u)*(y-x)
+                        signs[key].append((product > 0) - (product < 0))
+                summary[f"{width}-{mask}-{lo+1}-{hi}"] = dict(
+                    drift=drift, median_abs=median(map(abs, drift)), **signs)
     return summary
 
 
@@ -228,13 +262,17 @@ def run(root, kind, *, archive=None, host=None):
         for j, (value, mode) in enumerate(sides):
             mb, width = settings(kind, fixed, value)
             reads = reference["profiles"][str(mb)][0]["reads"] if retained else None
-            row = member(data, 2*len(pairs)+j, mb, width, mode, refs[mb, width], reads)
+            row = member(data, 2*len(pairs)+j, mb, width, mode, refs[mb, width], reads,
+                         step if kind == "placement" else None)
             if kind == "fixed":
                 row["mb"] = mb
             pair["members"].append(row)
         pairs.append(pair)
     e.require(not data, "extra measurements")
-    summary = cpu_summary(pairs) if kind == "cpu" else sql_summary(pairs, kind)
+    if kind == "placement":
+        summary = placement_summary(pairs)
+    else:
+        summary = cpu_summary(pairs) if kind == "cpu" else sql_summary(pairs, kind)
     return dict(**identity, samples=sum(r[0] for r in records), gap=max(r[1] for r in records),
                 pairs=pairs, summary=summary)
 

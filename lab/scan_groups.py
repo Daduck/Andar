@@ -4,6 +4,20 @@ from . import evidence as e, scheduler
 EDGES = (0, 8, 16, 24, 32)
 
 
+def verify_masks(raw, placement):
+    """Validate every task mask in the second census before decoding the fence."""
+    e.require(placement in ("free", "split"), "placement")
+    clean = []
+    for line in raw.splitlines(keepends=True):
+        if line.startswith(b"verify "):
+            left, _, mask = line.rpartition(b" ")
+            target = b"2" if left.startswith(b"verify backend ") else b"3"
+            e.require(mask == (b"0-3" if placement == "free" else target)+b"\n", "CPU mask")
+            line = left+b"\n"
+        clean.append(line)
+    return b"".join(clean)
+
+
 def boundary(raw, edge, method, *, modes=False, fenced=False, reads=False):
     body, sep, close = raw.partition(b"complete\n")
     group, tasks = scheduler.snapshot(body+sep, modes=modes, reads=reads)

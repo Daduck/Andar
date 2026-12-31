@@ -21,7 +21,15 @@ task() {
         test "/proc/$pid/exe" -ef "$PWD/local/bin/diagnostic"
     fi
     if [[ "${confirm:-}" = 1 ]]; then
-        echo "verify $role $pid ${fields[3]} ${fields[21]}"
+        local suffix=""
+        if [[ -n "${SCAN_PLACEMENT:-}" ]]; then
+            local field allowed
+            while read -r field value; do
+                if [[ "$field" = Cpus_allowed_list: ]]; then allowed=$value; fi
+            done < "/proc/$pid/status"
+            suffix=" $allowed"
+        fi
+        echo "verify $role $pid ${fields[3]} ${fields[21]}$suffix"
         return
     fi
     read -r run wait slices < "/proc/$pid/schedstat"

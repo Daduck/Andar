@@ -47,7 +47,7 @@ def plan(doc, mode, ref):
     return dict(**sample, sequence=ref["sequence"], flags=flags, ahead=ahead, largest=largest)
 
 
-def member(read, index, m, mb, width, mode, ref, retained=False):
+def member(read, index, m, mb, width, mode, ref, retained=False, placement=None):
     raw = read(f"{index}.sql").decode("ascii")
     config, raw = raw.split("\n", 1)
     require(json.loads(config) == ["190000", f"{mb}MB", "100", "1", "off", "0", "worker",
@@ -80,6 +80,8 @@ def member(read, index, m, mb, width, mode, ref, retained=False):
         raw = lines[-1]
     require(raw.strip() == "3500003500000", "sum")
     shots = [read(f"{index}.at{edge}") for edge in range(0, 33, 8)]
+    if placement:
+        shots = [masks(s, placement) for s in shots]
     groups, backend = recount(shots, "worker", times, modes=True, fenced=True, reads=True,
                               resident=retained and mb == 256)
     require(groups == m["groups"], "scheduler")
@@ -88,6 +90,35 @@ def member(read, index, m, mb, width, mode, ref, retained=False):
         totals = endpoints(shots[lo//8:hi//8+1], groups[lo//8:hi//8], backend if hi-lo == 32 else {},
                            reads=True)
         result[f"{lo+1}-{hi}"] = totals["backend_cpu_ns"]+totals["worker_cpu_ns"]
+    return result
+
+
+def masks(raw, placement):
+    def strip(match):
+        expected = b"0-3" if placement == "free" else {b"backend": b"2", b"worker": b"3"}[match[2]]
+        require(match[3] == expected, "affinity")
+        return match[1]
+
+    lines = re.findall(rb"^verify .*?$", raw, re.M)
+    clean, n = re.subn(rb"^(verify (backend|worker) \d+ \d+ \d+) ([\d,-]+)$", strip, raw, flags=re.M)
+    require(n == len(lines) > 0, "missing affinity")
+    return clean
+
+
+def compare_placement(pairs):
+    result = {}
+    for pair in pairs:
+        for i, j in ((0, 8), (8, 32), (0, 32)):
+            k = f'{pair["width"]}-{pair["step"]}-{i+1}-{j}'
+            r = result.setdefault(k, dict(drift=[], voluntary=[], involuntary=[]))
+            a, b = [sum(m["us"][i:j]) for m in pair["members"]]
+            r["drift"].append((b-a)*100/a)
+            for name in ("voluntary", "involuntary"):
+                x, y = [sum(g["backend"][name] for g in m["groups"][i//8:j//8]) for m in pair["members"]]
+                r[name].append(0 if x == y or a == b else 1 if (x < y) == (a < b) else -1)
+    for r in result.values():
+        require(len(r["drift"]) == 6, "placement controls")
+        r["median_abs"] = median(abs(v) for v in r["drift"])
     return result
 
 
@@ -148,7 +179,7 @@ def check(root, report, reference, host):
     study = meta["study"]
     retained = study == "retained"
     profile = "stream" if retained else "cold"
-    require(study == report["study"] and study in ("cpu", "sql", "retained", "fixed") and
+    require(study == report["study"] and study in ("cpu", "sql", "retained", "fixed", "placement") and
             meta["reference"] == report["reference"] == digest(reference)
             and meta["build"] == report["build"] == json.loads((root/"build.json").read_bytes()),
             "study identity")
@@ -172,6 +203,10 @@ def check(root, report, reference, host):
             i, fixed = (number//2) % 6, ((24, 128) if retained else (16, 128))[number%2]
             step = (("24", "128") if study == "cpu" else ("aa", "ab"))[number//12]
             axis = "width" if retained else "mb"
+            if study == "placement":
+                i = number//4
+                axis, fixed = "width", (24, 128)[number%2]
+                step = ("free", "split")[(number//2+i)%2]
             if study == "fixed":
                 axis = "contrast"
                 fixed = ("16-128", "32-64")[number%2]
@@ -189,6 +224,8 @@ def check(root, report, reference, host):
                     width = 128
                     mb = choices[(i if step == "aa" else i+side)%2]
                     require(m["mb"] == mb, "memory budget")
+                if study == "placement":
+                    mb, width = 16, fixed
                 nonce = meta["nonces"][number]
                 for edge in ("open", "begin", "end"):
                     key, status, n, interval, span, cpu = lines.pop(0).split()
@@ -204,11 +241,16 @@ def check(root, report, reference, host):
                     ref = next(row["warm"] for row in rows if row["width"] == width)
                 else:
                     ref = reference["orders"][0][f"{mb}-{width}n"][0]
-                pair[mode] = member(read, index, m, mb, width, mode, ref, retained)
+                pair[mode] = member(read, index, m, mb, width, mode, ref, retained,
+                                    step if study == "placement" else None)
             costs.append(pair)
     require((samples, gap) == (report["samples"], report["gap"]), "host counters")
-    result = (compare_cpu(report["pairs"], costs) if study == "cpu" else
-              compare_sql(report["pairs"], retained, study == "fixed"))
+    if study == "placement":
+        result = compare_placement(report["pairs"])
+    elif study == "cpu":
+        result = compare_cpu(report["pairs"], costs)
+    else:
+        result = compare_sql(report["pairs"], retained, study == "fixed")
     require(report["summary"] == result, "decision")
     return dict(study=study, scans=1536, boundaries=240, samples=samples, gap=gap, summary=result)
 

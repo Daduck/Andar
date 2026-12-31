@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from bench.observer import check_memory
-from . import evidence, memory_probe, memory_trials as trials
+from . import evidence, memory_probe, memory_trials as trials, scan_groups
 
 
 class MemoryTrials(unittest.TestCase):
@@ -31,6 +31,34 @@ class MemoryTrials(unittest.TestCase):
                 self.assertTrue(all(x[3][0] == x[3][1] for x in schedule[:12]))
             for a, b in zip(schedule[12:14], schedule[14:16]):
                 self.assertEqual(a[3], b[3][::-1])
+
+    def test_binding_follows_each_worker(self):
+        shot = b"verify backend 21 1 11 2\nverify worker 34 1 41 3\n"
+        clean = b"verify backend 21 1 11\nverify worker 34 1 41\n"
+        for reader in (scan_groups.verify_masks, check_memory.masks):
+            self.assertEqual(reader(shot, "split"), clean)
+            for bad in (shot.replace(b"41 3", b"41 2"), clean, shot.replace(b"11 2", b"11 0-3")):
+                with self.assertRaises((evidence.Invalid, ValueError)):
+                    reader(bad, "split")
+
+    def test_placement_balance_and_concordance(self):
+        commands, tickets = trials.commands("placement", [f"{i:032x}" for i in range(1, 25)])
+        self.assertEqual(len(tickets), 144)
+        self.assertEqual([cmd.split()[-1] for cmd in commands[::2]],
+                         (["free"]*2+["split"]*4+["free"]*2)*3)
+        pairs = []
+        for width, step, ordinal, _ in trials.schedule("placement"):
+            members = []
+            for v in (10, 11):
+                g = dict(us=8*v, backend=dict(voluntary=20-v, involuntary=1))
+                members.append(dict(us=[v]*32, groups=[g]*4))
+            pairs.append(dict(width=width, step=step, ordinal=ordinal, members=members))
+        s = trials.placement_summary(pairs)
+        self.assertEqual(s, check_memory.compare_placement(pairs))
+        self.assertEqual(len(s), 12)
+        for group in s.values():
+            self.assertEqual(group, dict(drift=[10]*6, median_abs=10,
+                                         voluntary=[-1]*6, involuntary=[0]*6))
 
     def test_retained_schedule_and_noise_gate(self):
         names = [f"{i:032x}" for i in range(1, 25)]
