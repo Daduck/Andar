@@ -104,3 +104,104 @@ For held 128 require absolute median changes below 10 points in
 wait and signal fractions and below 10% in CPU in both profiles.
 Keep the normal comparison as a direction check. A failed
 specificity test limits interpretation even if held 24 passes.
+
+## Reproduce
+
+Use the [supervised serial setup](observer-reads.md#replay-the-control)
+with new private roots, the same pinned A1 reference packet, a clean
+checkout and the independent host transcript. Keep the 600,000-row
+worker preflight and the `serial-widths` reference on the same guest
+boot as each run. Keep both untimed and only use the synthetic,
+disposable container. The two studies have distinct roots. Neither
+uses the result of the other to select pairs.
+
+### Native counters
+
+Use `--waits` instead of `--serial` in the capture and replay
+commands for `lab.limits`. The stage requires
+[EXPLAIN IO](https://www.postgresql.org/docs/19/sql-explain.html)
+with ANALYZE enabled, node timing and summary disabled. After two
+replays match each other and the provisional report, run
+
+```sh
+python3 -m bench.observer.check_limits runs/stock runs/review.json runs/width.json runs/probe runs/host.log > runs/check.json
+python3 -m lab.waits runs/review.json runs/width.json > runs/waits.json
+```
+
+The `matches` counts and `supported` field in **waits.json** refer to
+the new hypothesis. The stock summary still reports the earlier
+three-counter rule. Distance is in thousandths of a buffer. Divide a
+window's distance by 1,000 and its scan count to get the mean.
+
+### Wait-path diagnostic
+
+Build in a new Linux directory with the [existing compiler and
+source requirements](observer-binary.md#reproduce). Use the same
+verified PostgreSQL archive under its original PostgreSQL License.
+The patch checks every changed source file by SHA-256. It builds
+an additional executable inside a private packet. It makes no
+installation on the host. Never run this binary as a database
+service. Its process-local counters assume a single instrumented
+scan, one outstanding request and at most 4,500 requests per scan.
+
+```sh
+bash bench/observer/build.sh runs/postgresql-19.0.tar.bz2 runs/demand-build --waits
+```
+
+Verify the packet before transferring it. For the new guest boot,
+repeat the original preflight and serial reference using the original
+A1 packet. Calibrate the new binary from this checkout. Only the
+following diagnostic capture uses the new packet. Reserve stdout
+for the existing supervised host exchange during capture.
+
+```sh
+python3 -m lab.wait_trace runs/calibration --run runs/demand-build/waits.tar > runs/calibration.json
+python3 -m lab.limits --demand runs/calibration runs/stock runs/capture runs/million runs/probe --run runs/demand-build/waits.tar
+```
+
+Replay the diagnostic twice with its own external transcript,
+compare both reports with the provisional result and repeat on
+ARM64 from the raw archive. The reference recount and the diagnostic
+reader hash the ordered starting block and length in the same format.
+
+```sh
+python3 -m lab.wait_trace runs/calibration > runs/recheck.json
+cmp runs/calibration.json runs/recheck.json
+python3 bench/observer/check_widths.py runs/million runs/width.json --overlap > runs/overlap.json
+python3 -m lab.limits --demand runs/calibration runs/stock runs/capture runs/million runs/probe --host-log runs/host.log > runs/review.json
+python3 -m bench.observer.check_demand runs/stock runs/review.json runs/width.json runs/overlap.json runs/host.log > runs/check.json
+```
+
+### What the counters cover
+
+In the [read stream](https://github.com/postgres/postgres/blob/REL_19_0/src/backend/storage/aio/read_stream.c),
+the backend may reach a buffer after its request has completed. It
+can then consume the result immediately. For pending reads the
+[buffer manager](https://github.com/postgres/postgres/blob/REL_19_0/src/backend/storage/buffer/bufmgr.c)
+may call the AIO wait path. Completion can race with the next check.
+The [condition variable](https://github.com/postgres/postgres/blob/REL_19_0/src/backend/storage/lmgr/condition_variable.c)
+can also observe a signal before an OS wait blocks.
+
+Each diagnostic row stores block, length, the number of earlier
+pinned buffers at issue and a bit mask. Repeated entries into a path
+within a request count once. The capture counts neither elapsed wait
+time nor the exact number of wakeups.
+
+| Bit value | Meaning |
+|---:|---|
+| 1 | WaitReadBuffers returned true, including any partial-read retry |
+| 2 | Synchronous flag, counted as a wait by the stream even if already done |
+| 4 | Entered the AIO wait call |
+| 8 | Tried a latch wait for AIO completion |
+| 16 | Reached the OS wait function for AIO completion |
+| 32 | Observed removal from the condition-variable wait list after a signal |
+| 64 | Voluntary switch during WaitReadBuffers, calibration only |
+
+The first local calibration had 87 extra shared hits on the first
+scan. It failed the evicted-heap check. The revised setup freezes
+and checkpoints the synthetic table before both controls. With the
+same 91 pages and 32 ordered reads, delaying consumption yielded
+32 immediate results. Delaying the worker yielded 32 requests with
+the AIO, signal and switch flags. Both delays are 5 ms, only in
+the controls. The ARM64 verifier reproduced both the rejection and
+the accepted calibration.
