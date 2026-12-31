@@ -155,3 +155,42 @@ Reproduce using the [supervised recipe](observer-memory.md#reproduce)
 with study `placement` and the same `lab.memory_probe` reference.
 The report SHA-256 including LF was
 `9e2ca19316e608f225d2c39728dbdb9eda5d6dc2bbd64fc4762e278820ee7046`.
+
+## Mapped correctness result
+
+All four cells passed at `0760a00` with packet built at `6eff82b`.
+All 1,568,294 events reconciled with 784,142 request pairs and ten
+fault markers. These counts exclude the M2 phase slots. The warm
+control hit all 4,425 heap pages without read events. Both wide
+cells retried a short read. All four cells recovered from error and
+cancellation. This is coverage evidence. The cost gate remains separate.
+
+| Method | KiB | Records | Requests | Replayed pages | Cold completions in another process |
+|---|---:|---:|---:|---:|---:|
+| sync | 8 | 592,476 | 296,237 | 296,220 | 0 / 4,425 |
+| sync | 128 | 191,671 | 95,834 | 305,072 | 0 / 280 |
+| worker | 8 | 592,476 | 296,237 | 296,220 | 4,412 / 4,425 |
+| worker | 128 | 191,671 | 95,834 | 305,072 | 280 / 280 |
+
+The independent histogram reader counted 710,294 operations and
+1,065,216 pages across the 256 main scans. Those totals exclude
+planning, warmup, final answers and separate fault exercises.
+Two offline controller replays matched capture. The first verification
+launcher on ARM64 had a malformed environment assignment. The next
+comparison stopped at Windows CRLF versus Unix LF. Replaying the same
+archive with an explicit check for that one final carriage return
+matched every other byte, including the independent counts. The
+SHA-256 of the LF-terminated report is
+`d325845c4a6a105f76230ffded1aafc5cc2f10a409cec57ed8a3773c9b200ca9`.
+
+Use the existing A1 journal as the prior. Build both the frozen
+example and the A2 packet first. Only the first exposure command
+runs the isolated disposable container study.
+
+```sh
+cargo build --locked --release --example frozen
+python3 -m lab.exposure mapped runs/mapped runs/capture --run runs/build/mapped.tar > runs/captured.json
+python3 -m lab.exposure mapped runs/mapped runs/capture > runs/replayed.json
+cmp runs/captured.json runs/replayed.json
+python3 bench/observer/check_widths.py runs/mapped runs/captured.json
+```
