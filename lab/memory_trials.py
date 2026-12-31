@@ -11,17 +11,31 @@ from . import observer, pressure, scan_groups, slot, switch_probe, visibility, w
 BUDGETS = (16, 128)
 WIDTHS = (24, 128)
 RESIDENCY = (16, 256)
+CONTRASTS = {"16-128": (16, 128), "32-64": (32, 64)}
 ANSWER = 3500003500000
+AXIS = {"retained": "width", "fixed": "contrast", "sql": "mb", "cpu": "mb"}
+
+
+def sql_axes(study):
+    if study == "fixed":
+        return CONTRASTS
+    if study == "retained":
+        return {width: RESIDENCY for width in WIDTHS}
+    return {mb: WIDTHS for mb in BUDGETS}
+
+
+def settings(study, axis, value):
+    if study == "fixed":
+        return value, 128
+    return (value, axis) if study == "retained" else (axis, value)
 
 
 def schedule(study):
-    e.require(study in ("cpu", "sql", "retained"), "study")
-    # For retained SQL the fixed axis is read width and the treatment is memory.
-    budgets = WIDTHS if study == "retained" else BUDGETS
-    limits = RESIDENCY if study == "retained" else WIDTHS
+    e.require(study in ("cpu", "sql", "retained", "fixed"), "study")
+    axes = sql_axes(study)
     for step in (WIDTHS if study == "cpu" else ("aa", "ab")):
         for i in range(6):
-            for fixed in budgets:
+            for fixed, limits in axes.items():
                 if study == "cpu":
                     sides = [(step, "n"), (step, "h")]
                 elif step == "aa":
@@ -38,7 +52,7 @@ def commands(study, nonces):
     for nonce, (fixed, _, i, sides) in zip(nonces, schedule(study), strict=True):
         e.require(re.fullmatch("[0-9a-f]{32}", nonce) and nonce != "0"*32, "trial nonce")
         for j, (value, mode) in enumerate(sides):
-            mb, width = (value, fixed) if retained else (fixed, value)
+            mb, width = settings(study, fixed, value)
             cmds.append(f"member {len(cmds)} {nonce} {mb} {width} {mode} {i%3} {j}")
             for edge in ("open", "begin", "end"):
                 tickets.append(f"{nonce}:worker-{width}-{profile}-{i%3}-{j}:{edge}")
@@ -106,12 +120,12 @@ def member(data, index, mb, width, mode, ref, expected=None):
     return m
 
 
-def sql_summary(pairs, *, retained=False):
+def sql_summary(pairs, kind="sql"):
     summary = {}
-    for fixed in (WIDTHS if retained else BUDGETS):
+    for fixed in sql_axes(kind):
         control, changes, means = [], [], []
         for pair in pairs:
-            if pair["width" if retained else "mb"] != fixed:
+            if pair[AXIS[kind]] != fixed:
                 continue
             a, b = [sum(m["us"]) for m in pair["members"]]
             if pair["step"] == "aa":
@@ -170,8 +184,9 @@ def run(root, kind, *, archive=None, host=None):
     build = pressure.read(root/"build.json")
     e.require(build == pressure.read(ref/"build.json"), "reference environment")
     refs = {}
-    for mb in (RESIDENCY if retained else BUDGETS):
-        for width in WIDTHS:
+    for axis, values in sql_axes(kind).items():
+        for value in values:
+            mb, width = settings(kind, axis, value)
             if retained:
                 row = next(r for r in reference["profiles"][str(mb)] if r["width"] == width)
                 expected = [4425-32*i for i in range(1, 33)] if mb == 16 else [0]*32
@@ -209,21 +224,24 @@ def run(root, kind, *, archive=None, host=None):
     pairs = []
     for fixed, step, ordinal, sides in schedule(kind):
         pair = dict(step=step, ordinal=ordinal, members=[])
-        pair["width" if retained else "mb"] = fixed
+        pair[AXIS[kind]] = fixed
         for j, (value, mode) in enumerate(sides):
-            mb, width = (value, fixed) if retained else (fixed, value)
+            mb, width = settings(kind, fixed, value)
             reads = reference["profiles"][str(mb)][0]["reads"] if retained else None
-            pair["members"].append(member(data, 2*len(pairs)+j, mb, width, mode, refs[mb, width], reads))
+            row = member(data, 2*len(pairs)+j, mb, width, mode, refs[mb, width], reads)
+            if kind == "fixed":
+                row["mb"] = mb
+            pair["members"].append(row)
         pairs.append(pair)
     e.require(not data, "extra measurements")
-    summary = cpu_summary(pairs) if kind == "cpu" else sql_summary(pairs, retained=retained)
+    summary = cpu_summary(pairs) if kind == "cpu" else sql_summary(pairs, kind)
     return dict(**identity, samples=sum(r[0] for r in records), gap=max(r[1] for r in records),
                 pairs=pairs, summary=summary)
 
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("study", choices=("cpu", "sql", "retained"))
+    cli.add_argument("study", choices=tuple(AXIS))
     cli.add_argument("root", type=Path)
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--run", type=Path)

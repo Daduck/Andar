@@ -8,7 +8,7 @@ from . import evidence, memory_probe, memory_trials as trials
 
 class MemoryTrials(unittest.TestCase):
     def test_capture_cli_takes_slot_before_launch(self):
-        for kind in ("cpu", "sql", "retained"):
+        for kind in trials.AXIS:
             with patch("sys.argv", ["memory_trials", kind, "study", "--run", "packet"]), \
                     patch("lab.slot.exclusive") as lock, patch.object(trials, "run") as run, \
                     patch("lab.pressure.save") as save:
@@ -42,10 +42,23 @@ class MemoryTrials(unittest.TestCase):
         for width, step, ordinal, sides in trials.schedule("retained"):
             members = [dict(mb=mb, width=width, us=[100 if mb == 16 else 90]*32) for mb, _ in sides]
             pairs.append(dict(width=width, step=step, ordinal=ordinal, members=members))
-        stats = trials.sql_summary(pairs, retained=True)
+        stats = trials.sql_summary(pairs, "retained")
         self.assertEqual(stats, check_memory.compare_sql(pairs, True))
         self.assertEqual(stats["24"]["improvement"], [10]*6)
         self.assertTrue(stats["128"]["qualified_gain"])
+
+    def test_fixed_read_limit_and_crossed_memory_orders(self):
+        cmds, keys = trials.commands("fixed", [f"{i:032x}" for i in range(1, 25)])
+        self.assertTrue(all("worker-128-cold" in k for k in keys))
+        self.assertEqual([int(cmd.split()[3]) for cmd in cmds[24:32]], [16, 128, 32, 64, 128, 16, 64, 32])
+        pairs = []
+        for name, step, ordinal, sides in trials.schedule("fixed"):
+            members = [dict(mb=mb, width=128, us=[100 if mb <= 32 else 80]*32) for mb, _ in sides]
+            pairs.append(dict(contrast=name, step=step, ordinal=ordinal, members=members))
+        stats = trials.sql_summary(pairs, "fixed")
+        self.assertEqual(stats, check_memory.compare_sql(pairs, fixed_limit=True))
+        self.assertEqual(stats["32-64"]["improvement"], [20]*6)
+        self.assertTrue(stats["16-128"]["qualified_gain"])
 
     def test_retained_mixed_coverage(self):
         from .retention import profile

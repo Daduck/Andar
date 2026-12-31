@@ -91,17 +91,21 @@ def member(read, index, m, mb, width, mode, ref, retained=False):
     return result
 
 
-def compare_sql(pairs, retained=False):
+def compare_sql(pairs, retained=False, fixed_limit=False):
     result = {}
-    for i, size in enumerate(("24", "128") if retained else ("16", "128")):
+    labels = ("24", "128") if retained else ("16", "128")
+    if fixed_limit:
+        labels = ("16-128", "32-64")
+    for i, size in enumerate(labels):
         values, controls, means = [], [], []
         for j, p in enumerate(pairs[i::2]):
             a, b = [sum(m["us"]) for m in p["members"]]
             if j < 6:
                 controls.append(100*(b-a)/a)
             else:
-                by_width = {m["mb" if retained else "width"]: sum(m["us"]) for m in p["members"]}
-                a, b = (by_width[16], by_width[256]) if retained else (by_width[24], by_width[128])
+                axis = "mb" if retained or fixed_limit else "width"
+                first, second = sorted(p["members"], key=lambda m: m[axis])
+                a, b = sum(first["us"]), sum(second["us"])
                 means.append([a/32000, b/32000])
                 values.append(100*(a-b)/a)
         v = sorted(values)
@@ -144,7 +148,7 @@ def check(root, report, reference, host):
     study = meta["study"]
     retained = study == "retained"
     profile = "stream" if retained else "cold"
-    require(study == report["study"] and study in ("cpu", "sql", "retained") and
+    require(study == report["study"] and study in ("cpu", "sql", "retained", "fixed") and
             meta["reference"] == report["reference"] == digest(reference)
             and meta["build"] == report["build"] == json.loads((root/"build.json").read_bytes()),
             "study identity")
@@ -167,7 +171,11 @@ def check(root, report, reference, host):
         for number, p in enumerate(report["pairs"]):
             i, fixed = (number//2) % 6, ((24, 128) if retained else (16, 128))[number%2]
             step = (("24", "128") if study == "cpu" else ("aa", "ab"))[number//12]
-            require((p["ordinal"], p["width" if retained else "mb"], p["step"]) == (i, fixed, step)
+            axis = "width" if retained else "mb"
+            if study == "fixed":
+                axis = "contrast"
+                fixed = ("16-128", "32-64")[number%2]
+            require((p["ordinal"], p[axis], p["step"]) == (i, fixed, step)
                     and len(p["members"]) == 2, "order")
             pair = {}
             for side, m in enumerate(p["members"]):
@@ -176,6 +184,11 @@ def check(root, report, reference, host):
                 limits = (16, 256) if retained else (24, 128)
                 value = int(step) if study == "cpu" else limits[(i+(side if step == "ab" else 0))%2]
                 mb, width = (value, fixed) if retained else (fixed, value)
+                if study == "fixed":
+                    choices = ((16, 128), (32, 64))[number%2]
+                    width = 128
+                    mb = choices[(i if step == "aa" else i+side)%2]
+                    require(m["mb"] == mb, "memory budget")
                 nonce = meta["nonces"][number]
                 for edge in ("open", "begin", "end"):
                     key, status, n, interval, span, cpu = lines.pop(0).split()
@@ -194,7 +207,8 @@ def check(root, report, reference, host):
                 pair[mode] = member(read, index, m, mb, width, mode, ref, retained)
             costs.append(pair)
     require((samples, gap) == (report["samples"], report["gap"]), "host counters")
-    result = compare_sql(report["pairs"], retained) if study != "cpu" else compare_cpu(report["pairs"], costs)
+    result = (compare_cpu(report["pairs"], costs) if study == "cpu" else
+              compare_sql(report["pairs"], retained, study == "fixed"))
     require(report["summary"] == result, "decision")
     return dict(study=study, scans=1536, boundaries=240, samples=samples, gap=gap, summary=result)
 
