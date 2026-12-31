@@ -1,4 +1,5 @@
 import json
+import sys
 import unittest
 
 from bench.observer import check_demand, check_stock
@@ -68,6 +69,24 @@ class Waits(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_stock.scans(encode(), timed=False, io=[])
             node[key] = previous
+
+    @unittest.skipIf(sys.platform == "win32", "requires native bash")
+    def test_probe_server_arguments(self):
+        import subprocess
+        from . import switch_probe as s
+        for pins, connections, expected in ((False, False, 20), (True, False, 24), (False, True, 48)):
+            script = s.script(pins, connections).removeprefix(s.wait_trace.INIT)
+            # Exercise the actual shell expansion without running a server.
+            body = script.split("    pg_ctl ", 1)[0] + '    echo "$mb $setting $width $ANDAR_WAIT"\ndone'
+            lines = subprocess.check_output(["bash", "-eu", "-c", body], text=True).splitlines()
+            self.assertEqual(len(lines), expected)
+            self.assertEqual(lines, lines[::-1])
+            if connections:
+                self.assertEqual(lines[:2], ["16 -c max_connections=80 16 p",
+                                             "16 -c max_connections=80 16 n"])
+                self.assertEqual(lines[23], "16 -c max_connections=120 128 n")
+            else:
+                self.assertEqual(lines[0], "16  24 p")
 
     def test_switch_probe_separates_signals_from_switches(self):
         from . import switch_probe

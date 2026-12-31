@@ -22,7 +22,7 @@ def script(pins, connections=False):
         order = PIN_ORDER if pins else ["16-"+name for name in ORDER]
     schedule = " ".join(order+order[::-1])
     return wait_trace.INIT + f"scans={8 if pins or connections else 32}\nfor entry in {schedule}" + r"""; do
-    mb=${entry%-*}
+    mb=${entry%%-*}
     index=${entry#*-}
     setting=""
     column=""
@@ -35,7 +35,7 @@ def script(pins, connections=False):
     width=${index%?}
     server=diagnostic
     if test "$ANDAR_WAIT" = p; then server=postgres; fi
-    pg_ctl -s -w -l server.log -p "$PWD/local/bin/$server" -o "-c listen_addresses='' -k /tmp $setting -c shared_buffers=${mb}MB -c autovacuum=off -c max_parallel_workers_per_gather=0 -c effective_io_concurrency=1 -c io_method=worker -c io_combine_limit=${width}kB" start
+    pg_ctl -s -w -l server.log -p "$PWD/local/bin/$server" -o "-c listen_addresses='' -k /tmp $setting -c shared_buffers=${mb}MB -c autovacuum=off -c max_parallel_workers_per_gather=0 -c effective_io_concurrency=1 -c io_method=worker -c io_combine_limit=${width}kB" start || { tail server.log >&2; exit 1; }
     if test -z "${ready:-}"; then
         psql -X -v ON_ERROR_STOP=1 -Atq postgres <<'SQL'
 CREATE EXTENSION pg_buffercache;
