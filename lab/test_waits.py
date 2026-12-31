@@ -83,6 +83,13 @@ class Waits(unittest.TestCase):
         self.assertEqual(groups["direct"], dict(count=2, switches=1, signals=2,
                                                 waits=2, signaled_switches=1))
         self.assertEqual(groups["ahead"]["switches"], 0)
+        node.update({"Andar mode": ord("n"), "Andar IO": "0:1:0:61 1:2:0:45 3:3:2:0"})
+        sample = switch_probe.scan(doc, "n", 24, True, pins=True)
+        self.assertEqual((sample["ahead"], sample["largest"]), (1, 3))
+        node["Andar IO"] = "0:1:0:61 2:2:0:45 3:3:2:0"
+        with self.assertRaises(evidence.Invalid):
+            switch_probe.scan(doc, "n", 24, True, pins=True)
+        node["Andar mode"] = ord("v")
         for mode, warm in (("p", True), ("n", True), ("v", False)):
             with self.assertRaises(evidence.Invalid):
                 switch_probe.scan(doc, mode, 24, warm)

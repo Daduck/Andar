@@ -8,13 +8,20 @@ ORDER = [str(width)+mode for mode in "pnvhd" for width in (24, 128)]
 # The independent serial-width recount for every cold 24 and 128 KiB scan.
 SEQUENCE = "c38744a8614234b80acf940ffedb2d5bddc9ebe5422a6219d468da5793f948ea"
 
-SCRIPT = wait_trace.INIT + r"""
-for index in """+" ".join(ORDER+ORDER[::-1])+r"""; do
+PIN_ORDER = [f"{mb}-{width}{mode}" for mb in (16, 24) for width in (24, 32, 128) for mode in "pn"]
+
+
+def script(pins):
+    order = PIN_ORDER if pins else ["16-"+name for name in ORDER]
+    schedule = " ".join(order+order[::-1])
+    return wait_trace.INIT + f"scans={8 if pins else 32}\nfor entry in {schedule}" + r"""; do
+    mb=${entry%-*}
+    index=${entry#*-}
     export ANDAR_WAIT=${index: -1}
     width=${index%?}
     server=diagnostic
     if test "$ANDAR_WAIT" = p; then server=postgres; fi
-    pg_ctl -s -w -l server.log -p "$PWD/local/bin/$server" -o "-c listen_addresses='' -k /tmp -c shared_buffers=16MB -c autovacuum=off -c max_parallel_workers_per_gather=0 -c effective_io_concurrency=1 -c io_method=worker -c io_combine_limit=${width}kB" start
+    pg_ctl -s -w -l server.log -p "$PWD/local/bin/$server" -o "-c listen_addresses='' -k /tmp -c shared_buffers=${mb}MB -c autovacuum=off -c max_parallel_workers_per_gather=0 -c effective_io_concurrency=1 -c io_method=worker -c io_combine_limit=${width}kB" start
     if test -z "${ready:-}"; then
         psql -X -v ON_ERROR_STOP=1 -Atq postgres <<'SQL'
 CREATE EXTENSION pg_buffercache;
@@ -28,7 +35,7 @@ SQL
     {
         echo "SELECT json_build_array('$index', current_setting('server_version_num'), current_setting('shared_buffers'), current_setting('effective_io_concurrency'), current_setting('autovacuum'), current_setting('max_parallel_workers_per_gather'), current_setting('io_method'), current_setting('io_combine_limit'));"
         echo 'PREPARE probe AS SELECT sum(value) FROM fixture;'
-        for ((i=0;i<=32;i++)); do
+        for ((i=0;i<=scans;i++)); do
             if ((i)); then
                 echo "SELECT 1 / (buffers_skipped = 0)::int FROM pg_buffercache_evict_relation('fixture'::regclass) \g /dev/null"
             fi
@@ -41,7 +48,7 @@ done
 """
 
 
-def scan(doc, mode, width, warmup):
+def scan(doc, mode, width, warmup, *, pins=False):
     plan = doc[0]["Plan"]
     node, = plan["Plans"]
     pages = node["Shared Read Blocks"]
@@ -51,11 +58,20 @@ def scan(doc, mode, width, warmup):
               and pages+node["Shared Hit Blocks"] == 4425 and "Execution Time" not in doc[0],
               "switch probe plan")
     row = waits.sample(node, pages)
-    e.require(warmup or (pages == 4425 and row["count"] == 1476), "different cold scan")
+    e.require(warmup or (pages == 4425 and (pins or row["count"] == 1476)), "different cold scan")
     if mode == "p":
         e.require("Andar IO" not in node and "Andar mode" not in node, "unexpected diagnostic")
         return row
     trace = wait_trace.trace(node, mode, row["count"], pages, width)
+    if pins:
+        block = peak = 0
+        for item in node["Andar IO"].split():
+            start, length, _, _ = map(int, item.split(":"))
+            e.require(start == block, "non-contiguous range")
+            block += length
+            peak = max(peak, length)
+        e.require(block == pages, "range coverage")
+        return dict(**row, sequence=trace["sequence"], ahead=trace["ahead"], largest=peak)
     e.require(warmup or trace["sequence"] == SEQUENCE, "different cold ranges")
     groups = {}
     for item, flag in zip(node["Andar IO"].split(), trace["flags"], strict=True):
@@ -70,35 +86,42 @@ def scan(doc, mode, width, warmup):
     return dict(**row, groups=groups)
 
 
-def replay(raw):
+def replay(raw, *, pins=False):
     docs = iter(visibility.documents(raw))
     result = []
-    for order in (ORDER, ORDER[::-1]):
+    schedule = PIN_ORDER if pins else ORDER
+    for order in (schedule, schedule[::-1]):
         members = {}
         for label in order:
-            width, mode = int(label[:-1]), label[-1]
-            e.require(next(docs) == [label, "190000", "16MB", "1", "off", "0", "worker", f"{width}kB"],
+            mb, _, name = label.rpartition("-")
+            width, mode = int(name[:-1]), name[-1]
+            e.require(next(docs) == [name, "190000", (mb or "16")+"MB", "1", "off", "0", "worker", f"{width}kB"],
                       "switch probe settings")
-            rows = [scan(next(docs), mode, width, i == 0) for i in range(33)]
+            rows = [scan(next(docs), mode, width, i == 0, pins=pins) for i in range(9 if pins else 33)]
             e.require(next(docs) == 3500003500000, "switch probe answer")
             members[label] = rows[1:]
+        if pins:
+            for label in PIN_ORDER[::2]:
+                for a, b in zip(members[label], members[label[:-1]+"n"], strict=True):
+                    e.require((a["count"], a["capacity"]) == (b["count"], b["capacity"]),
+                              "pin probe disagreement")
         result.append(members)
     e.require(not list(docs), "extra scans")
     return result
 
 
-def study(root, calibration, archive=None):
+def study(root, calibration, archive=None, *, pins=False):
     control = wait_trace.calibrate(calibration)
     if archive:
         packet = archive.read_bytes()
         e.require(wait_trace.packet_info(packet) == control["binary"], "uncalibrated switch probe")
         e.require(isolated.prepare(root) == control["build"], "calibration environment")
         pressure.save(root/"request.json", dict(calibration=e.digest(control)))
-        isolated.execute(root, 512, 300, SCRIPT, packet)
+        isolated.execute(root, 512, 300, script(pins), packet)
     e.require((root/"output").stat().st_size <= 64*1024**2 and
               pressure.read(root/"build.json") == control["build"] and
               pressure.read(root/"request.json") == dict(calibration=e.digest(control)), "switch identity")
-    return dict(calibration=e.digest(control), orders=replay((root/"output").read_bytes()))
+    return dict(calibration=e.digest(control), orders=replay((root/"output").read_bytes(), pins=pins))
 
 
 if __name__ == "__main__":
@@ -106,6 +129,7 @@ if __name__ == "__main__":
     cli.add_argument("root", type=Path)
     cli.add_argument("calibration", type=Path)
     cli.add_argument("--run", type=Path)
+    cli.add_argument("--pins", action="store_true", help="compare 16 and 24 MiB pin budgets")
     args = cli.parse_args()
     with slot.exclusive():
-        print(e.encode(study(args.root, args.calibration, args.run)))
+        print(e.encode(study(args.root, args.calibration, args.run, pins=args.pins)))
