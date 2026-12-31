@@ -42,3 +42,53 @@ as secondary evidence. A pass establishes association only. A wait
 decision can race with completion. It cannot count actual sleeps,
 wakeups or device operations. Check that distinction independently
 before interpreting the mechanism.
+
+## Separate diagnostic before capture
+
+Use the same pinned source, compiler options and worker method
+in a private diagnostic binary. Limit this to serial, single-stream
+sequential scans. For each request retain its ordered heap range,
+number of previously pinned buffers at submission, native wait
+decision, forced synchronous flag, entry into the AIO wait path,
+attempted condition-variable sleep, entry into the OS wait path
+and observed removal from the wait list after a signal. Count each
+kind at most once per request. A signal can arrive before a sleep.
+An OS wait call can return immediately.
+
+First qualify with two synthetic controls. Delay consumption for
+the ready control and delay worker execution for the pending
+control. Use an evicted heap under 200 pages, 24 KiB and one
+outstanding request. Check voluntary context switches directly
+around the read wait only in these controls. Require at least 90%
+already completed without waiting in the first and at least 90%
+with a wait, signal and voluntary switch in the second. Reject
+missing rows, changed ranges or incorrect sums. Allow one disposable
+512 MiB, two-CPU container for up to 120 seconds per check. Preserve
+failures. Never use these delays in the comparison.
+
+**Intervention.** Withhold the next look-ahead while previously
+pinned buffers remain. Compare this with the unchanged scheduling
+path in the same diagnostic binary at fixed 24 KiB, then at 128 KiB
+as a specificity check. If earlier submission explains part of the
+gap, expect more waits, more signaled requests and higher CPU when
+withholding look-ahead at 24 KiB. At 128 KiB we expect little change.
+Do not compare raw costs with stock or across hosts.
+
+Use the million-row fixture and the same two profiles, shared buffers,
+orders, snapshot fences, preflight, host admission and budgets as
+the native run. One new guest boot. Four cells, three pairs per
+profile per cell. Compare normal 24 with normal 128, normal 24 with
+held 24, and normal 128 with held 128. Reverse pair and member order
+in cells two and four. Require every scan to match the separately
+verified ordered reference and page counts. Exclude one warmup, keep
+all 32 scans, report early and later groups. Require an independent
+recount, matching replays and ARM64 verification.
+
+In each profile require three of four held-24 pairs to reduce the
+fraction submitted with earlier buffers by at least 40 percentage
+points, increase wait and signal fractions by at least 40 points
+each and increase total scheduled CPU by at least 5%, together.
+For held 128 require absolute median changes below 10 points in
+wait and signal fractions and below 10% in CPU in both profiles.
+Keep the normal comparison as a direction check. A failed
+specificity test limits interpretation even if held 24 passes.
