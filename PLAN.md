@@ -71,9 +71,9 @@ and next check here when evidence changes.
 | Storage | 7a | Verified | Read frozen pages byte for byte |
 | Storage | 7b | Verified | Trace coverage passed, timing failed |
 | Storage | 7b.1 | Verified | Binary replay passed. Five of twelve stock pairs failed |
-| Storage | 7b.2 | Open | [All 24 split controls passed](experiments/observer-placement.md#split-stock-result). Assess [mapped observer cost](experiments/observer-cost.md) against the unchanged thresholds |
+| Storage | 7b.2 | Active | All 24 split controls passed. Check whether fixed settings reduce tracing cost |
 | Storage | 7c | Blocked | Require qualified observation and a separate adapter decision before forwarding |
-| Storage | 7d–e | Planned | [Offline range replay verified](experiments/observer-transport.md#frozen-replay-result). Live shadow reads and review remain open |
+| Storage | 7d–e | Planned | Frozen range replay verified. Live shadow reads and review remain open |
 | Platform | E1–3 | Verified | Local recovery and private pool |
 | Platform | E4–5 | Verified | Bounded search and replication |
 | Platform | E6 | Verified | Sustained campaigns |
@@ -136,7 +136,11 @@ synthetic workload. Three timing controls were noisy and one showed a
 five of twelve longer stock pairs missed the 5% limit.
 [Binary capture](experiments/observer-binary.md#result) passed correctness.
 The [larger fixture](experiments/observer-exposure-results.md) kept reads
-active but missed the timing gate. Its binary capture cost remains unknown.
+active but missed the timing gate. Its A1 capture cost remains unknown.
+[Split CPU placement](experiments/observer-placement.md#split-stock-result)
+qualified a new matrix. The [first A2 cost test](experiments/observer-cost.md#initial-cost-result)
+passed six of eight comparisons. [Offline range replay](experiments/observer-transport.md#frozen-replay-result)
+verified bytes against the export only.
 Follow the [range decision](docs/decisions/0016-range-observer.md)
 before considering a pass-through adapter. Keep the [dashboard](docs/progress-website.md#research-dashboard)
 on one address and review its milestone text after each decision.

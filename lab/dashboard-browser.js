@@ -14,6 +14,9 @@ async page => {
     expect(await page.locator(".row").count()===8,"study count");
     await page.locator(".roadmap summary").click();
     await page.locator("#tracks .blocked").first().waitFor({timeout:5000});
+    const plan = await page.locator("#tracks").innerText();
+    expect(plan.includes("7b.2") && !plan.includes("](experiments/"), "roadmap text");
+    expect((await page.locator("#postgres").innerText()).includes("1,202,584"), "offline coverage");
     await widthOK();
     await page.locator(".roadmap summary").click();
     if (await page.locator("#history").isVisible()) {
