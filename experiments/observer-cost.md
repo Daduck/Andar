@@ -97,3 +97,34 @@ after the report passes replay and recount. Differences are A2 minus
 stock, or second minus first for controls. A positive duration here
 means more time. The primary cost percentage above has the opposite
 sign. The group report includes excluded and inconclusive cells.
+
+## Fixed settings variant before capture
+
+The first A2 guest report failed both sync 8 KiB decisions. Keep that
+series intact. A source review found that every targeted asynchronous
+operation calls `andar_match` at staging, result interception and
+completion. The helper looks up three environment entries and parses
+identifiers each time. The fault path also checks the environment for
+every normal result. These values are fixed for the lifetime of a
+disposable server, including its forked I/O workers.
+
+Test one additional implementation. Resolve the three fixture IDs
+once per process or inherited copy and remember whether fault injection
+is enabled. Never cache environment pointers. Keep the same A2 format,
+ticket allocation, startup environment and separate server per fault.
+Do not reuse the optimization for mutable server configuration.
+Hypothesis: fewer lookups reduce CPU consumption in the sync 8 KiB
+cells enough to meet the original limits. A different process layout,
+page faults, scheduling or shared counter contention could dominate.
+
+Build from the same pinned source and require byte-identical stock
+and marker executables and a different observed executable. Repeat
+the full untimed checks, both offline replays and independent ARM64
+recount on the new packet. Require the previous A2 report to have
+completed verification before timing. Use the same qualified stock
+matrix, one fresh guest precheck, the full eight comparisons, resource
+caps and rules above. Keep the internal stock pairs and alternating
+order. Register packet and report digests first. One complete series
+for this variant only, with one replacement solely for external
+interruption. No pooling with the first study, no change to the
+thresholds and no inference of a per-lookup cost from separate runs.
