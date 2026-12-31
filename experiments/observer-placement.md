@@ -101,3 +101,57 @@ compatibility check, then one guest capture (900 seconds plus fresh
 reference), two guest replays and independent ARM64 verification.
 Allow one full new capture for external interruption only. Keep the
 two-million-row study separate from stock observer qualification.
+
+## Placement result
+
+The stock capture at `bde9a1a` retained 1,536 responses with
+144 clear receipts, 1,048 host samples and a maximum gap of 283 ms.
+All 240 boundaries matched. No worker births or throttles were
+recorded. ARM64 reproduced both guest reports and the independent
+recount rejected alterations to the decision, transcript, scheduler
+counters, settings and client timing.
+
+**The split placement criterion passed at 128 KiB only.** At
+24 KiB the slower backend made more voluntary switches in every
+pair in both placements. Splitting the tasks did not eliminate that
+association. At 128 KiB the association weakened from five pairs
+to two. These measurements do not identify a causal cost per switch.
+The 24-pair stock qualification remains a separate decision.
+
+Each row contains six A/A pairs. The percentage is median absolute
+drift. The next columns count pairs above 5%, pairs with more
+voluntary switches in the slower member and pairs with more
+involuntary switches in that member. Parentheses give ties.
+Only 1–32 determines the diagnostic outcome.
+
+| KiB | Mask | Scans | Median | Over 5% | Voluntary | Involuntary |
+|---:|---|---|---:|---:|---:|---:|
+| 24 | free | 1–32 | 18.88% | 5 | 6 (0) | 4 (0) |
+| 24 | free | 1–8 | 12.87% | 5 | 6 (0) | 0 (1) |
+| 24 | free | 9–32 | 21.00% | 6 | 6 (0) | 3 (1) |
+| 24 | split | 1–32 | 11.05% | 5 | 6 (0) | 3 (0) |
+| 24 | split | 1–8 | 9.94% | 5 | 6 (0) | 3 (2) |
+| 24 | split | 9–32 | 9.75% | 3 | 5 (0) | 3 (0) |
+| 128 | free | 1–32 | 7.00% | 4 | 5 (0) | 0 (0) |
+| 128 | free | 1–8 | 5.72% | 3 | 5 (0) | 1 (0) |
+| 128 | free | 9–32 | 2.96% | 2 | 5 (0) | 2 (0) |
+| 128 | split | 1–32 | 1.19% | 0 | 2 (0) | 2 (0) |
+| 128 | split | 1–8 | 1.61% | 0 | 2 (0) | 3 (2) |
+| 128 | split | 9–32 | 0.83% | 0 | 1 (0) | 2 (1) |
+
+Mean client ms per SELECT in the first and second 32-query blocks
+and signed drift. Positive drift means a slower second execution.
+
+| Pair | Free 24 KiB | Split 24 KiB | Free 128 KiB | Split 128 KiB |
+|---|---|---|---|---|
+| 1 | 89.228 → 96.438 (+8.08%) | 76.496 → 81.404 (+6.42%) | 119.960 → 121.337 (+1.15%) | 119.728 → 121.231 (+1.26%) |
+| 2 | 91.880 → 75.287 (−18.06%) | 69.603 → 81.166 (+16.61%) | 120.456 → 117.733 (−2.26%) | 121.078 → 121.789 (+0.59%) |
+| 3 | 73.767 → 88.293 (+19.69%) | 78.651 → 80.526 (+2.38%) | 113.609 → 106.730 (−6.06%) | 119.686 → 121.071 (+1.16%) |
+| 4 | 109.730 → 81.939 (−25.33%) | 94.823 → 79.947 (−15.69%) | 113.655 → 122.683 (+7.94%) | 123.465 → 119.946 (−2.85%) |
+| 5 | 101.506 → 79.748 (−21.44%) | 71.403 → 105.875 (+48.28%) | 121.298 → 108.039 (−10.93%) | 120.723 → 119.656 (−0.88%) |
+| 6 | 88.971 → 85.488 (−3.91%) | 79.595 → 75.588 (−5.03%) | 120.822 → 109.124 (−9.68%) | 119.491 → 120.942 (+1.21%) |
+
+Reproduce using the [supervised recipe](observer-memory.md#reproduce)
+with study `placement` and the same `lab.memory_probe` reference.
+The report SHA-256 including LF was
+`9e2ca19316e608f225d2c39728dbdb9eda5d6dc2bbd64fc4762e278820ee7046`.
