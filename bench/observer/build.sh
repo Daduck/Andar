@@ -2,8 +2,8 @@
 # Run in a disposable Linux build directory. Never install on the host.
 set -euo pipefail
 export LC_ALL=C
-if [[ $# != 2 && !( $# == 3 && ( $3 == --binary || $3 == --waits ) ) ]]; then
-    echo "Usage: build.sh SOURCE_ARCHIVE NEW_DIRECTORY [--binary|--waits]" >&2
+if [[ $# != 2 && !( $# == 3 && ( $3 == --binary || $3 == --waits || $3 == --mapped ) ) ]]; then
+    echo "Usage: build.sh SOURCE_ARCHIVE NEW_DIRECTORY [--binary|--waits|--mapped]" >&2
     exit 2
 fi
 here=$(dirname "$(realpath "$0")")
@@ -34,7 +34,12 @@ make -C src/backend -j4
 cp src/backend/postgres "$out/stock/var/lib/postgresql/local/bin/observed"
 cd "$out/stock/var/lib/postgresql"
 sha256sum local/bin/{postgres,observed} > builds
-if [[ ${3:-} == --binary ]]; then
+if [[ ${3:-} == --mapped ]]; then
+    cc -O2 -Wall -Wextra -Werror -DANDAR_MARKER -x c "$here/mapped.h" -o local/bin/mark
+    echo A2 > capture
+    sha256sum local/bin/mark >> builds
+    tar -cf "$out/mapped.tar" local builds capture
+elif [[ ${3:-} == --binary ]]; then
     echo A1 > capture
     tar -cf "$out/binary.tar" local builds capture
 else
