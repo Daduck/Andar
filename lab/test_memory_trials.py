@@ -1,10 +1,21 @@
 import json
 import unittest
+from unittest.mock import patch
 
 from . import evidence, memory_probe, memory_trials as trials
 
 
 class MemoryTrials(unittest.TestCase):
+    def test_capture_cli_takes_slot_before_launch(self):
+        for kind in ("cpu", "sql"):
+            with patch("sys.argv", ["memory_trials", kind, "study", "--run", "packet"]), \
+                    patch("lab.slot.exclusive") as lock, patch.object(trials, "run") as run, \
+                    patch("lab.pressure.save") as save:
+                trials.main()
+                lock.return_value.__enter__.assert_called_once()
+                self.assertEqual(run.call_args.args[1], kind)
+                save.assert_called_once()
+
     def test_schedule_and_receipts(self):
         for kind in ("cpu", "sql"):
             schedule = list(trials.schedule(kind))

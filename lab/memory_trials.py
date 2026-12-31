@@ -6,7 +6,7 @@ from statistics import median, quantiles
 import uuid
 
 from . import activity, demand, evidence as e, frozen, isolated, memory_probe
-from . import observer, pressure, scan_groups, switch_probe, visibility, wait_trace
+from . import observer, pressure, scan_groups, slot, switch_probe, visibility, wait_trace
 
 BUDGETS = (16, 128)
 WIDTHS = (24, 128)
@@ -190,7 +190,7 @@ def run(root, kind, *, archive=None, host=None):
                 pairs=pairs, summary=summary)
 
 
-if __name__ == "__main__":
+def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("study", choices=("cpu", "sql"))
     cli.add_argument("root", type=Path)
@@ -204,3 +204,7 @@ if __name__ == "__main__":
             pressure.save(args.root/"pending.json", result)
         else:
             print(e.encode(result))
+
+
+if __name__ == "__main__":
+    main()
