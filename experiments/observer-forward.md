@@ -94,3 +94,45 @@ the partial bundle
 There was no pending report. Exclude the entire series. Use the
 one allowed replacement from the first prerequisite with the
 identical code, packet and supervision.
+
+## Decision after the replacement
+
+The replacement used the identical revision and packet. The host
+reported desktop activity at the end of the sixth member of the
+last cell. The 234 local log entries show 77 complete members and
+one rejected end, 1,129 samples and a largest gap of 313 ms.
+The job exited with an admission error. The connection dropped
+during retrieval. The second archive is incomplete on the controller.
+Treat the second host log as provisional until transfer and hash
+verification succeed. Neither series produced a qualifying report.
+
+The first archive supports a narrower **transport check**. At
+`a2143ee` the controller and ARM64 verifier reproduced the same
+counts on all three sealed cells. The refusal, peer exit, incorrect
+echo and delay controls passed. Two packet parsers found live progress
+in all 960 instrumented scans in those cells. The 30 streams sent
+6,603,280 records in 47,207 packets. No records remained at the
+finish markers. This excludes the worker 128 KiB cell. It provides
+no overhead estimate. The LF-terminated diagnostic SHA-256 was
+`a2acafd6b84c8c9d45e3aa32b0d31442924af793fe0e809b6d94210f22a44f2e`.
+
+For an interrupted capture with a verified archive, use
+`python -m lab.forward_stop runs/trial runs/prior runs/host.log`
+with the external log. The diagnostic requires an actual refusal
+and the exact prefix of closed journals. It does not evaluate
+costs. For complete results only, the separate
+`python -m bench.observer.forward_groups runs/review-a.json`
+summarizes packet totals, maximum observed backlog and residence
+and median process CPU by profile. Relay and peer CPU span their
+full lifetimes, including preparation and drain.
+
+The registered attempts are exhausted. The cost decision is
+**inconclusive**. Keep live 7d blocked. No combined series, retries
+of individual pairs or threshold changes. A future study could
+register each method and width as an independent unit before
+measurement. Require the exact same host and pinned builds, a
+fresh prerequisite check on every boot, all 96 members and all
+288 clear receipts across four complete units. Specify the
+interruption budget before capture and keep every complete outcome
+regardless of sign. This proposal is separate from the present
+registration. Do not reuse any of its partial data.

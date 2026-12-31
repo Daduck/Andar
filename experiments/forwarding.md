@@ -1,6 +1,8 @@
 # 7c and 7d · Proposed observation boundaries
 
-Status: source review only. The [cost gate](observer-cost.md) and
+Status: [metadata forwarding](observer-forward.md#decision-after-the-replacement)
+stopped twice. The byte hooks below remain a source review only.
+The [cost gate](observer-cost.md) and
 [adapter decision](../docs/decisions/0016-range-observer.md) still
 apply. The [offline exercise](observer-transport.md) did not observe
 live buffer contents. PostgreSQL owns all SQL answers and storage.

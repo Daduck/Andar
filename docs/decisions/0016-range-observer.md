@@ -186,3 +186,18 @@ The [source review](../../experiments/forwarding.md#where-the-bytes-are-availabl
 also rules out reading page bytes at the existing end event. Keep
 7d closed until forwarding meets its own controls. No live byte
 substitution or data service is authorized by this decision.
+
+## Forwarding decision
+
+[Both series stopped](../../experiments/observer-forward.md#decision-after-the-replacement)
+under the host activity rules. Retain the accounting and failure
+isolation evidence from the first series. There is no complete
+cost comparison. Do not combine clean fragments, drop a configuration
+or extend the trial. A new registration must preserve the complete
+matrix and the stock, cost and household gates.
+
+The [publication control](../../experiments/observer-publication.md)
+also recovered a previous SQL value at the same address with
+different bytes. A controlled writer can reject stale replies by
+advancing the publication epoch. Unknown writers remain unresolved.
+Hold live shadow reads pending a qualified pass-through decision.

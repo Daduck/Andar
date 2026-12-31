@@ -50,7 +50,8 @@ and [offline follow-up](observer-reuse.md) cover completions, faults,
 observer cost and remaining cache opportunities.
 [CPU placement](observer-placement.md) and the [mapped cost study](observer-cost.md)
 separate stock repeatability from capture cost. See [offline transports](observer-transport.md)
-and the [proposed live boundaries](forwarding.md) before further integration.
+for range replay, the [interrupted forwarding study](observer-forward.md)
+and [publication control](observer-publication.md) before further integration.
 
 ## Simulation
 

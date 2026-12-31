@@ -303,9 +303,14 @@ and diagnosis. The performance target remains unresolved across depths.
       attempt and eight passing fixed settings results separate.
 - [x] Reject old responses across [known publication changes](experiments/observer-publication.md)
       on closed exports. A live invalidation source remains open.
-- [ ] 7c · [Measure live forwarding](experiments/observer-forward.md)
-      under [0016](docs/decisions/0016-range-observer.md). Include
-      peer failure, queueing, CPU, copies and the full SQL comparison.
+- [x] 7c · Implement [live forwarding](experiments/observer-forward.md)
+      and validate four peer controls. Audit sealed streams on two hosts.
+- [ ] Retrieve and hash-check the interrupted replacement archive when
+      the host returns. Keep both interrupted attempts excluded.
+- [ ] 7c · Register a new full comparison under
+      [0016](docs/decisions/0016-range-observer.md#forwarding-decision).
+      Evaluate shorter independent units. Require all eight comparisons,
+      queueing, CPU, copies and all original SQL and host checks.
 
 ## Conditional on evidence
 
