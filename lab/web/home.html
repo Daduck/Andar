@@ -21,7 +21,7 @@
     <div class="eyebrow">Storage · 7b verified &nbsp; / &nbsp; 7c on hold</div>
     <h2>The same read pattern can cost more CPU.</h2>
     <p>CPU use fell in all 32 pairs where the reference combined more pages per read. Raising the limit from 24 to 128 KiB left the read ranges unchanged, yet CPU use rose in all 16 pairs. The gap persisted even without overlap in the reference.</p>
-    <p>Next, check when PostgreSQL waits for a read to finish. SQL response time and the cost of recording each read still need separate checks.</p>
+    <p>In a small test database, PostgreSQL often started the next read while it still had pages to process at 24 KiB. At 128 KiB it usually had none left. The boundary moved when we changed the connection limit, even with one client. SQL response time and recording cost still need separate checks.</p>
     <p id="milestone"></p>
     <details class="roadmap">
       <summary>Roadmap &amp; acceptance checks</summary>

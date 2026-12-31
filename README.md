@@ -57,6 +57,11 @@ In the [single-I/O control](experiments/observer-reads.md#control-result)
 neither reference showed overlap, yet CPU rose in all eight
 24 to 128 KiB pairs. More work shifted to the kernel even though
 I/O worker call counts barely changed.
+In [cold scans](experiments/observer-waits.md#cold-switch-results)
+at 16 MiB, PostgreSQL often submitted the next read while earlier
+pages remained at 24 KiB. At 128 KiB it usually had none left.
+The [boundary moved](experiments/observer-waits.md#connection-limit-result)
+when we changed the connection ceiling with just one client.
 SQL timing and observer cost remain unqualified.
 
 The [5b model](experiments/object-results.md) compared 10, 100 and 1,000

@@ -112,6 +112,16 @@ even when no other request is open. Require separate evidence of
 backend waits before attributing the difference to coordination.
 Neither switch counts nor a completed request prove that wait.
 
+The [wait probes](../../experiments/observer-waits.md#cold-switch-results)
+distinguish a decision to wait, a signal and a voluntary switch inside
+the read call. Retain all three. Per-call sampling can alter readiness,
+so keep it outside scheduled CPU comparisons. At fixed shared memory
+the [connection ceiling](../../experiments/observer-waits.md#connection-limit-result)
+moved the boundary for early submission with one active client.
+Record both shared buffers and the configured connection ceiling in
+future controls. Check actual range sizes and submission positions
+before attributing an effect to the configured read limit.
+
 * Backend counters and resident sets miss identities, ordering or
   outcomes. One record at submission cannot distinguish a successful
   read from a short completion, error or cancellation.

@@ -369,3 +369,32 @@ early submission at or below these sizes and under 10% above.
 Expect the change at 32 KiB between 80 and 100 and at 24 KiB
 between 100 and 120. Admit all 384 scans or none. Preserve failed
 predictions. No changes to any installed server.
+
+### Connection limit result
+
+An initial launch supplied an invalid buffer setting and failed before
+the first scan. Keep the empty capture. A shell expansion test now
+checks the generated schedules. At `1da298a` the corrected probe retained
+384 scans. The connection ceiling changed without adding clients.
+Each range below spans the two orders. Early shares come from the
+diagnostic server and wait decisions from stock PostgreSQL.
+
+| Connection ceiling | Largest read at 128 KiB | Early at 24 KiB | Early at 32 KiB | Waits at 24 KiB | Waits at 32 KiB |
+|---:|---:|---:|---:|---:|---:|
+| 80 | 5 pages | 99.86% | 99.73% | 37.23–37.62% | 11.19–14.69% |
+| 100 | 3 pages | 99.86% | 0.07% | 30.18–35.05% | 96.70–97.26% |
+| 120 | 2 pages | 0.04% | 0.05% | 96.61–97.72% | 95.74–97.02% |
+
+All predicted submission thresholds held in both orders. At 128 KiB
+the reported capacities were 13, 11 and 10 pages, respectively.
+The largest observed read was always eight pages smaller. At 16 KiB
+99.91% of requests were early across settings, yet stock wait shares
+ranged from 78.64% to 92.25%. Submitting early does not guarantee
+completion before use. The amount of intervening work matters.
+
+Reproduce with `--connections` instead of `--pins` in another new
+root. No measurements here authorize a change to connection limits,
+buffer sizing or read policy. The fixture has few buffers per
+potential backend. Check a larger budget before generalizing.
+ARM64 replay matched canonical JSON
+`50af52d94f7f52f9fe4bc40e274bfc5a8da9b20da3819769390bd6dbdf3b81a8`.
