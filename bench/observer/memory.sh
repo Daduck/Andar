@@ -1,4 +1,6 @@
 # Included after the verified PostgreSQL packet and a fresh initdb.
+profile=${profile:-cold}
+probe=${probe:-0}
 mkdir results
 cp builds results/builds
 sql() {
@@ -7,7 +9,7 @@ sql() {
 
 admit() {
     if test "$nonce" = smoke; then return; fi
-    local key="$nonce:worker-$width-cold-$pair-$side:$1" reply
+    local key="$nonce:worker-$width-$profile-$pair-$side:$1" reply
     echo "ADMIT $key" >&2
     if ! IFS= read -r -t 2 reply || [[ "$reply" != "$key clear "* ]]; then
         (cd results && tar -cf - -- *)
@@ -26,8 +28,12 @@ block() {
     local pass
     for ((pass=0; pass<=32; pass++)); do
         if ((pass)); then
-            echo "SELECT 1 / (buffers_skipped = 0)::int FROM pg_buffercache_evict_relation('fixture'::regclass) \g /dev/null"
-            if test "$mode" = p; then
+            if test "$profile" = cold; then
+                echo "SELECT 1 / (buffers_skipped = 0)::int FROM pg_buffercache_evict_relation('fixture'::regclass) \g /dev/null"
+            fi
+            if ((probe)); then
+                echo 'EXECUTE probe;'
+            elif test "$mode" = p; then
                 echo '\timing on'
                 echo 'EXECUTE probe;'
                 echo '\timing off'
@@ -39,7 +45,7 @@ block() {
             echo 'SELECT pg_stat_force_next_flush() \g /dev/null'
             echo "SELECT json_build_array(heap_blks_read,heap_blks_hit) FROM pg_statio_user_tables WHERE relname = 'fixture';"
         fi
-        if ((pass%8 == 0)); then
+        if ((!probe && pass%8 == 0)); then
             echo "\! bash scheduler.sh $pass >results/$id.at$pass"
         fi
     done
@@ -64,8 +70,10 @@ SQL
     admit begin
     block | sql > "results/$id.sql"
     admit end
-    for edge in 0 8 16 24 32; do
-        grep -q "^boundary $edge $SCAN_HZ " "results/$id.at$edge"
-    done
+    if ((!probe)); then
+        for edge in 0 8 16 24 32; do
+            grep -q "^boundary $edge $SCAN_HZ " "results/$id.at$edge"
+        done
+    fi
     pg_ctl -s -w -m fast stop
 }

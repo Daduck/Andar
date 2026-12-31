@@ -32,6 +32,17 @@ class MemoryTrials(unittest.TestCase):
             for a, b in zip(schedule[12:14], schedule[14:16]):
                 self.assertEqual(a[3], b[3][::-1])
 
+    def test_retained_mixed_coverage(self):
+        from .retention import profile
+        samples = [[5000, 100]]
+        for i in range(32):
+            a, b = samples[-1]
+            samples.extend([trials.ANSWER, [a+i, b+4425-i]])
+        self.assertEqual(profile(samples), list(range(32)))
+        samples[2][1] += 1
+        with self.assertRaises(evidence.Invalid):
+            profile(samples)
+
     def test_query_counters_and_units(self):
         data = ["[]", "[]", "[5000,9]"]
         for i in range(32):
