@@ -76,3 +76,28 @@ fault controls. Require the independent per-scan histogram recount,
 frozen page replay and matching offline reports. Mapping, contention
 and page faults can cost more than appending. Only a separate gated
 study may test the overhead hypothesis.
+
+## Larger SQL workload before capture
+
+Double the heap to 2,000,000 rows, 8,850 pages and sum
+14,000,007,000,000. Keep one client, the pinned stock server and
+128 KiB limit. Compare 128 with 512 MiB of shared buffers, using
+the split mask above. The original 128 KiB split control was stable
+at 16 MiB. Test new budgets and work separately.
+
+* Evict before every call. Predict less than 5% absolute median
+  change when both have exactly 8,850 reads. No claim of equivalence.
+* Retain pages after warmup. Predict at least 75% of pages read on
+  every 128 MiB call and only hits at 512 MiB. Require two identical
+  untimed profiles in opposite orders and match each timed query to
+  the corresponding profile. Predict at least 5% median improvement
+  and five positive pairs out of six at 512 MiB.
+
+Use the same [paired SQL protocol](observer-memory.md#fixed-read-limit-before-capture),
+including every 5% identical-setting control, 32 calls, host checks,
+2 GiB and two CPUs. Alternate cold and retained pairs. Require each
+profile to pass all six A/A controls independently. Use a controller
+compatibility check, then one guest capture (900 seconds plus fresh
+reference), two guest replays and independent ARM64 verification.
+Allow one full new capture for external interruption only. Keep the
+two-million-row study separate from stock observer qualification.
