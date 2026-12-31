@@ -48,6 +48,9 @@ The [5c protocol](io-study.md) and [width control](io-width.md) produced
 The [7b registration](observer-study.md), [range results](observer-results.md)
 and [offline follow-up](observer-reuse.md) cover completions, faults,
 observer cost and remaining cache opportunities.
+[CPU placement](observer-placement.md) and the [mapped cost study](observer-cost.md)
+separate stock repeatability from capture cost. See [offline transports](observer-transport.md)
+and the [proposed live boundaries](forwarding.md) before further integration.
 
 ## Simulation
 

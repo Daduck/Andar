@@ -1,0 +1,67 @@
+# 7c and 7d · Proposed observation boundaries
+
+Status: source review only. The [cost gate](observer-cost.md) and
+[adapter decision](../docs/decisions/0016-range-observer.md) still
+apply. The [offline exercise](observer-transport.md) did not observe
+live buffer contents. PostgreSQL owns all SQL answers and storage.
+
+## Where the bytes are available
+
+Review the [pinned 19.0 archive](observer-study.md#build-and-isolation)
+before instrumentation. Line numbers refer to the unmodified files
+under `src/backend/storage`. The current instrumenter checks the AIO
+and storage manager source hashes. The SHA-256 of `buffer/bufmgr.c`
+in the same archive is
+`aa148706a59425aa3186d4df482f959d42f6f55d2cf75daaece70aa4694f06fb`.
+
+| Path | What to keep | What to avoid |
+|---|---|---|
+| `aio/aio.c:528–549` | Owner, handle, generation and terminal outcome after the shared callback | Waiting for a reader inside the completion critical section |
+| `buffer/bufmgr.c:8758–8783` | Per-buffer offset and valid prefix on a short read | Assuming the entire request completed |
+| `buffer/bufmgr.c:8580–8706` | For an eligible shared page, copy after successful verification and before accessibility is revoked or I/O is terminated | Retaining a buffer address for later use |
+| `smgr/smgr.c:721–728` | On a normal synchronous return, copy the returned blocks before control returns to the caller | Inferring an asynchronous handle from the configured method |
+
+The current A2 end event runs after the shared callback. The callback
+can already have marked a buffer valid and terminated its I/O. The
+event establishes the outcome but cannot by itself prove what bytes
+were available at completion. Moving that event earlier would lose
+the final outcome. Keep the two records and join by request identity
+and page offset. The handle generation distinguishes handle reuse.
+It does not establish a relation or snapshot generation.
+
+## Proposed experiment
+
+1. **7c, metadata only.** Keep the isolated source build. Forward
+   bounded range requests to a private peer while allowing the
+   original read to proceed. No peer can supply or modify a PostgreSQL
+   page. Do not wait, allocate, open a connection or perform a retry in
+   the completion callback. Initialize resources outside the critical
+   section. If capacity runs out, record loss and fail qualification.
+   Preserve the request and outcome trace even if the peer fails.
+2. **Measure the cost.** Use the [same stock controls](observer-cost.md#before-timing).
+   Measure end-to-end SQL separately from serialization time, bytes
+   copied, queue residence, occupancy, dropped records, worker CPU and
+   peer CPU. Count the peer inside the resource budget. Record whether
+   it keeps up with the workload. A consumer that only catches up
+   after shutdown cannot establish live service capacity. Exercise
+   refusal, delayed reads and peer termination separately. Require
+   unchanged answers and successful subsequent queries in each case.
+3. **7d, immutable subset only.** Associate verified copies with
+   completed ranges. Reject failed, zeroed, checksum-ignored,
+   discarded and unverified buffers. Request only the completed
+   prefix from the frozen reader. Compare every byte, track each
+   retry and never substitute returned bytes into PostgreSQL.
+   Classify advice and shared-buffer hits separately. Retain all
+   errors, missing replies and eligibility exclusions in the report.
+4. **Mutation control.** In a separate disposable fixture, introduce
+   an update, a rewrite, truncation and reuse. Invalidate the affected
+   generation before accepting another comparison. Demonstrate that
+   an old reply cannot match after switching away and back. A reusable
+   physical address, read-only SQL transaction or identical final
+   export cannot prove absence of an intervening change. Without a
+   reliable publication signal, mark the comparison unresolved.
+
+Before running either stage register the exact workload, resources,
+failure cases and decision rule. Keep measurement journals private.
+A successful experiment would still leave [7e](../docs/decisions/0003-tiered-roadmap.md#postgresql-integration)
+and all writable database support open.
