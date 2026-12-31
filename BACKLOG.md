@@ -272,15 +272,26 @@ and diagnosis. The performance target remains unresolved across depths.
       Seven of eight 24 KiB pairs met the joint rule. Both 128 KiB
       controls passed. Check the [pin allowance](experiments/observer-waits.md#connection-limit-result)
       when changing the size of the test database.
+- [x] [Test shared buffers up to 1 GiB](experiments/observer-memory.md#sweep-result).
+      Retain resident controls and [measure the CPU effect](experiments/observer-memory.md#cpu-result)
+      of deferral at 16 and 128 MiB. Keep the early and late windows.
+- [x] Measure a single client's prepared SELECTs without an added
+      pause. Keep both noisy comparisons with [eviction](experiments/observer-memory.md#evicted-sql-result)
+      and [retention](experiments/observer-memory.md#retained-sql-result).
+      Exclude the unmatched retained profiles at 128 MiB.
+- [x] [Hold the read limit at 128 KiB](experiments/observer-memory.md#fixed-limit-sql-result).
+      Retain both noise failures. Compare [early and late drift](experiments/observer-memory.md#do-the-first-eight-scans-explain-the-drift)
+      without excluding the first eight scans.
 - [ ] Repeat the supervised stock wait study in a quiet window.
       Retain the rejected captures. Track involuntary switches in
       every eight-scan group, including [the early outliers](experiments/observer-waits.md#the-exception).
       Predeclare how to test scheduler effects without dropping pairs.
-      Recheck a larger buffer budget and distinguish actual wakeups
-      from signals before claiming exact wake counts.
-- [ ] Design a separate stock timing control without the added client
-      pause. Retain the original 5% rule and host activity checks.
-      Keep forwarding on hold under
+      Distinguish actual wakeups from signals before claiming exact counts.
+- [ ] Test whether stock A/A drift follows the number of voluntary
+      switches at 24 KiB. Predeclare the comparison and keep the
+      128 KiB control, all 32 scans, the 5% rule and host checks.
+      Separate schedule changes from cache residency. Keep forwarding
+      on hold under
       [0016](docs/decisions/0016-range-observer.md).
 
 ## Conditional on evidence

@@ -66,7 +66,13 @@ when we changed the connection ceiling with just one client.
 raised median paired CPU by 29.79% at a fixed 24 KiB in a diagnostic
 build. At 128 KiB it changed by −1.02%. The supervised stock wait
 comparison remains inconclusive.
-SQL timing and observer cost remain unqualified.
+The [memory sweep](experiments/observer-memory.md#sweep-result) found
+a large shift in when PostgreSQL issued reads between 32 and 64 MiB
+of shared buffers. At a fixed 128 KiB read limit, [all six pairs](experiments/observer-memory.md#fixed-limit-sql-result)
+returned the same sum faster at 64 MiB, even with zero shared heap
+hits. The median reduction was 31.89%. Identical runs varied by up
+to 7.81%, above the 5% limit. All six SQL comparisons remain
+inconclusive. No AndarDB speedup or observer cost claim follows.
 
 The [5b model](experiments/object-results.md) compared 10, 100 and 1,000
 databases. At 100 databases one strategy saved 36.61% against point reads

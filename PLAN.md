@@ -71,7 +71,7 @@ and next check here when evidence changes.
 | Storage | 7a | Verified | Read frozen pages byte for byte |
 | Storage | 7b | Verified | Trace coverage passed, timing failed |
 | Storage | 7b.1 | Verified | Binary replay passed. Five of twelve stock pairs failed |
-| Storage | 7b.2 | Open | [Deferring early reads raised CPU at fixed width](experiments/observer-waits.md#fixed-width-intervention-result). Check scheduling variability and stock repeatability before SQL timing or observer cost claims |
+| Storage | 7b.2 | Open | [Larger shared buffers changed read submission](experiments/observer-memory.md#cpu-result). All six SQL comparisons failed the noise check. Test scheduling effects on identical runs before assessing recording cost |
 | Storage | 7c | Blocked | Qualify a cheaper observer before forwarding |
 | Storage | 7d–e | Planned | Shadow reads and review |
 | Platform | E1–3 | Verified | Local recovery and private pool |

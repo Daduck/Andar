@@ -19,10 +19,10 @@
   <div class="line"><h1>Research overview</h1><span id="health" role="status">Connecting</span></div>
   <section id="plan" class="hero">
     <div class="eyebrow">Storage · 7b verified &nbsp; / &nbsp; 7c on hold</div>
-    <h2>The same read pattern can cost more CPU.</h2>
-    <p>CPU use fell in all 32 pairs where the reference combined more pages per read. Raising the limit from 24 to 128 KiB left the read ranges unchanged, yet CPU use rose in all 16 pairs. The gap persisted even without overlap in the reference.</p>
-    <p>In a diagnostic build, postponing the next read raised median CPU use by 29.79% at 24 KiB. At 128 KiB the change was −1.02%. Changing the connection limit affected how early PostgreSQL issued reads, even with one client.</p>
-    <p>Next, check scheduling variability and repeat the stock comparison. SQL response time and recording cost remain open.</p>
+    <h2>Larger buffers changed when PostgreSQL issued reads.</h2>
+    <p>With a 128 KiB read limit, PostgreSQL issued the next read early about 0.3% of the time at 32 MiB of shared buffers and 98% at 64 MiB in a diagnostic build.</p>
+    <p>On unmodified PostgreSQL, the same query finished sooner in all six pairs at 64 MiB. The median reduction was 31.89%, even with the table removed from shared buffers before every query.</p>
+    <p>Identical runs varied by up to 7.81% in that comparison, above our 5% limit. All six SQL comparisons remain inconclusive. Next, check how scheduling affects repeatability before measuring recording cost.</p>
     <p id="milestone"></p>
     <details class="roadmap">
       <summary>Roadmap &amp; acceptance checks</summary>

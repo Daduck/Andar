@@ -126,6 +126,17 @@ supports a coordination cost. Its change to scheduling and its
 instrumentation prevent assigning a CPU percentage to stock waits.
 Keep the stock repeatability and observer cost gates unchanged.
 
+The [memory study](../../experiments/observer-memory.md#fixed-limit-sql-result)
+also rules out using a configured read limit as a proxy for actual
+request size. Fix shared buffers and the connection ceiling in future
+observer comparisons. Verify both the actual ranges and per-query
+heap reads versus hits before attributing a change to the observer.
+A larger budget changed read submission even under forced eviction.
+All six stock SQL comparisons exceeded the noise limit on at least
+one identical-setting pair. [Later scans](../../experiments/observer-memory.md#do-the-first-eight-scans-explain-the-drift)
+still showed substantial drift. Keep the full block and the 5% rule.
+Do not infer a production memory setting or authorize forwarding.
+
 * Backend counters and resident sets miss identities, ordering or
   outcomes. One record at submission cannot distinguish a successful
   read from a short completion, error or cancellation.
