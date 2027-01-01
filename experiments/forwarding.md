@@ -131,3 +131,25 @@ damaged. All 24 deliberately invalid controls were rejected, including
 four old epochs after rollback. These controls are separate from trace
 coverage. The fixture has no live mutation detection or serving fallback.
 These counts concern the original small fixture only.
+
+## Offline fault exercise
+
+Before another live decision, test fail-closed attribution for a small
+synthetic ANDARP02 publication. No SQL, database directory, timing
+comparison or network. One temporary directory, at most five 64-page
+generations, 16 simultaneous Rust readers, 16 pages per request and
+one bounded reply per reader. Compare owned copies only. Never return
+a shadow payload to the primary. Use a ten-second cooperative deadline
+and a 60-second external timeout per run. Do not retry a timeout.
+
+Require 16 matching cross-segment replies after concurrent requests.
+Check successful partial prefix and retry separately. A mismatch,
+late, truncated, misattributed, missing or failed reply must contribute
+zero matched pages. Reject unverified input and missing publication
+evidence. Test reader disconnect and fresh session, an update, rewrite,
+truncation, reuse and rollback across outstanding reads. Reject stale
+work even after the bytes return. Check corruption using a disposable
+copy. Keep all fault outcomes separate from coverage. Compare complete
+reports on Windows and ARM64 before relying on this offline exercise.
+Only a future decision after the full forwarding gate could authorize
+live buffer access.
