@@ -29,6 +29,9 @@ def roadmap():
 
 STUDIES = {"5b": "panels", "5a": "pressure", "4g": "native", "e7": "pools", "e6": "pools",
            "5c": "cells", "7a": "cells", "7b": "cells"}
+SECTIONS = {"/roadmap/", "/machines/", "/experiments/"} | {
+    f"/experiments/{step}/" for step in ("6a.1", "6a.2", "6b", "6b.1", "7c.1", "7c.2", "7c.3", "7d")
+}
 ASSETS = {"/"+name: name for name in (
     "app.js", "style.css", "mark.svg", "pressure.js", "overview.js", "search.js",
     "sustained.js", "reuse.js", "dashboard.css", "dashboard.js")}
@@ -269,18 +272,19 @@ class Reader(BaseHTTPRequestHandler):
             data = b"[]"
         else:
             asset = ASSETS.get(self.path)
-            if self.path == "/":
+            overview = self.path == "/" or self.path in SECTIONS
+            if overview:
                 asset = "home.html"
             elif self.path.endswith("/") and self.path+"progress.json" in srv.studies:
                 asset = "home.html" if STUDIES[self.path.strip("/")] in {"panels", "cells"} else "index.html"
             if not asset:
                 return self.send_error(404)
             data = (WEB/asset).read_bytes()
-            if srv.matrix and self.path == "/":
+            if srv.matrix and overview:
                 data = data.replace(b"<body>", b"<body data-matrix>")
-            if srv.operations and self.path == "/":
+            if srv.operations and overview:
                 data = data.replace(b"<body", b"<body data-operations", 1)
-            if srv.tasks and self.path == "/":
+            if srv.tasks and overview:
                 data = data.replace(b"<body", b"<body data-tasks", 1)
             mime = MIME[Path(asset).suffix]
         self.send_response(200)

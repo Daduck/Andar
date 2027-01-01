@@ -200,9 +200,9 @@ class DashboardTests(unittest.TestCase):
                     client.close()
 
             try:
-                for path in ("/", "/5a/", "/5a/progress.json", "/dashboard.js", "/status.json"):
+                for path in ("/", "/5a/", "/5a/progress.json", "/dashboard.js", "/status.json", *d.SECTIONS):
                     self.assertEqual(request(path), 200)
-                for path in ("/pins.json", "/forwarding.json", "/5b/", "/../runs/", "/5a/progress.json?file=secret"):
+                for path in ("/experiments/7d/raw/", "/roadmap/?debug", "/pins.json", "/forwarding.json", "/5b/", "/../runs/", "/5a/progress.json?file=secret"):
                     self.assertEqual(request(path), 404)
                 self.assertEqual(request("/", {"Host": "other"}), 403)
                 self.assertEqual(request("/", method="POST"), 501)

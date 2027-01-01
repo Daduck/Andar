@@ -50,6 +50,15 @@ class AccessTests(unittest.TestCase):
         site = edition.install(split, self.site.parent)
         routes = check.preview.routes(site)
         self.assertTrue(all(path == "/" or path.startswith("/dashboard/") for path in routes))
+        extra_pages = {"dashboard"+p+"index.html":routes["/dashboard/"] for p in dashboard.SECTIONS}
+        complete = {**split, **extra_pages}
+        check.preview.routes(edition.install(complete, self.site.parent))
+        complete["dashboard/roadmap/index.html"] = b"other"
+        with self.assertRaises(ValueError):
+            check.preview.routes(edition.install(complete, self.site.parent))
+        del complete["dashboard/roadmap/index.html"]
+        with self.assertRaises(ValueError):
+            check.preview.routes(edition.install(complete, self.site.parent))
         page = routes["/"]
         self.assertNotIn(b"<script", page)
         self.assertNotIn(b"status.json", page)

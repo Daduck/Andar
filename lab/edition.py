@@ -214,6 +214,8 @@ def package(roots, approval):
     files["roadmap.json"] = d.roadmap()
     home = asset("home.html")
     files["index.html"] = home
+    for path in sorted(d.SECTIONS):
+        files[path[1:]+"index.html"] = home
     archive = asset("index.html")
     events, known = [], set()
     for source, record in zip(roots, approval):

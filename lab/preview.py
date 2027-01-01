@@ -9,9 +9,14 @@ from . import dashboard as d, edition
 def routes(root):
     checks, result = {}, {}
     allowed = {"index.html", "history.json", "roadmap.json"}
+    # Earlier pinned editions predate the section routes. Require the whole
+    # set for new editions and serve only the same reviewed dashboard shell.
+    sections = {path[1:]+"index.html" for path in d.SECTIONS}
     allowed.update(s[1:] for s in d.ASSETS)
     allowed.update(f"{s}/{name}" for s in d.STUDIES for name in ("progress.json", "index.html"))
     prefix = "dashboard/" if (root/"dashboard").is_dir() else ""
+    if any((root/prefix/name).exists() for name in sections):
+        allowed.update(sections)
     allowed = {prefix+name for name in allowed} | {"index.html", "_headers"}
     for source in root.rglob("*"):
         path = source.relative_to(root).as_posix()
@@ -24,6 +29,9 @@ def routes(root):
         if path != "_headers":
             result["/"+path.removesuffix("index.html")] = data
     d.require(allowed <= checks.keys() and root.name == edition.digest(edition.encode(checks)))
+    for name in sections:
+        if prefix+name in checks:
+            d.require(checks[prefix+name] == checks[prefix+"index.html"])
     if prefix:
         for path, data in edition.split_site({}).items():
             d.require(checks[path] == edition.digest(data))
