@@ -67,7 +67,8 @@ and next check here when evidence changes.
 | Storage | 5a | Verified | PostgreSQL pressure trials |
 | Storage | 5b | Verified | Object cost and fairness model |
 | Storage | 5c | Open | Attribute physical device bytes |
-| Storage | 6 | Optional | Compare tiers only with evidence |
+| Storage | 6a | Verified | Five immutable layouts checked. Keep the existing format |
+| Storage | 6b | Optional | Compare tiers only with evidence |
 | Storage | 7a | Verified | Read frozen pages byte for byte |
 | Storage | 7b | Verified | Trace coverage passed, timing failed |
 | Storage | 7b.1 | Verified | Binary replay passed. Five of twelve stock pairs failed |
@@ -94,7 +95,7 @@ and next check here when evidence changes.
 | 5a · PostgreSQL pressure | Does the problem occur on stock PostgreSQL 19? | Compare lookups alone and with scans under controlled memory pressure, with SQL answers, plans and I/O evidence. |
 | 5b · Storage model and fairness | Which access patterns justify another tier? | [Completed model](experiments/object-results.md). Dense batching saved units, sparse reads overfetched and service parity failed. |
 | 5c · Physical I/O and portability | Do logical improvements survive on independent hardware? | [Guest counters and ARM64 file](experiments/io-results.md) verified. Independent device attribution remains open. |
-| 6a · Format and manifest | Does a new layout justify migration? | Compare segment sizes and read amplification against v1. Demonstrate exact generation lookup, damage detection and rollback before adopting a format. |
+| 6a · Format and manifest | Does a new layout justify migration? | [Five layouts checked](experiments/segments.md#result). Range calls fell, metadata grew and the local trial showed no latency gain. [Keep v1](docs/decisions/0018-immutable-segments.md). |
 | 6b · Optional storage tiers | Is a local SSD tier worth its space and complexity? | Compare direct, RAM-only and tiered reads under explicit resource limits. Verify fault recovery locally before considering an opt-in remote trial. |
 | 7a · Frozen pages | Can v1 preserve an exported subset? | [Verified two synthetic fixtures](experiments/frozen-results.md). Keep PostgreSQL authoritative. |
 | 7b · Observed reads | Can the lab account for every relevant block? | [Complete on the fixture](experiments/observer-results.md). Replayed 22,320 page completions. [Larger scans](experiments/observer-widths.md) passed coverage with 16 MiB. The [guest stock control](experiments/observer-guest-results.md) failed timing qualification. |
@@ -147,8 +148,8 @@ covered known changes only. Live shadow reads remain blocked.
 Follow the [range decision](docs/decisions/0016-range-observer.md)
 for the bounded pass-through experiment. Keep the [dashboard](docs/progress-website.md#research-dashboard)
 on one address and review its milestone text after each decision.
-Use 5a–5c to decide
-whether 6a, 6b or a PostgreSQL adapter is justified. Offline page and trace
+Use 5a–5c and the [6a results](experiments/segments.md#result) to decide
+whether 6b or a PostgreSQL adapter is justified. Offline page and trace
 studies can start earlier. Live writes and recovery require a separate plan.
 
 ## Decisions after each experiment

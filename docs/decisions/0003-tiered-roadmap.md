@@ -49,6 +49,9 @@ source throughout the pilot.
 
 ## Layout and manifest
 
+[0018](0018-immutable-segments.md) records the experimental implementation
+of this proposal and the decision to keep the default format.
+
 **Proposed** · Reserve `ANDARP02` for an independent immutable format if
 measurements justify it. Bind a logical page to a source cluster, snapshot
 generation, tablespace, database, physical relation identifier, fork and

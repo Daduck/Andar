@@ -341,8 +341,11 @@ Any replacement still needs the [4g qualification criteria](experiments/scale-la
 - [ ] Before generated code can run, demonstrate isolation, an independent
       evaluator and rejection of altered inputs, scores or resource limits.
       E4 and E5 accept only the compiled, reviewed parameter list.
-- [ ] 6a · Prototype the [manifest and layout alternatives](docs/decisions/0003-tiered-roadmap.md#layout-and-manifest).
-      Test missing, stale, corrupt and partially published generations.
+- [x] 6a · [Sweep five immutable layouts](experiments/segments.md#result).
+      Check missing, stale, corrupt and partially published generations.
+      [Keep v1](docs/decisions/0018-immutable-segments.md) and retain rollback.
+- [ ] If revisiting 6a, isolate file-open costs with a bounded handle count
+      and identical warmup before testing another layout.
 - [ ] 6b · Compare optional RAM and NVMe tiers. Test expiry, partial responses,
       retries, coalescing, waiter release and restart locally. Define explicit
       cost limits and obtain authorization before external trials.

@@ -52,6 +52,8 @@ observer cost and remaining cache opportunities.
 separate stock repeatability from capture cost. See [offline transports](observer-transport.md)
 for range replay, the [interrupted forwarding study](observer-forward.md)
 and [publication control](observer-publication.md) before further integration.
+The [6a buffered sweep](segments.md) compares five immutable layouts
+with v1 and models whole-object overfetch separately.
 The [four-unit protocol](forward-units.md) replaces the single uninterrupted
 window for the next cost comparison.
 
