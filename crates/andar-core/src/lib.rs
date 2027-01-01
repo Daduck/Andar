@@ -13,4 +13,5 @@ pub mod cache;
 mod candidate;
 pub mod reader;
 pub mod reuse;
+pub mod segments;
 pub mod store;
