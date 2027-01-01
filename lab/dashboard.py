@@ -239,6 +239,12 @@ class Reader(BaseHTTPRequestHandler):
                 data = json.dumps(validate_status(sample), allow_nan=False).encode()
             else:
                 data = status(srv.studies, sample)
+        elif self.path == "/operations.json" and srv.operations:
+            from .operations import history
+            try:
+                data = json.dumps(history(srv.operations)).encode()
+            except (OSError, ValueError, RecursionError, TypeError):
+                return self.send_error(503)
         elif self.path == "/tasks.json" and srv.tasks:
             try:
                 data = json.dumps(local_tasks(srv.tasks)).encode()
@@ -272,6 +278,8 @@ class Reader(BaseHTTPRequestHandler):
             data = (WEB/asset).read_bytes()
             if srv.matrix and self.path == "/":
                 data = data.replace(b"<body>", b"<body data-matrix>")
+            if srv.operations and self.path == "/":
+                data = data.replace(b"<body", b"<body data-operations", 1)
             if srv.tasks and self.path == "/":
                 data = data.replace(b"<body", b"<body data-tasks", 1)
             mime = MIME[Path(asset).suffix]
@@ -304,10 +312,11 @@ class DashboardServer(ThreadingHTTPServer):
 
 
 def listener(studies, port, lan=None, sample=lambda: (0, None, None), matrix=None,
-             *, signal=None, tasks=None):
-    if matrix or signal or tasks:
+             *, signal=None, tasks=None, operations=None):
+    if matrix or signal or tasks or operations:
         require(not lan and "/dashboard/" not in studies and "/history.json" not in studies)
     server = DashboardServer((str(lan.ip) if lan else "127.0.0.1", port), Reader)
+    server.operations = operations
     server.matrix, server.signal, server.tasks = matrix, signal, tasks
     server.lan, server.studies, server.sample = lan, studies, sample
     return server
@@ -322,12 +331,14 @@ if __name__ == "__main__":
     parser.add_argument("--rehearsal", action="store_true", help="expect reserved local probe tickets")
     parser.add_argument("--signal", type=Path, help="validated fleet status file, loopback only")
     parser.add_argument("--tasks", type=Path, help="local study observations, loopback only")
+    parser.add_argument("--operations", type=Path, help="private observation directory, loopback only")
     args = parser.parse_args()
     if args.rehearsal and not args.matrix or args.matrix and not args.matrix.is_dir():
         parser.error("provide an existing --matrix directory")
     studies = read_studies(args.root)
     matrix = (args.matrix, args.rehearsal) if args.matrix else None
-    with listener(studies, args.port, matrix=matrix, signal=args.signal, tasks=args.tasks) as local:
+    with listener(studies, args.port, matrix=matrix, signal=args.signal, tasks=args.tasks,
+                  operations=args.operations) as local:
         if args.lan:
             remote = listener(studies, args.port, args.lan)
             threading.Thread(target=remote.serve_forever, daemon=True).start()

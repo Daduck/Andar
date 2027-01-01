@@ -521,3 +521,34 @@ The separate capacity selector holds a [25 GiB simulated workload](../experiment
 constant. Neither selector starts a run. These figures are reviewed
 aggregates in the dashboard assets. Keep them out of the public
 introduction. Updating the source does not publish an edition.
+
+## Private job observations
+
+Use a dedicated local directory of up to 128 observations with one
+writer. Point the loopback dashboard at it with `--operations`. The
+collector reads a local copy of one supervisor status or the stock
+restart receipt log. The operator's existing transport supplies updates.
+No browser request reaches the job manager or executes a command.
+
+```sh
+python -m lab.dashboard runs/board --port 8792 --signal runs/status.json --operations runs/observations
+python -m lab.operations runs/observations south 6b.1 --manager runs/job-status.json --follow
+python -m lab.operations runs/observations west 7c.2 --restart runs/host.log --since 1800000000 --follow
+```
+
+Replace the example timestamp with the actual observation start in
+epoch seconds. Use `--wait` only for observed queue seconds. Preserve
+source timestamps on archival copies. Follow polls at five seconds
+and ends at a terminal state. An unchanged file cannot renew a
+heartbeat. Interrupted observations remain distinct. A receipt log
+cannot establish successful replay. Manager completion describes
+only a job. In particular 7d jobs describe offline checks.
+
+The machine cards show the latest observation. The ETA extrapolates
+elapsed time minus known waits once two units complete. It assumes
+a constant rate, has low confidence and is hidden on stale data.
+The history lists observed disk footprint and logical file traffic in
+MiB when supplied by the controller from checked reports. It does
+not estimate OS or device I/O. Invalid records make the panel
+unavailable. The local signal and history endpoints are unavailable
+on LAN and split-edition listeners. Keep raw records outside Git.

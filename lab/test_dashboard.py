@@ -37,6 +37,28 @@ class DashboardTests(unittest.TestCase):
         out = json.loads(d.status({}, (time.time(), True, False)))
         self.assertEqual(out["peers"], [True, False])
 
+    def test_private_history(self):
+        from . import operations as ops
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaises(ValueError):
+                d.listener({}, 0, d.private_lan("192.168.1.1/24"), operations=root)
+            with self.assertRaises(ValueError):
+                d.listener({"/history.json": b"[]"}, 0, operations=root)
+            observed = ops.manager(dict(state="finished", started="2027-01-02T00:00:00Z",
+                                       ended="2027-01-02T00:01:00Z", exit_code=0, job="private"))
+            ops.record(root, "south", "7d", observed)
+            ops.record(root, "west", "7c.2", (10, 25, "running", 2, 24), wait=5)
+            ops.record(root, "west", "7c.2", (10, 30, "interrupted", 3, 24), wait=5)
+            with self.assertRaises(ValueError):
+                ops.record(root, "west", "7c.2", (10, 31, "finished", 24, 24))
+            latest, refusal = ops.history(root)
+            self.assertNotIn("job", latest)
+            self.assertEqual(refusal["done"], 3)
+            for bad in (dict(path="private"), dict(disk=True), dict(wait=-1), dict(state="finished")):
+                with self.assertRaises(ValueError):
+                    ops.validate(refusal | bad)
+
     def test_loopback_tasks(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/"tasks"
