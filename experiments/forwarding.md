@@ -68,3 +68,42 @@ Before running either stage register the exact workload, resources,
 failure cases and decision rule. Keep measurement journals private.
 A successful experiment would still leave [7e](../docs/decisions/0003-tiered-roadmap.md#postgresql-integration)
 and all writable database support open.
+
+## Offline segment check
+
+Use only the four closed A1 correctness journals from the
+[binary capture](observer-binary.md#reproduce). No server runs in this
+check. The original fixture has a 222-page heap and its integer index.
+The export is the byte reference. Test whether the [6a reader](segments.md)
+can reproduce each completed range with the full physical identity,
+including the publication epoch. Keep the 256 KiB segments fixed to
+exercise boundaries. Limit the child to 8,192 input pages, 16,384
+requests, 16 MiB of returned payload and 60 seconds per cell.
+
+```sh
+cargo build --locked --release --example frozen --example segment_shadow
+python -m lab.shadow_segments runs/capture
+```
+
+Repeat the last command and compare the entire output. Recheck the
+journal receipts, query and fault outcomes, request/completion pairs
+and export generation. Omit setup. Count advice and failed operations
+separately. Compare exactly the completed prefix of a partial operation,
+track outstanding blocks and require their later completion. Count an
+injected cancellation with successful storage completion as completed
+I/O even when SQL was cancelled. Keep shared hits outside the storage
+request denominator.
+
+Before each cell, publish the export, switch to another generation with
+a reused address and restore the original. Require rejection of the old
+epoch even with the original identity and bytes, as well as a foreign
+cluster, another generation, a wrong fork, an overrun and a 17-page
+request. Require an empty payload for each rejection. Check sequence,
+cluster, generation, epoch, status, length and all bytes on every reply.
+Fail the cell on a mismatch, reader error, missing or extra reply.
+No fallback or unverified response can contribute to successful coverage.
+
+These are immutable exports with an explicit publisher. They cannot
+detect an unannounced mutation or establish that a live PostgreSQL
+buffer was eligible. Live 7d still requires the separate forwarding
+decision and mutation control above.

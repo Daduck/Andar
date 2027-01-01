@@ -110,3 +110,37 @@ completed unit and the independent recount before combining results.
 Confirm the two machines agree before interpreting the aggregate
 or authorizing a next step. Private journals include hashed guest
 and boot identifiers. Never publish them.
+
+## Local rehearsal
+
+This separate exercise uses real isolated SQL and simulated host
+replies. Its purpose is to test capture, refusal, restart and aggregate
+verification. Use a single local Docker engine with spare capacity,
+one clean pinned checkout, the same locked release `frozen` example
+and the private input bundle from the physical procedure. The bundle
+contains the files pinned in `lab.range_cost.FORWARD_INPUTS`, stock
+`request.json` and `build.json`, `mapped.tar` and `relay`. Never use
+a production database, network service or physical matrix directory.
+
+```sh
+cargo build --locked --release --example frozen
+python -m lab.rehearsal runs/rehearsal --unit sync-8 --inputs runs/inputs
+python -m lab.rehearsal runs/rehearsal --unit sync-128 --inputs runs/inputs
+python -m lab.rehearsal runs/rehearsal --unit worker-8 --inputs runs/inputs
+python -m lab.rehearsal runs/rehearsal --unit worker-128 --inputs runs/inputs
+python -m lab.rehearsal runs/rehearsal
+```
+
+Use a new directory for the matrix. Each capture requires a fresh unit
+directory. The first sync-8 attempt receives a simulated busy response
+at its first admission. Keep it alongside the replacement. Every
+completed unit must produce two matching offline replays and pass
+an independent recount. The last command checks the four units again.
+The [loopback panel](../docs/progress-website.md#local-forwarding-journals)
+can follow host logs independently of those checks.
+
+The reserved zero nonce, `local-rehearsal` identity and absence of guest
+and boot identifiers keep these records out of the physical matrix.
+The combined rehearsal report has no pass/fail decision about cost.
+As a negative control, `python -m lab.forward_units runs/rehearsal`
+must reject these journals. Keep the physical procedure unchanged.
