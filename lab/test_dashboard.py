@@ -37,6 +37,40 @@ class DashboardTests(unittest.TestCase):
         out = json.loads(d.status({}, (time.time(), True, False)))
         self.assertEqual(out["peers"], [True, False])
 
+    def test_loopback_tasks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"tasks"
+            task = dict(study="7c.1", state="running", at=100, since=10,
+                        done=72, total=288, wait=30, interruptions=1)
+            with self.assertRaises(ValueError):
+                d.listener({}, 0, d.private_lan("192.168.1.1/24"), tasks=path)
+            with self.assertRaises(ValueError):
+                d.listener({"/dashboard/": b""}, 0, signal=path)
+            with d.listener({}, 0, tasks=path, signal=Path(tmp)/"missing") as srv:
+                worker = threading.Thread(target=srv.serve_forever)
+                worker.start()
+                try:
+                    def get(route):
+                        conn = HTTPConnection("127.0.0.1", srv.server_port, timeout=5)
+                        conn.request("GET", route)
+                        response = conn.getresponse()
+                        data = response.read()
+                        conn.close()
+                        return response.status, data
+                    path.write_text(json.dumps(dict(west=task)))
+                    self.assertIn(b"data-tasks", get("/")[1])
+                    self.assertEqual(json.loads(get("/tasks.json")[1]), dict(west=task))
+                    self.assertEqual(get("/status.json")[0], 503)
+                    for bad in [dict(done=True), dict(since=99), dict(state="finished"),
+                                dict(path="secret"), dict(study="secret"), dict(wait=-1)]:
+                        path.write_text(json.dumps(dict(west=task | bad)))
+                        code, raw = get("/tasks.json")
+                        self.assertEqual(code, 503)
+                        self.assertNotIn(b"secret", raw)
+                finally:
+                    srv.shutdown()
+                    worker.join()
+
     def test_only_private_subnet(self):
         for address in ("0.0.0.0/24", "192.168.1.0/24", "10.1.1.255/24",
                         "10.1.1.1/8", "127.0.0.1/24", "100.64.0.1/24", "8.8.8.8/24", "::1"):

@@ -84,9 +84,12 @@ async page => {
   }
   await page.route(base+"/", async route=>{
     const response=await route.fetch();
-    const body=(await response.text()).replace("<body>", "<body data-matrix>");
+    const body=(await response.text()).replace(/<body[^>]*>/, "<body data-matrix data-tasks>");
     await route.fulfill({response,body});
   });
+  await page.route("**/tasks.json",route=>route.fulfill({json:{west:{
+    study:"7c.1",state:"running",at:100,since:10,done:72,total:288,wait:62,interruptions:1
+  }}}));
   await page.route("**/forwarding.json",route=>route.fulfill({json:{rehearsal:true,units:{
     "sync-8":{state:"recorded",attempt:2,prior:"busy",done:24},
     "sync-128":{state:"incomplete",attempt:1,done:7},
@@ -97,6 +100,9 @@ async page => {
     await page.setViewportSize({width,height:900});
     await page.goto(base+"/");
     await page.getByText("1 of 4 series recorded").waitFor({timeout:5000});
+    await page.getByText(/Observed wait 1m 2s · Interruptions 1/).waitFor({timeout:5000});
+    expect((await page.locator("#fleet").innerText()).includes("7C.1 · last reported · 72/288"),
+      "stale job cannot be running");
     const text=await page.locator("#matrix").innerText();
     for(const label of ["No official results","First stopped · Other work","7 / 24","No recent receipts","No journal"])
       expect(text.includes(label),label);
@@ -108,6 +114,7 @@ async page => {
   await page.reload();
   await page.getByText("Journal status unavailable.").waitFor({timeout:5000});
   expect(await page.locator("#series progress").count()===0,"clear stale progress");
+  await page.unroute("**/tasks.json");
   await page.unroute(base+"/");
   await page.unroute("**/forwarding.json");
   await page.route("**/status.json",route=>route.abort());

@@ -32,7 +32,10 @@ const age = at => Math.floor(Date.now()/1000)-at;
 const fresh = at => Number.isInteger(at) && age(at)>=-5 && age(at)<180;
 const when = at => new Date(at*1000).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",second:"2-digit"});
 
-function machines(data, current) {
+function duration(s) {
+  return Math.floor(s/60)+"m "+(s%60)+"s";
+}
+function machines(data, current, tasks) {
   $("fleet").replaceChildren(...roles.map(([name,role], i) => {
     const card = el("article",undefined,"machine");
     const detail = data?.machines?.[name.toLowerCase()], row = detail?.sample;
@@ -69,12 +72,16 @@ function machines(data, current) {
     }
     const vm=row?.vm_check;
     if (vm) body.append(el("small","Ubuntu VM · Docker "+vm.version+" · passed and shut down · "+when(vm.at)));
-    const job=row?.job;
+    const task=tasks?.[name.toLowerCase()];
+    const job=task??row?.job;
     if (job) {
       const ended=["failed","finished"].includes(job.state);
       const state=ended||live&&fresh(job.at)?job.state:"last reported";
       body.append(el("small",job.study.toUpperCase()+" · "+state+" · "+job.done+"/"+job.total+" · "+when(job.at)));
+      if(task) body.append(el("small","Observed "+duration(task.at-task.since)+
+        " · Observed wait "+duration(task.wait)+" · Interruptions "+task.interruptions));
     } else if (live) body.append(el("small","No task report"));
+    if(tasks===null) body.append(el("small","Local tasks unavailable","bad"));
     card.append(body);
     return card;
   }));
@@ -173,13 +180,13 @@ async function forwarding() {
   }
 }
 async function overview() {
-  let latest=null, seen=0, busy=false, failures=0, timer;
+  let tasks, latest=null, seen=0, busy=false, failures=0, timer;
   function paint() {
     const current=latest && Date.now()-seen<90000 && (!latest.machines || fresh(latest.checked));
     $("health").textContent=current?"Connected":"Status stale";
     $("health").className=current?"good":"bad";
     $("sample").textContent=latest?.checked?"Checked "+when(latest.checked):"No current signal";
-    machines(latest,current);
+    machines(latest,current,tasks);
   }
   async function check() {
     if (busy||document.hidden) return;
@@ -187,6 +194,9 @@ async function overview() {
     clearTimeout(timer);
     if (dashboardRoot==="/" && document.body.hasAttribute("data-matrix")) forwarding();
     try {
+      if (dashboardRoot==="/" && document.body.hasAttribute("data-tasks")) {
+        tasks=await read("/tasks.json").catch(()=>null);
+      }
       const data=await read("/status.json");
       if (!Array.isArray(data.studies)) throw Error();
       latest=data;

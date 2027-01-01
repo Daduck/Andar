@@ -478,3 +478,31 @@ Use labeled synthetic fixtures in a separate test history.
   Break an export, verify the stale indicator and recover without losing
   history. Validate refresh, filters, keyboard access and readable mobile
   tables. Inject a private test path and confirm it never reaches the browser.
+
+## Local task observations
+
+Use the existing read-only status collector output with the local reader.
+These options apply only to the loopback listener. A LAN listener does
+not receive the task file, matrix or fleet signal. No change to the
+protected status object, published edition or collector is required.
+
+```sh
+python -m lab.dashboard runs/board --port 8792 --matrix runs/matrix --signal runs/status.json --tasks runs/tasks.json
+```
+
+All three options are independent. The operator can atomically replace
+the local task file with a JSON object of up to 4096 bytes. Include only
+observed machines. Example of one synthetic observation:
+
+```json
+{"west":{"study":"7c.1","state":"waiting","since":1800000000,"at":1800000180,"done":72,"total":288,"wait":60,"interruptions":0}}
+```
+
+Use north, west or south, a study from 6a.1, 6b, 7c.1 or 7d, and a
+state of waiting, running, paused, failed or finished. Use epoch seconds
+for the start of observation and latest report. Count cumulative observed
+waiting seconds and interruptions separately. Use the same unit for
+completed and total work throughout a task. A stale report cannot
+confirm a running job. Neither a finished task nor recorded receipts
+establishes a scientific verdict. An invalid file makes its signal
+unavailable. The dashboard never starts work or approves admission.
