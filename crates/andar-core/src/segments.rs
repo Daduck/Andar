@@ -570,7 +570,7 @@ mod tests {
                         for j in 0..32 {
                             let n = (i + j) % 32;
                             let r = s.read(key(n), 4).unwrap();
-                            for (i, p) in r.bytes.chunks_exact(PAGE).enumerate() {
+                            for (i, p) in r.bytes.as_chunks::<PAGE>().0.iter().enumerate() {
                                 assert_eq!(p, &[(n as usize + i) as u8; PAGE]);
                             }
                         }

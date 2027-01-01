@@ -1,8 +1,7 @@
 //! Serial buffered accounting only. No timing verdict.
 use andar_core::{
-    Key, PAGE,
-    segments::{self, Address, Version},
-    store::{self, Layout, Page},
+    PAGE, segments,
+    store::{self, Layout},
 };
 use std::{
     fs,
@@ -11,36 +10,8 @@ use std::{
     time::Instant,
 };
 
-const HALF: u32 = 4112;
-const VERSION: Version = Version {
-    cluster: 17,
-    generation: 42,
-};
-fn address(i: u32) -> Address {
-    Address {
-        tablespace: 1663,
-        database: 5,
-        relation: 1 + i / HALF,
-        fork: 0,
-        block: i % HALF,
-    }
-}
-fn key(i: u32) -> Key {
-    Key {
-        dataset: 1 + i / HALF,
-        relation: 1,
-        block: i % HALF,
-    }
-}
-fn page(i: u32) -> Page {
-    let mut data = [0; PAGE];
-    for (j, chunk) in data.as_chunks_mut::<8>().0.iter_mut().enumerate() {
-        let n = (u64::from(i) << 32) | j as u64;
-        *chunk = n.wrapping_mul(0x9e3779b97f4a7c15).to_le_bytes();
-    }
-    data
-}
-
+mod segment_fixture;
+use segment_fixture::*;
 fn replay(mut read: impl FnMut(u32, usize) -> io::Result<segments::Range>) -> io::Result<()> {
     for (length, count) in [(1usize, 512u32), (16, 256)] {
         let mut elapsed = Vec::new();

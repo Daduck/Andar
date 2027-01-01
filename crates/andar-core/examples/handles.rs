@@ -1,0 +1,199 @@
+//! One host, buffered reads. Keep every individual latency for offline analysis.
+mod segment_fixture;
+use andar_core::{
+    PAGE,
+    segments::{self, Phase},
+    store,
+};
+use segment_fixture::*;
+use std::{fs, io, path::Path, sync::Barrier, thread, time::Instant};
+
+#[derive(Default)]
+struct Sample {
+    nanos: Vec<u64>,
+    stages: [u64; 7],
+    opens: usize,
+    requests: usize,
+}
+enum Source {
+    V1(store::Snapshot),
+    Raw(segments::Snapshot),
+}
+
+struct Case {
+    width: usize,
+    depth: usize,
+    hot: bool,
+    seed: usize,
+}
+
+impl Case {
+    fn start(&self, i: usize) -> u32 {
+        let span = if self.hot { 256 } else { HALF as usize };
+        let base = (i % 2) * HALF as usize;
+        let block = if i < 2 {
+            127
+        } else {
+            (i / 2 * 7919 + self.seed) % (span - self.width + 1)
+        };
+        (base + block) as u32
+    }
+
+    fn pass(&self, source: &Source, profile: bool) -> io::Result<(Sample, u128)> {
+        let n = self.width;
+        let count = if n == 1 { 512 } else { 256 };
+        let barrier = Barrier::new(self.depth);
+        thread::scope(|scope| {
+            let workers: Vec<_> = (0..self.depth)
+                .map(|id| {
+                    let barrier = &barrier;
+                    scope.spawn(move || -> io::Result<_> {
+                        let mut data = Sample {
+                            nanos: Vec::with_capacity(count / self.depth),
+                            ..Sample::default()
+                        };
+                        let mut returned = Vec::with_capacity(count / self.depth);
+                        barrier.wait();
+                        let begin = Instant::now();
+                        for i in (id..count).step_by(self.depth) {
+                            let start = self.start(i);
+                            let t = Instant::now();
+                            let (bytes, calls) = match source {
+                                Source::V1(v) => {
+                                    let mut bytes = Vec::with_capacity(n * PAGE);
+                                    for j in 0..n {
+                                        bytes.extend_from_slice(&v.read(key(start + j as u32))?);
+                                    }
+                                    (bytes, n)
+                                }
+                                Source::Raw(s) => {
+                                    let r = if profile {
+                                        let mut clock = t;
+                                        s.read_profiled(address(start), n, |phase| {
+                                            let now = Instant::now();
+                                            data.stages[phase as usize] +=
+                                                (now - clock).as_nanos() as u64;
+                                            data.opens += usize::from(phase == Phase::Open);
+                                            clock = now;
+                                        })?
+                                    } else {
+                                        s.read(address(start), n)?
+                                    };
+                                    (r.bytes, r.requests)
+                                }
+                            };
+                            data.nanos.push(t.elapsed().as_nanos() as u64);
+                            data.requests += calls;
+                            returned.push((start, bytes));
+                        }
+                        Ok((data, returned, begin, Instant::now()))
+                    })
+                })
+                .collect();
+            // Join everyone before verification so other readers see no oracle work.
+            let parts = workers
+                .into_iter()
+                .map(|w| w.join().unwrap())
+                .collect::<io::Result<Vec<_>>>()?;
+            let first = parts.iter().map(|r| r.2).min().unwrap();
+            let last = parts.iter().map(|r| r.3).max().unwrap();
+            let mut all = Sample::default();
+            for (p, returned, _, _) in parts {
+                for (start, bytes) in returned {
+                    assert_eq!(bytes.len(), n * PAGE);
+                    for (j, chunk) in bytes.as_chunks::<PAGE>().0.iter().enumerate() {
+                        assert_eq!(chunk, &page(start + j as u32), "wrong bytes");
+                    }
+                }
+                all.requests += p.requests;
+                all.opens += p.opens;
+                all.nanos.extend(p.nanos);
+                for (dst, v) in all.stages.iter_mut().zip(p.stages) {
+                    *dst += v;
+                }
+            }
+            Ok((all, (last - first).as_nanos()))
+        })
+    }
+
+    fn trial(
+        &self,
+        dir: &Path,
+        layout: store::Layout,
+        label: &str,
+        variant: &str,
+    ) -> io::Result<()> {
+        let source = match variant {
+            "v1" => Source::V1(store::Snapshot::open(&dir.join("v1"), layout)?),
+            v => Source::Raw(
+                segments::Snapshot::pin(dir, segments::current(dir)?)?
+                    .with_handles(v.trim_start_matches('t').parse().unwrap())?,
+            ),
+        };
+        let profile = variant.starts_with('t');
+        self.pass(&source, profile)?;
+        let (s, elapsed) = self.pass(&source, profile)?;
+        println!(
+            "{} {} {} {} {label} {variant} {elapsed} {} {} {:?} {:?}",
+            self.depth,
+            self.width,
+            u8::from(self.hot),
+            self.seed,
+            s.requests,
+            s.opens,
+            s.stages,
+            s.nanos
+        );
+        Ok(())
+    }
+}
+fn main() -> io::Result<()> {
+    let path = std::env::args_os().nth(1).expect("fresh directory");
+    let dir = Path::new(&path);
+    fs::create_dir(dir)?;
+    let layout = store::Layout {
+        generation: VERSION.generation,
+        half: HALF,
+    };
+    layout.create(&dir.join("v1"), |k| {
+        Ok(page((k.dataset - 1) * HALF + k.block))
+    })?;
+    let keys: Vec<_> = (0..HALF * 2).map(address).collect();
+    segments::stage(dir, VERSION, 128, &keys, |k| {
+        Ok(page((k.relation - 1) * HALF + k.block))
+    })?;
+    segments::publish(dir, VERSION, None)?;
+    for width in [1, 16] {
+        let src = vec![42u8; PAGE * width];
+        let mut dst = vec![0; src.len()];
+        let start = Instant::now();
+        for _ in 0..1024 {
+            std::hint::black_box(&mut dst).copy_from_slice(std::hint::black_box(&src));
+        }
+        println!("copy {width} {}", start.elapsed().as_nanos());
+        assert_eq!(src, dst);
+        for depth in [1, 4, 16] {
+            for hot in [false, true] {
+                let mut c = Case {
+                    depth,
+                    width,
+                    hot,
+                    seed: 42,
+                };
+                for v in ["0", "0", "t0", "t1", "t8", "t64"] {
+                    c.trial(dir, layout, "cal", v)?;
+                }
+                for seed in 43..=47 {
+                    c.seed = seed;
+                    for v in ["1", "8", "64", "v1"] {
+                        let order = if seed % 2 == 1 { ["0", v] } else { [v, "0"] };
+                        for arm in order {
+                            c.trial(dir, layout, v, arm)?;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
