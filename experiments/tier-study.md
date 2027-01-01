@@ -203,3 +203,23 @@ needs 376 MiB from source versus 195.5 MiB with immediate admission.
 Keep the prototype for research only. Before adding policy complexity,
 measure against an explicit source cost and device-write budget and
 validate independent tenant schedules. No external service is needed.
+
+## Fixed workload registration
+
+The proportional sweep cannot show a capacity threshold for a given
+database. As a secondary simulation, fix one 1 GiB hot tenant and one
+24 GiB scan tenant. Interleave a hot group before every scan group for
+two complete passes. This offers 96 GiB and 25 GiB distinct at every
+budget. The hot group repeats after 2,048 scan groups. Use seed 43 only.
+Changing the rotation adds no new reuse distances. Keep the same
+capacity formula and disk limit. Run the six registered budgets plus
+1 GiB. Keep admit-all, bypass and second-touch results in full.
+
+Hypotheses: the hot set may still miss at 2 GiB with immediate admission
+and almost no spare capacity. Bypass may protect it at a lower budget.
+The 24 GiB scan can fit in the largest disk but in none of the RAM
+configurations. Compare source payload, hot misses, cache writes,
+disk reads and overlap against the same direct and RAM-only baselines.
+Stop on byte imbalance, inconsistent capacity, different replay or
+10 minutes per invocation. Use two ARM64 invocations and test tiny
+traces independently. No device or elapsed-time conclusions.
