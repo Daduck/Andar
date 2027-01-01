@@ -131,8 +131,12 @@ def parse(lines, small=False):
                         expected, overlap = tiny(case, seed, rule, ram, disk)
                         e.require(overlap == copies and all(t[k] == r[k] for t, r in zip(tenants, expected)
                                                            for k in COUNTS), "oracle disagreement")
-                    data[m, d, case, seed, rule] = dict(**totals, copies=copies, tenants=tenants,
-                                                        amplification=totals["writes"]/totals["source"])
+                    key = m, d, case, seed, rule
+                    result = dict(**totals, copies=copies, tenants=tenants,
+                                  amplification=totals["writes"]/totals["source"])
+                    # 4/8 is both a proportional budget and a 12 GiB split.
+                    e.require(key not in data or data[key] == result, "inconsistent shared split")
+                    data[key] = result
     e.require(next(rd, None) is None, "trailing record")
     return data
 
@@ -172,7 +176,7 @@ def audit(lines, small=False):
     data = parse(lines, small)
     if small:
         return dict(oracle=len(data))
-    scores = [score(data, m, d, p) for m, d in BUDGETS for p in (1, 4)]
+    scores = [score(data, m, d, p) for m, d in dict.fromkeys(BUDGETS) for p in (1, 4)]
     return dict(model=True, comparisons=scores, passed=all(r["passed"] for r in scores),
                 rows=[dict(mib=m, ssd=d, case=c, seed=s, rule=r, **v)
                       for (m, d, c, s, r), v in data.items()])

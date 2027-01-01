@@ -90,3 +90,31 @@ All traffic counters are groups. Amplification divides logical cache
 writes by source reads. Copies count final overlap. Evictions are
 charged to the fill that triggered replacement. Cost excludes RAM
 hits and charges local file reads and writes.
+
+## Simulation result
+
+Two ARM64 runs of `d6e3223` produced identical CSV (SHA-256
+`b0132a7faaa3a366a430557166a6da1cbd828ca3a0ce14e04d6e22449168b2af`).
+The controller reproduced the scores and both machines matched the
+192 tiny combinations. The 4/8 split occurs in both schedules. Its
+two copies agreed. Check that equality and score the split just once.
+This leaves 1,536 distinct rows including calibration and **zero of
+32** distinct split and price comparisons passing.
+
+At a fixed total of 12 GiB bypass minimized mixed cost at both prices.
+Positive would favor adaptive. Worst loss is over individual holdouts.
+
+| RAM / disk GiB | Median at 1 | Median at 4 | Worst loss at 4 |
+|---|---:|---:|---:|
+| 2 / 10 | -6.57% | -1.72% | 5.56% |
+| 4 / 8 | -7.66% | -2.09% | 6.55% |
+| 8 / 4 | -13.82% | -4.05% | 12.51% |
+
+At 16/32 GiB with source price 4, LRU won. Adaptive cost 31.62%
+more at the median. On the repeated trace at seed 55, LRU sourced
+25,600 MiB. Adaptive sourced 49,416 MiB, the same as bypass, but
+wrote 25,600 MiB against 2,609.5 MiB for bypass. Admission on a
+last pass can pay almost the full write cost without a future hit.
+Misdeclared points also cost 33 MiB of extra source reads in this
+example. These results reject this permission rule for the fixed
+mix. They do not establish device costs or a universal winner.
