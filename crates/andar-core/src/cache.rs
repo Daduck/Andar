@@ -206,7 +206,7 @@ impl<T> Cache<T> {
             k.dataset.wrapping_mul(0x9e3779b9) ^ k.relation.wrapping_mul(0x85ebca6b) ^ k.block;
         hash as usize % self.slots.len()
     }
-    fn find(&self, key: Key) -> Option<usize> {
+    pub(crate) fn find(&self, key: Key) -> Option<usize> {
         if self.used == 0 {
             return None;
         }

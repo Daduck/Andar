@@ -80,7 +80,7 @@ struct State {
     cache: Cache<Page>,
     flights: Box<[Flight]>,
 }
-struct Pool {
+pub(crate) struct Pool {
     state: Mutex<State>,
     changed: Condvar,
 }
@@ -91,7 +91,25 @@ const MAX_IN_FLIGHT: usize = 16;
 impl Pool {
     fn new(policy: Policy, budget: usize) -> io::Result<Self> {
         let (_, slots) = Reader::capacity_for(policy, budget)?;
-        Ok(Self {
+        Ok(Self::with_slots(policy, slots))
+    }
+
+    pub(crate) fn extra_bytes(slots: usize) -> usize {
+        slots * Cache::<Page>::PER_SLOT + size_of::<Flight>() * MAX_IN_FLIGHT
+    }
+
+    pub(crate) fn overlap(&self, disk: &Cache<()>) -> usize {
+        self.state
+            .lock()
+            .unwrap()
+            .cache
+            .keys()
+            .filter(|&k| disk.find(k).is_some())
+            .count()
+    }
+
+    pub(crate) fn with_slots(policy: Policy, slots: usize) -> Self {
+        Self {
             state: Mutex::new(State {
                 cache: Cache::new(policy, slots),
                 flights: std::iter::repeat_with(Flight::default)
@@ -99,7 +117,7 @@ impl Pool {
                     .collect(),
             }),
             changed: Condvar::new(),
-        })
+        }
     }
 
     fn fetch(
@@ -115,7 +133,34 @@ impl Pool {
         &self,
         key: Key,
         load: impl FnOnce() -> io::Result<Page>,
+        probe: Option<Probe<'_>>,
+    ) -> io::Result<(Page, Access)> {
+        self.fetch_until::<SHORT>(key, load, probe, None)
+    }
+
+    pub(crate) fn bounded(
+        &self,
+        key: Key,
+        load: impl FnOnce() -> io::Result<Page>,
+        deadline: Instant,
+    ) -> io::Result<(Page, Access)> {
+        if Instant::now() >= deadline {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        let result = self.fetch_until::<false>(key, load, None, Some(deadline));
+        if Instant::now() >= deadline {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        result
+    }
+
+    #[inline(always)]
+    fn fetch_until<const SHORT: bool>(
+        &self,
+        key: Key,
+        load: impl FnOnce() -> io::Result<Page>,
         mut probe: Option<Probe<'_>>,
+        deadline: Option<Instant>,
     ) -> io::Result<(Page, Access)> {
         let mut state = self.state.lock().unwrap();
         if let Some(t) = &mut probe {
@@ -143,7 +188,15 @@ impl Pool {
                 if let Some(t) = &mut probe {
                     t.release();
                 }
-                state = self.changed.wait(state).unwrap();
+                state = if let Some(end) = deadline {
+                    let Some(remaining) = end.checked_duration_since(Instant::now()) else {
+                        state.flights[index].waiters -= 1;
+                        return Err(ErrorKind::TimedOut.into());
+                    };
+                    self.changed.wait_timeout(state, remaining).unwrap().0
+                } else {
+                    self.changed.wait(state).unwrap()
+                };
                 if let Some(t) = &mut probe {
                     t.row.sleep_ns += t.elapsed();
                     t.row.wakes += 1;
@@ -453,6 +506,15 @@ mod tests {
                     assert!(Instant::now() < deadline);
                     thread::yield_now();
                 }
+                // A timed-out second follower must not cancel the first.
+                let short = Instant::now() + Duration::from_millis(2);
+                assert_eq!(
+                    pool.bounded(key, || panic!("duplicate"), short)
+                        .unwrap_err()
+                        .kind(),
+                    ErrorKind::TimedOut
+                );
+                assert_eq!(pool.state.lock().unwrap().flights[0].waiters, 1);
                 // A distinct key must still make progress while the leader is blocked.
                 pool.fetch(Key { block: 1, ..key }, || Ok([2; 8192]))
                     .unwrap();

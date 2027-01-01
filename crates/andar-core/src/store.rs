@@ -106,6 +106,10 @@ impl Snapshot {
         Ok(Self { file, layout })
     }
 
+    pub(crate) fn seal(&self, key: Key, page: &Page) -> io::Result<u64> {
+        self.layout.check(key, page)
+    }
+
     pub fn read(&self, key: Key) -> io::Result<Page> {
         let offset = HEADER as u64 + self.layout.index(key)? * RECORD as u64;
         let mut record = [0; RECORD];

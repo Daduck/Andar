@@ -15,3 +15,4 @@ pub mod reader;
 pub mod reuse;
 pub mod segments;
 pub mod store;
+pub mod tier;
