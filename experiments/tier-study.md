@@ -37,3 +37,24 @@ a 128 MiB RAM budget if spare capacity permits. Cap files at 2 GiB and
 individual trials at 15 minutes. Defer at pressure or user activity.
 No remote object service or paid infrastructure. Larger physical
 budgets require fresh resource checks and sufficient headroom.
+
+## Fixed trace and accounting
+
+Each modeled group is 64 consecutive pages, touched together in order.
+Use exact LRU on groups with identical admission at both levels. Charge
+a conservative 96 bytes per page for each level's directory, 64 bytes
+per page in a two-RAM-capacity repeat history, 1 MiB for scratch and
+in-flight reads. Reserve those bytes even for simpler policies so each
+cached arm has the same effective payload capacity. These are modeled
+reservations. Measure actual allocations separately in the prototype.
+
+Alternate one hot group with one scan group. The hot set is one eighth
+of effective RAM. Rotate the first hot group and the first scanned group
+with seed, retaining the scan order between passes. Use one pass at
+1.5 times RAM, two at 0.5, 1.5 and 2.5 times RAM, and a third pass at
+1.5 times RAM to expose repeat admission. Ratios use the number of
+whole groups, rounded down. Use the same input sequence for source,
+RAM and tiered reads. Count the final overlap of retained copies and
+report each payload budget. The registered disk-fit gate uses two
+passes and admit-all LRU for both arms at every size. No selection.
+Model running limit is 10 minutes per invocation. Discard no losses.
