@@ -347,11 +347,16 @@ Any replacement still needs the [4g qualification criteria](experiments/scale-la
 - [x] 6a · [Sweep five immutable layouts](experiments/segments.md#result).
       Check missing, stale, corrupt and partially published generations.
       [Keep v1](docs/decisions/0018-immutable-segments.md) and retain rollback.
-- [ ] If revisiting 6a, isolate file-open costs with a bounded handle count
-      and identical warmup before testing another layout.
-- [ ] 6b · Compare optional RAM and NVMe tiers. Test expiry, partial responses,
-      retries, coalescing, waiter release and restart locally. Define explicit
-      cost limits and obtain authorization before external trials.
+- [x] 6a.1 · [Isolate opens and contention](experiments/handle-study.md)
+      with equal warmup and bounded handles. Keep the existing default.
+- [x] 6b · [Compare direct, RAM and local SSD reads](experiments/tier-study.md).
+      Check deadlines, retries, coalescing, storage errors, damage and restart.
+- [ ] Compare handle collision strategies at a fixed cap. Require hot range
+      tail protection before considering any change of defaults.
+- [ ] Before a device trial, register an independent tenant schedule, a source
+      cost and a write limit. Account for OS residency. Keep the scratch tier
+      [experimental](docs/decisions/0019-local-read-experiments.md).
+      External trials need separate authorization.
 - [x] 7d preparation · [Replay completed ranges through immutable segments](experiments/forwarding.md#offline-segment-result).
       Reject stale replies across rollback and account for partial completions.
 - [ ] 7d · Test [live shadow reads](experiments/forwarding.md) with

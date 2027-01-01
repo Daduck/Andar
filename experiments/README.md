@@ -54,6 +54,9 @@ for range replay, the [interrupted forwarding study](observer-forward.md)
 and [publication control](observer-publication.md) before further integration.
 The [6a buffered sweep](segments.md) compares five immutable layouts
 with v1 and models whole-object overfetch separately.
+The [handle study](handle-study.md) measures reuse under contention.
+The [tier study](tier-study.md) compares deterministic predictions with
+file accounting. See the [read path decision](../docs/decisions/0019-local-read-experiments.md).
 The [four-unit protocol](forward-units.md) replaces the single uninterrupted
 window for the next cost comparison.
 

@@ -9,6 +9,8 @@ pages and a separate PostgreSQL control.
 |---|---|
 | Trace simulator | Verified locally |
 | Local file reader | Verified locally on Windows, macOS and Linux under WSL2. Immutable snapshots only |
+| File handle reuse | [Opening versus verification](experiments/handle-study.md) and contention at 1, 4 and 16 readers |
+| Local SSD cache | [Model and file counters](experiments/tier-study.md#results) show where reuse saves source reads and where it only adds writes |
 | Experimental file format | [Five segment sizes](experiments/segments.md#result) reduced range calls but increased metadata. Keep v1 |
 | PostgreSQL 19 | [Stock pressure study](experiments/pressure-results.md) and [offline fixture pages](experiments/frozen-results.md). No live adapter |
 | Linux I/O | [Guest accounting](experiments/io-results.md) at two memory caps. ARM64 file verified. Physical device attribution open |
