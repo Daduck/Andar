@@ -40,3 +40,33 @@ logical writes per SSD and deadlines separately before file runs.
 Use a local synthetic immutable source larger than cache capacity.
 Separate application calls from OS residency and device traffic.
 Do not reset host caches or allocate modeled budgets under pressure.
+
+## Frozen rules
+
+Use a shared LRU per tier. A RAM miss consults disk, even on bypass.
+An admitted source miss fills both. A disk hit can refill RAM. Count
+LRU replacements at each level, final copies at both levels and
+point misses individually for each tenant. Include trailing unused
+fills and bypasses followed by a later request as diagnostics.
+Only the scorer knows the true class and remaining request count.
+Serial requests have zero overlapping followers. Do not extrapolate
+the savings from concurrent duplicate suppression to this model.
+
+Reserve two history entries per RAM group at 64 bytes each, divided
+equally by configured tenant count. Observe declared scans including
+hits. A repeat permits the current request and the next seven history
+misses for that tenant. Point declarations leave this counter alone.
+Charge every arm 224 bytes per RAM page, 96 per disk page and 1 MiB
+scratch including fixed state. The trace and scorer are external.
+
+Each round alternates points and scans. Permute the point cycle
+and offset the scan with the seed. Repeat uses the same order twice.
+Rotation reverses the second pass and then revisits the first half.
+In competition every eighth point belongs to a second tenant with
+1/16 of the point population. The main tenant scans twice. Flip
+every 31st declaration, offset by seed. The mixed fixed comparator
+minimizes summed cost over the four equally represented traces and
+five holdouts separately at each split and price. Score paired
+median savings over the five summed workloads. Veto on any trace
+and seed with more than 5% cost regression or increased point
+source traffic for either tenant. Keep calibration separate.
