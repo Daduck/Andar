@@ -8,6 +8,7 @@ use std::{
     fs::{self, File},
     io::{self, BufWriter, Error, ErrorKind, Read, Write},
     path::{Path, PathBuf},
+    sync::Mutex,
 };
 
 const MAGIC: &[u8; 8] = b"ANDARP02";
@@ -148,7 +149,21 @@ pub fn stage(
     file.sync_all()
 }
 
+/// Completed phases in the optional diagnostic path. File selection includes
+/// lock contention. Release includes descriptor close for the unretained path.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Phase {
+    Lookup,
+    Allocate,
+    Open,
+    Reuse,
+    Read,
+    Release,
+    Verify,
+}
+
 pub struct Snapshot {
+    handles: Vec<Mutex<Option<(usize, File)>>>,
     dir: PathBuf,
     capacity: usize,
     entries: Vec<(Address, u64)>,
@@ -203,6 +218,7 @@ impl Snapshot {
             manifest: wide(&raw[raw.len() - 8..]),
         };
         Ok(Self {
+            handles: Vec::new(),
             dir,
             capacity,
             entries,
@@ -216,6 +232,47 @@ impl Snapshot {
         let snapshot = Self::load(root, expected.version, expected.epoch)?;
         require(snapshot.publication == expected, "substituted manifest")?;
         Ok(snapshot)
+    }
+
+    /// One direct-mapped slot per permitted file. The default retains none.
+    /// Slots are private to the pinned snapshot, including after rollback.
+    pub fn with_handles(mut self, count: usize) -> io::Result<Self> {
+        if count > 64 {
+            return Err(Error::new(ErrorKind::InvalidInput, "handle budget"));
+        }
+        self.handles = (0..count).map(|_| Mutex::new(None)).collect();
+        Ok(self)
+    }
+
+    fn fetch(
+        &self,
+        index: usize,
+        offset: u64,
+        dst: &mut [u8],
+        phase: &mut impl FnMut(Phase),
+    ) -> io::Result<()> {
+        if self.handles.is_empty() {
+            let file = File::open(segment(&self.dir, index))?;
+            phase(Phase::Open);
+            read_at(&file, dst, offset)?;
+            phase(Phase::Read);
+        } else {
+            let mut slot = self.handles[index % self.handles.len()]
+                .lock()
+                .map_err(|_| Error::other("poisoned handle slot"))?;
+            if !matches!(&*slot, Some((n, _)) if *n == index) {
+                // Release before opening to bound even transient descriptors.
+                *slot = None;
+                *slot = Some((index, File::open(segment(&self.dir, index))?));
+                phase(Phase::Open);
+            } else {
+                phase(Phase::Reuse);
+            }
+            read_at(&slot.as_ref().unwrap().1, dst, offset)?;
+            phase(Phase::Read);
+        }
+        phase(Phase::Release);
+        Ok(())
     }
 
     pub fn publication(&self) -> Publication {
@@ -235,6 +292,16 @@ impl Snapshot {
 
     /// Reject a gap or a key change before issuing I/O. Never return a partial range.
     pub fn read(&self, start: Address, count: usize) -> io::Result<Range> {
+        self.read_profiled(start, count, |_| {})
+    }
+
+    /// The callback may run inside a slot lock and must not re-enter this snapshot.
+    pub fn read_profiled(
+        &self,
+        start: Address,
+        count: usize,
+        mut phase: impl FnMut(Phase),
+    ) -> io::Result<Range> {
         if !(1..=16).contains(&count) {
             return Err(Error::new(ErrorKind::InvalidInput, "range length"));
         }
@@ -253,17 +320,19 @@ impl Snapshot {
         if self.entries.get(end - 1).map(|r| r.0) != Some(last) {
             return Err(Error::new(ErrorKind::InvalidInput, "noncontiguous range"));
         }
+        phase(Phase::Lookup);
         let mut bytes = vec![0; count * PAGE];
+        phase(Phase::Allocate);
         let (mut requests, mut whole_segment_bytes) = (0, 0);
         let mut pos = first;
         while pos < end {
             let index = pos / self.capacity;
-            let file = File::open(segment(&self.dir, index))?;
             let next = end.min((index + 1) * self.capacity);
-            read_at(
-                &file,
-                &mut bytes[(pos - first) * PAGE..(next - first) * PAGE],
+            self.fetch(
+                index,
                 ((pos % self.capacity) * PAGE) as u64,
+                &mut bytes[(pos - first) * PAGE..(next - first) * PAGE],
+                &mut phase,
             )?;
             requests += 1;
             whole_segment_bytes += self
@@ -273,6 +342,7 @@ impl Snapshot {
             pos = next;
         }
         self.verify(first, &bytes)?;
+        phase(Phase::Verify);
         Ok(Range {
             bytes,
             requests,
@@ -479,6 +549,54 @@ mod tests {
         fs::write(root.join("CURRENT"), b"cut")?;
         assert!(current(&root).is_err());
         assert!(publish(&root, A, None).is_err());
+        fs::remove_dir_all(root)
+    }
+
+    #[test]
+    fn bounded_concurrent_handles() -> io::Result<()> {
+        let (root, keys, a) = fixture("handles");
+        assert!(Snapshot::pin(&root, a)?.with_handles(65).is_err());
+        for (limit, expected) in [(0, 4), (1, 4), (2, 2), (64, 2)] {
+            let s = Snapshot::pin(&root, a)?.with_handles(limit)?;
+            let mut opens = 0;
+            for _ in 0..2 {
+                s.read_profiled(key(31), 4, |p| opens += usize::from(p == Phase::Open))?;
+            }
+            assert_eq!(opens, expected);
+            std::thread::scope(|scope| {
+                for i in 0..16 {
+                    let s = &s;
+                    scope.spawn(move || {
+                        for j in 0..32 {
+                            let n = (i + j) % 32;
+                            let r = s.read(key(n), 4).unwrap();
+                            for (i, p) in r.bytes.chunks_exact(PAGE).enumerate() {
+                                assert_eq!(p, &[(n as usize + i) as u8; PAGE]);
+                            }
+                        }
+                    });
+                }
+            });
+            assert!(
+                s.handles
+                    .iter()
+                    .filter(|h| h.lock().unwrap().is_some())
+                    .count()
+                    <= limit
+            );
+        }
+        let old = Snapshot::pin(&root, a)?.with_handles(1)?;
+        old.read(key(32), 1)?;
+        stage(&root, B, 32, &keys, |_| Ok([99; PAGE]))?;
+        let b = publish(&root, B, Some(a))?;
+        let current = Snapshot::pin(&root, b)?.with_handles(1)?;
+        assert_eq!(current.read(key(32), 1)?.bytes, vec![99; PAGE]);
+        assert_eq!(old.read(key(32), 1)?.bytes, vec![32; PAGE]);
+        fs::write(segment(&B.directory(&root), 1), [0; PAGE * 3])?;
+        assert!(current.read(key(32), 1).is_err());
+        let rollback = publish(&root, A, Some(b))?;
+        assert_eq!(rollback.epoch, 3);
+        drop((current, old));
         fs::remove_dir_all(root)
     }
 
