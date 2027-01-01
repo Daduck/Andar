@@ -171,7 +171,7 @@ async function forwarding() {
     });
     list.replaceChildren(...cards);
     $("matrixCount").textContent=recorded+" of 4 series recorded";
-    note.textContent=(rehearsal?"Simulated host checks. No official results. ":"Awaiting separate verification. ")+
+    note.textContent=(rehearsal?"Simulated host checks. No official results. ":"Journal counts alone cannot qualify a run. ")+
       "Counts show completed log entries in the latest attempt. Each series has 12 pairs.";
   } catch {
     list.replaceChildren();
@@ -180,6 +180,20 @@ async function forwarding() {
   }
 }
 function localResults() {
+  const costs=[["sync-8 stream",0.09,[-2.14,-1.71,-1.63],"within budget"],
+    ["sync-8 cold",14.13,[-2.44,-1.82,-1.34],"inconclusive"],
+    ["sync-128 stream",0.5,[-0.76,-0.72,-0.11],"within budget"],
+    ["sync-128 cold",0.97,[-1.41,-1.4,-0.01],"within budget"],
+    ["worker-8 stream",2.59,[-1.03,1.14,4.71],"within budget"],
+    ["worker-8 cold",0.68,[2.47,2.91,3.63],"within budget"],
+    ["worker-128 stream",3.09,[-1.84,-1.62,-0.93],"within budget"],
+    ["worker-128 cold",0.29,[-2.53,-1.95,-1.7],"within budget"]];
+  table("sqlGate",["Method · KiB · profile","Verdict","Stock drift","Median","Middle half"],
+    costs.map(([key,drift,[low,mid,high],state])=>
+      [key,state,fmt(drift,2)+"%",pct(mid),pct(low)+" to "+pct(high)]));
+  for (const [i,row] of Array.from($("sqlGate").querySelectorAll("tbody tr")).entries()) {
+    row.cells[1].className=costs[i][3]==="within budget"?"good":"bad";
+  }
   $("reuseBands").replaceChildren(
     el("h3","Windows · x86-64"),
     metric("1 reader · 64 slots",[77.73,77.96,78.48]),

@@ -506,3 +506,18 @@ completed and total work throughout a task. A stale report cannot
 confirm a running job. Neither a finished task nor recorded receipts
 establishes a scientific verdict. An invalid file makes its signal
 unavailable. The dashboard never starts work or approves admission.
+
+## Reviewed storage findings
+
+The overview keeps the [physical SQL table](../experiments/forward-units.md#sql-comparison)
+separate from live journal counts. Its stock drift and signed middle half
+come from all eight verified comparisons. Do not infer the result from
+the color of a machine card. Local journal progress can describe a
+different attempt or a rehearsal.
+
+Review [each handle comparison](../experiments/handle-study.md) on its
+own platform. The 128 MiB selector uses the [file counters](../experiments/tier-study.md#results).
+The separate capacity selector holds a [25 GiB simulated workload](../experiments/tier-study.md#fixed-workload-results)
+constant. Neither selector starts a run. These figures are reviewed
+aggregates in the dashboard assets. Keep them out of the public
+introduction. Updating the source does not publish an edition.

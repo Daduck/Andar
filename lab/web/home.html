@@ -18,10 +18,10 @@
 <div id="home">
   <div class="line"><h1>Research overview</h1><span id="health" role="status">Connecting</span></div>
   <section id="plan" class="hero">
-    <div class="eyebrow">Storage · 7b.2 verified &nbsp; / &nbsp; 7c interrupted</div>
-    <h2>Forwarding worked in 960 scans. Its cost is still unknown.</h2>
-    <p>Tracing alone passed all eight comparisons with a worst median overhead of 2.82%. Host activity interrupted both forwarding trials. Next we need a fresh comparison covering all eight cases.</p>
-    <p>On a separate two-million-row test, raising PostgreSQL shared buffers from 128 to 512 MiB reduced query time by 15.56% at the median when pages stayed in memory. The forced eviction result was inconclusive.</p>
+    <div class="eyebrow">Storage · 7c.1 reviewed &nbsp; / &nbsp; 7d blocked</div>
+    <h2>All 1,280 scans forwarded. Live page checks stay on hold.</h2>
+    <p>The physical study verified all 288 activity receipts. Seven of eight SQL comparisons met the budget. Two runs of unchanged PostgreSQL differed by 14.13% in one case. The limit was 5%.</p>
+    <p>Next we need a stable baseline for cold reads. PostgreSQL still serves every request.</p>
     <p id="milestone"></p>
     <details class="roadmap">
       <summary>Roadmap &amp; acceptance checks</summary>
@@ -37,6 +37,17 @@
     <div class="line"><h2 id="machines">Machines</h2><small id="sample"></small></div>
     <div id="fleet" class="cards"></div>
     <small>A heartbeat confirms contact. Start a job only after a fresh capacity and activity check. Docker reflects the command environment, not a powered-off VM.</small>
+  </section>
+  <section aria-labelledby="physicalTitle">
+    <div class="line"><h2 id="physicalTitle">7c.1 · SQL cost of forwarding</h2><small>Physical guest · 1 Jan 2027</small></div>
+    <div class="sheet path">
+      <article>
+        <b>Four boots · 96 members · 3,072 queries</b>
+        <p>Each row compares five pairs on the same boot. Positive means lower query time. Drift compares two unchanged PostgreSQL runs. All eight rows must pass.</p>
+        <div id="sqlGate" class="scroll" tabindex="0"></div>
+        <p>Earlier evidence · Two attempts stopped on host activity. The first verified 960 forwarded scans. A separate local rehearsal used simulated activity checks. Neither contributed to these totals.</p>
+      </article>
+    </div>
   </section>
   <section id="localResults" aria-labelledby="localTitle">
     <div class="line"><h2 id="localTitle">Local storage trials</h2><small>Reviewed 1 Jan 2027 · Experimental</small></div>
@@ -75,7 +86,7 @@
   <section id="postgres">
     <h2>From a test database to an app</h2>
     <div class="sheet path">
-      <article><b>6a · Experimental storage</b><p>All five segment sizes returned matching bytes. Larger segments needed fewer range reads, but the index grew and point reads were slower in the local trial. The default format stays unchanged.</p></article>
+      <article><b>6a–b · Experimental storage</b><p>All five segment sizes returned matching bytes. Larger segments needed fewer range reads, but the index grew and point reads were slower in the local trial. The default format stays unchanged.</p></article>
       <article><b>7a · Verified offline</b><p>AndarDB can read the exported test table and index pages. PostgreSQL owns all live reads and writes. AndarDB has no SQL endpoint.</p></article>
       <article><b>7b · Tracing verified</b><p>We verified 1,280 traced scans against the same workload on stock PostgreSQL. This applies to a single controlled workload.</p></article>
       <article><b>7c–d · Connect through PostgreSQL</b><p>The offline reader matched 1,202,584 pages. A separate offline check of the new format matched 3,660 pages. Live page comparisons are on hold until forwarding meets its cost limit. PostgreSQL still supplies every answer.</p></article>
