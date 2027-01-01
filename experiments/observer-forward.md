@@ -102,9 +102,8 @@ reported desktop activity at the end of the sixth member of the
 last cell. The 234 local log entries show 77 complete members and
 one rejected end, 1,129 samples and a largest gap of 313 ms.
 The job exited with an admission error. The connection dropped
-during retrieval. The second archive is incomplete on the controller.
-Treat the second host log as provisional until transfer and hash
-verification succeed. Neither series produced a qualifying report.
+during retrieval. At the time of review the second archive was incomplete on the
+controller and the second host log was provisional. Neither series produced a qualifying report.
 
 The first archive supports a narrower **transport check**. At
 `a2143ee` the controller and ARM64 verifier reproduced the same
@@ -139,3 +138,17 @@ registration. Do not reuse any of its partial data.
 
 The [four-unit registration](forward-units.md) implements this
 follow-up. It starts with no credited measurements.
+
+## Replacement recovered
+
+The controller retained the partial transfer and retrieved the complete
+135,430,886-byte archive separately. Both the external host transcript
+and guest log matched their remote hashes. The archive matched its
+remote hash and the guest bundle SHA-256
+`49ca7f1da9215f4e3d809323cc51a0d7f7327b6060a19080549cc0e17578f730`.
+
+The transport-only recount confirmed desktop activity after 77 complete
+members, 1,129 samples, a 313 ms maximum gap and no pending cost report.
+Both parsers agreed on 960 live scans in the three sealed cells, with
+6,603,280 records in 47,381 batches and zero pending. Exclude the
+unsealed cell and the entire attempt from timing. No count enters 7c.1.

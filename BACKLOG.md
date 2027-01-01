@@ -305,8 +305,8 @@ and diagnosis. The performance target remains unresolved across depths.
       on closed exports. A live invalidation source remains open.
 - [x] 7c · Implement [live forwarding](experiments/observer-forward.md)
       and validate four peer controls. Audit sealed streams on two hosts.
-- [ ] Retrieve and hash-check the interrupted replacement archive when
-      the host returns. Keep both interrupted attempts excluded.
+- [x] [Recover the interrupted replacement](experiments/observer-forward.md#replacement-recovered).
+      Keep both interrupted attempts excluded.
 - [x] 7c.1 · Register [four independent units](experiments/forward-units.md)
       under [0016](docs/decisions/0016-range-observer.md#shorter-admission-windows).
       Require one combined verdict and retain all complete outcomes.
