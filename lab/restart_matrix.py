@@ -52,16 +52,22 @@ def verify(path, prior, number, lock):
     return report
 
 
-def combine(reports, identities, decision=None):
-    e.require(len(reports) == (6 if decision else 4), "incomplete schedule")
+def distinct(reports, identities):
+    e.require(identities, "empty history")
     e.require(all(a["unit"]["study"] == restarts.STUDY and a["nonce"] != "0"*32
-                  and a["build"] == reports[0]["build"] for a in identities), "mixed builds or study")
+                  and a["build"] == identities[0]["build"] for a in identities), "mixed builds or study")
     e.require(len({r["unit"]["guest"] for r in identities}) == 1, "changed guest")
     for field in ("nonce", "reference"):
         e.require(len({r[field] for r in identities}) == len(identities), "repeated identity")
     e.require(len({r["unit"]["boot"] for r in identities}) == len(identities)
               and len({r["generation"] for r in reports}) == len(reports), "boot or generation reused")
     e.require([r["number"] for r in reports] == list(range(1, len(reports)+1)), "boot order")
+
+
+def combine(reports, identities, decision=None):
+    e.require(len(reports) == (6 if decision else 4), "incomplete schedule")
+    distinct(reports, identities)
+    e.require(all(r["build"] == identities[0]["build"] for r in reports), "changed build")
     selected = restarts.choice(reports[:4])
     result = dict(choice=selected, reports=[e.digest(r) for r in reports],
                   groups=[summarize(r) for r in reports])
@@ -72,8 +78,20 @@ def combine(reports, identities, decision=None):
     return result
 
 
-def replay(root, lock=None):
-    count = 6 if lock else 4
+def stopped_history(reports, identities, history):
+    distinct(reports, identities)
+    n = len(reports)+1
+    last = [h for h in history if h["number"] == n]
+    e.require(n <= 4 and [h["attempt"] for h in last] == [1, 2]
+              and all("stop" in h for h in last), "two calibration refusals required")
+    return dict(stopped_at=n, history=history, reports=[e.digest(r) for r in reports],
+                groups=[summarize(r) for r in reports])
+
+
+def replay(root, lock=None, *, stopped=False):
+    e.require(not (stopped and lock), "calibration only")
+    count = len(list(root.iterdir())) if stopped else (6 if lock else 4)
+    e.require(not stopped or 1 <= count <= 4, "calibration length")
     e.require({p.name for p in root.iterdir()} == {str(i+1) for i in range(count)}, "unexpected boots")
     reports, identities, history = [], [], []
     for n in range(1, count+1):
@@ -89,13 +107,30 @@ def replay(root, lock=None):
                       "missing probe")
             speeds = frequencies((path/"host.log").read_text(), (path/"host.log.mhz").read_text())
             check = dict(number=n, attempt=attempt, mhz=speeds, request=e.digest(identity))
-            if attempt < len(entries):
+            if attempt < len(entries) or (stopped and n == count):
+                from . import exposure, range_cost
+                trial = path/"runs/trial"
+                prior = path/"runs/prior"
+                range_cost.qualify(prior, fixed=True, forwarding=True)
+                reference = exposure.study(trial/"reference", prior, "mapped", None)
+                unit = range_cost.unit_identity("sync-8", 1, identity["unit"])
+                unit["study"] = restarts.STUDY
+                e.require(identity["unit"] == unit and identity["reference"] == e.digest(reference)
+                          and identity["build"] == pressure.read(trial/"build.json")
+                          and re.fullmatch("[0-9a-f]{32}", identity["nonce"]), "refusal identity")
+                if n <= 4:
+                    e.require(identity["arm"] == restarts.ORDER[n-1] and identity["decision"] is None,
+                              "refused arm")
+                if stopped and n == count:
+                    e.require(len(entries) == 2, "missing refusal")
                 check["stop"] = forward_units.refusal(path, "sync-8", identity)
             else:
                 report = verify(path, path/"runs/prior", n, lock if n > 4 else None)
                 e.require(len(speeds) == 72, "missing frequency observations")
                 reports.append(report)
             history.append(check)
+    if stopped:
+        return stopped_history(reports, identities, history)
     return dict(history=history, **combine(reports, identities, pressure.read(lock) if lock else None))
 
 
@@ -103,6 +138,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("root", type=Path)
     cli.add_argument("--lock", type=Path)
+    cli.add_argument("--stopped-calibration", action="store_true")
     args = cli.parse_args()
     with slot.exclusive():
-        print(e.encode(replay(args.root, args.lock)))
+        print(e.encode(replay(args.root, args.lock, stopped=args.stopped_calibration)))

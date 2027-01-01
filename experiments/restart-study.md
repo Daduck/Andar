@@ -95,3 +95,19 @@ python -m lab.restart_matrix runs/matrix --lock runs/choice.json
 
 The calibration has no stability verdict. The six-boot report must
 reproduce the frozen choice from the original four captures.
+
+## Stopped calibration
+
+After a second documented external refusal in a calibration slot,
+retain both attempt directories, both original host logs with frequency
+sidecars and all earlier slots. The request's unit is the sole sync-8
+cell in that boot. Its embedded attempt stays 1. The enclosing scheduled
+slot and attempt directories distinguish replacements. Require distinct
+boot, nonce and reference identities and the same guest and build.
+Recompute the complete observations and the refused prerequisites.
+
+```sh
+python -m lab.restart_matrix runs/matrix --stopped-calibration
+```
+
+This audit returns neither a choice nor a stability verdict.

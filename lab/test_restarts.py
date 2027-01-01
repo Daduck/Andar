@@ -55,3 +55,16 @@ class MatrixTests(unittest.TestCase):
             reports[0]["unit"]["boot"] = 2
             with self.assertRaises(ValueError):
                 combine(reports, reports, decision)
+
+    def test_refusals_never_return_a_choice(self):
+        from .restart_matrix import stopped_history
+        identities = [dict(nonce=str(i), reference=i, build=1,
+                           unit=dict(study=r.STUDY, guest=1, boot=i)) for i in (1, 2)]
+        rows = [dict(number=1, attempt=i, stop={"state": "busy"}) for i in (1, 2)]
+        report = stopped_history([], identities, rows)
+        self.assertNotIn("choice", report)
+        self.assertNotIn("stable", report)
+        with self.assertRaises(ValueError):
+            stopped_history([], identities, rows[:1])
+        with self.assertRaises(ValueError):
+            stopped_history([], identities*2, rows)
