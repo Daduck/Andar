@@ -111,3 +111,44 @@ python -m lab.restart_matrix runs/matrix --stopped-calibration
 ```
 
 This audit returns neither a choice nor a stability verdict.
+
+## Physical stop
+
+The `11f9eb6` capture stopped in calibration slot two. All three
+guest starts were distinct. The controller and ARM64 replays using
+`a81a3ac` agreed byte for byte (SHA-256
+`a269be9f13548d497eb8ce1f0c744cda3f7821ecd02716c8b533c68dec7a8b14`).
+The VM shut down after each attempt. The probes did not count.
+
+| Slot | Arm | Attempt | Receipts | Complete members | Outcome |
+|---|---|---:|---:|---:|---|
+| 1 | A | 1 | 72 | 24 | Complete, both guest replays matched |
+| 2 | B | 1 | 69 | 22 | Busy at end of cold member 11, 50% host CPU |
+| 2 | B | 2 | 32 | 10 | Busy before stream member 11, competing process |
+
+The first refusal crossed the 40% end threshold. The second was a
+begin refusal at 32% CPU. The watcher flags competing work at this
+boundary without naming it. Neither had a completion receipt. Preserve
+both, exclude both, never combine fragments. No later calibration,
+selection, holdout, [7c.3](forward-units.md) or live byte run.
+
+The complete A boot executed 768 timed queries. Its six cold drifts
+were 2.17%, 1.18%, 0.52%, 1.68%, 0.80% and 0.01%. Stream drifts
+were 4.60%, 2.62%, 2.51%, 4.60%, 0.36% and 0.18%. Cold pair zero
+differed by 35.775 ms, with 5.686 ms in the first eight scans and
+30.089 ms in the other 24. Scheduled CPU differed by 35.197 ms and
+queue delay by 0.538 ms. One extra read call returned 8 KiB in the
+first member. No throttling or worker births were reported. All 173
+host boundary samples reported 4008 MHz. These samples cannot resolve
+guest frequency changes. No OS cache residency or hypervisor scheduling
+signal establishes a cause. The earlier 14.13% excursion did not recur
+on this boot. There is no estimate of the pause effect.
+
+### Decision
+
+Retain the 5% limit and the [original failed control](forward-units.md#physical-result).
+The next prerequisite is a separately reserved quiet window and a
+preflight that observes competing work over the expected duration of
+a boot. Distinguish the kind of refusal without exporting process
+names. Require a new registration before another calibration. Do not
+reuse this A boot or relax admission to complete a schedule.

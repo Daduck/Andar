@@ -162,3 +162,22 @@ Each output token is the actual disposition of an asserted check.
 cargo build --offline --locked --release --example shadow_session
 python -c "import subprocess as s; s.run(['target/release/examples/shadow_session', 'runs/offline-fixture'], check=True, timeout=60)"
 ```
+
+## Offline fault result
+
+At `b8d3da1` Windows and ARM64 produced identical disposition logs
+(SHA-256 `430d4ed14962d3669d353b80337dbb1929da63875f7a1d67aaf6e26970cf00a5`).
+All 16 cross-segment requests matched 256 pages. The two-page prefix,
+two-page retry and two fresh four-page checks after reconnect and
+rollback brought the positive controls to 268 pages. Five pending
+requests failed the publication check. Two replies had the wrong
+identity. Disconnection, expiry, unverified input, changed bytes,
+truncation, reader failure and missing publication evidence were
+distinguished and excluded. The initial development check kept the
+channel sender alive until timeout. Explicitly dropping the sender
+made the disconnect case distinct from deadline expiry.
+
+This exercise uses bounded in-process channels, an explicit synthetic
+publisher and a reopened reader. It cannot certify PostgreSQL buffer
+lifetime, observe unannounced changes, measure live fallback rates or
+validate a database restart. PostgreSQL still supplies every answer.
