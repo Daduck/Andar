@@ -98,6 +98,17 @@ impl Pool {
         slots * Cache::<Page>::PER_SLOT + size_of::<Flight>() * MAX_IN_FLIGHT
     }
 
+    #[cfg(test)]
+    pub(crate) fn waiting(&self, key: Key) -> usize {
+        self.state
+            .lock()
+            .unwrap()
+            .flights
+            .iter()
+            .find(|f| f.key == Some(key))
+            .map_or(0, |f| f.waiters)
+    }
+
     pub(crate) fn overlap(&self, disk: &Cache<()>) -> usize {
         self.state
             .lock()

@@ -233,6 +233,80 @@ mod tests {
         Instant::now() + Duration::from_secs(5)
     }
     #[test]
+    fn one_failed_fill_wakes_all_followers() -> io::Result<()> {
+        use std::{sync::mpsc, thread};
+        let base = std::env::temp_dir().join(format!(
+            "tier-load-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&base)?;
+        let src = base.join("source");
+        let layout = Layout {
+            half: 1,
+            generation: 4,
+        };
+        layout.create(&src, |_| Ok([3; PAGE]))?;
+        let key = layout.keys().next().unwrap();
+        let t = Tier::new(
+            Snapshot::open(&src, layout)?,
+            1,
+            Some((&base.join("cache"), 1)),
+            Tier::allocation(1, 1)?,
+        )?;
+        let reader = &t;
+        for fail in [true, false] {
+            let (start, ready) = mpsc::channel();
+            let limit = end();
+            thread::scope(|s| {
+                let leader = s.spawn(move || {
+                    reader
+                        .ram
+                        .bounded(
+                            key,
+                            || {
+                                reader.load(key, limit, || {
+                                    start.send(()).unwrap();
+                                    while reader.ram.waiting(key) != 15 {
+                                        assert!(Instant::now() < limit);
+                                        thread::yield_now();
+                                    }
+                                    if fail {
+                                        Err(ErrorKind::UnexpectedEof.into())
+                                    } else {
+                                        reader.source.read(key)
+                                    }
+                                })
+                            },
+                            limit,
+                        )
+                        .map(|p| p.0)
+                });
+                ready.recv_timeout(Duration::from_secs(5)).unwrap();
+                let mut jobs = vec![leader];
+                for _ in 1..16 {
+                    jobs.push(s.spawn(|| reader.read(key, limit)));
+                }
+                for job in jobs {
+                    let result = job.join().unwrap();
+                    if fail {
+                        assert_eq!(result.unwrap_err().kind(), ErrorKind::UnexpectedEof);
+                    } else {
+                        assert_eq!(result.unwrap(), [3; PAGE]);
+                    }
+                }
+            });
+            assert_eq!(t.stats().source_attempts, if fail { 1 } else { 2 });
+            assert_eq!(t.stats().disk_writes, u64::from(!fail));
+        }
+        drop(t);
+        fs::remove_dir_all(base)
+    }
+
+    #[test]
     fn disposable_copies_and_source_failures() -> io::Result<()> {
         let dir = std::env::temp_dir().join(format!(
             "tier-{}-{}",
