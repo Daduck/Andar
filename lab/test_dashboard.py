@@ -43,6 +43,89 @@ class DashboardTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 d.private_lan(address)
 
+    def test_local_forwarding_progress(self):
+        import os
+        from . import activity
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            name = "sync-8"
+            nonce = "0"*32
+            keys = list(activity.tickets(nonce, "sync", 8, cost=True))
+
+            def row():
+                return d.forwarding(root, True)["units"][name]
+
+            def journal(attempt, stop=False):
+                path = root/name/str(attempt)
+                trial = path/"runs"/"trial"
+                trial.mkdir(parents=True)
+                unit = dict(name=name, attempt=attempt, study="local-rehearsal")
+                (trial/"request.json").write_text(json.dumps(dict(nonce=nonce, unit=unit)))
+                log = path/"host.log"
+                log.write_text(keys[0]+" busy 1 0 0 0\n" if stop else "")
+                return log
+
+            self.assertEqual(row(), {"state":"missing"})
+            first = journal(1, True)
+            self.assertEqual(row()["state"], "busy")
+            second = journal(2)
+            self.assertEqual(row()["prior"], "busy")
+            self.assertEqual(row()["state"], "empty")
+            data = [key+" clear 1 0 0 0\n" for key in keys]
+            second.write_text("".join(data[:7]))
+            self.assertEqual(row(), dict(state="incomplete", done=2, attempt=2, prior="busy"))
+            os.utime(second, (1, 1))
+            self.assertEqual(row()["state"], "stale")
+            second.write_text("".join(data))
+            self.assertEqual(row()["state"], "recorded")
+            self.assertEqual(row()["done"], 24)
+            self.assertEqual(d.forwarding(root, False)["units"][name], dict(state="invalid"))
+            first.write_text(data[0])
+            self.assertEqual(row()["state"], "invalid")
+            first.write_text("private"*3000)
+            self.assertEqual(row()["state"], "invalid")
+            with d.listener({}, 0, matrix=(root, True)) as srv:
+                worker = threading.Thread(target=srv.serve_forever)
+                worker.start()
+                try:
+                    for url, token in [("/", b"data-matrix"), ("/forwarding.json", b"invalid")]:
+                        client = HTTPConnection(*srv.server_address, timeout=3)
+                        client.request("GET", url)
+                        data = client.getresponse().read()
+                        client.close()
+                        self.assertIn(token, data)
+                        self.assertNotIn(b"privateprivate", data)
+                        self.assertNotIn(nonce.encode(), data)
+                finally:
+                    srv.shutdown()
+                    worker.join()
+            with self.assertRaises(ValueError):
+                d.listener({}, 0, d.private_lan("192.168.1.1/24"), matrix=(root, True))
+            with self.assertRaises(ValueError):
+                d.listener({"/dashboard/":b""}, 0, matrix=(root, True))
+
+    def test_physical_log_requires_matching_request(self):
+        from . import activity
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root/"worker-128"/"1"
+            trial = path/"runs"/"trial"
+            trial.mkdir(parents=True)
+            nonce = "a"*32
+            unit = dict(name="worker-128", attempt=1, study="forward-units-v1",
+                        guest="b"*64, boot="c"*64)
+            request = trial/"request.json"
+            request.write_text(json.dumps(dict(nonce=nonce, unit=unit)))
+            key = next(activity.tickets(nonce, "worker", 128, cost=True))
+            (path/"host.log").write_text(key+" clear 1 501 501 5\n")
+            result = d.forwarding(root, False)
+            self.assertEqual(result["units"]["worker-128"]["state"], "gap")
+            for value in (nonce, unit["guest"], unit["boot"]):
+                self.assertNotIn(value, json.dumps(result))
+            self.assertEqual(d.forwarding(root, True)["units"]["worker-128"]["state"], "invalid")
+            request.write_text(json.dumps(dict(nonce="d"*32, unit=unit)))
+            self.assertEqual(d.forwarding(root, False)["units"]["worker-128"]["state"], "invalid")
+
     def test_routes(self):
         with d.listener({"/5a/progress.json": b"{}"}, 0) as srv:
             with self.assertRaises(OSError):
@@ -63,7 +146,7 @@ class DashboardTests(unittest.TestCase):
             try:
                 for path in ("/", "/5a/", "/5a/progress.json", "/dashboard.js", "/status.json"):
                     self.assertEqual(request(path), 200)
-                for path in ("/pins.json", "/5b/", "/../runs/", "/5a/progress.json?file=secret"):
+                for path in ("/pins.json", "/forwarding.json", "/5b/", "/../runs/", "/5a/progress.json?file=secret"):
                     self.assertEqual(request(path), 404)
                 self.assertEqual(request("/", {"Host": "other"}), 403)
                 self.assertEqual(request("/", method="POST"), 501)

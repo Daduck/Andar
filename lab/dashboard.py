@@ -146,6 +146,54 @@ def status(studies, sample):
                            checked=at if fresh else None, peers=peers)).encode()
 
 
+def forwarding(folder, rehearsal):
+    """Local progress only. Never return journal contents, identifiers or verdicts."""
+    from . import activity, forward_units, range_cost
+
+    def bounded(path):
+        with path.open("rb") as stream:
+            data = stream.read(16385)
+        require(len(data) <= 16384)
+        return data
+
+    def unit(name):
+        base = folder/name
+        if not base.exists():
+            return dict(state="missing")
+        entries = {p.name for p in base.iterdir()}
+        require(entries in ({"1"}, {"1", "2"}))
+        prior = None
+        for attempt in range(1, len(entries)+1):
+            path = base/str(attempt)
+            host = path/"host.log"
+            raw = bounded(host)
+            report = activity.diagnose_bytes(raw, cost=True, unit=name)
+            state = report["state"]
+            if raw:
+                request = json.loads(bounded(path/"runs"/"trial"/"request.json"))
+                identity = (dict(name=name, attempt=attempt, study="local-rehearsal") if rehearsal
+                            else range_cost.unit_identity(name, attempt, request["unit"]))
+                require(request["unit"] == identity and type(request["unit"]["attempt"]) is int
+                        and (request["nonce"] == "0"*32) == rehearsal
+                        and raw.startswith(request["nonce"].encode("ascii")+b":"))
+            if state in ("empty", "incomplete") and not 0 <= time.time()-host.stat().st_mtime < 180:
+                state = "stale"
+            if state in ("probe", "awaiting verification"):
+                state = "recorded"
+            if attempt == len(entries):
+                return dict(state=state, done=report["completed"], attempt=attempt, prior=prior)
+            require(state in ("active", "busy", "gap", "unknown"))
+            prior = state
+
+    rows = {}
+    for name in forward_units.UNITS:
+        try:
+            rows[name] = unit(name)
+        except (OSError, ValueError, TypeError, KeyError, RecursionError):
+            rows[name] = dict(state="invalid")
+    return dict(rehearsal=rehearsal, units=rows)
+
+
 def public_policy(page):
     styles = page.split(b"<style>")[1].split(b"</style>")[0]
     pin = base64.b64encode(hashlib.sha256(styles).digest()).decode()
@@ -168,6 +216,8 @@ class Reader(BaseHTTPRequestHandler):
                 data = json.dumps(validate_status(sample), allow_nan=False).encode()
             else:
                 data = status(srv.studies, sample)
+        elif self.path == "/forwarding.json" and srv.matrix:
+            data = json.dumps(forwarding(*srv.matrix)).encode()
         elif self.path in srv.studies:
             data = srv.studies[self.path]
             suffix = ".html" if self.path.endswith("/") else Path(self.path).suffix
@@ -192,6 +242,8 @@ class Reader(BaseHTTPRequestHandler):
             if not asset:
                 return self.send_error(404)
             data = (WEB/asset).read_bytes()
+            if srv.matrix and self.path == "/":
+                data = data.replace(b"<body>", b"<body data-matrix>")
             mime = MIME[Path(asset).suffix]
         self.send_response(200)
         self.send_header("Content-Type", mime+"; charset=utf-8")
@@ -221,8 +273,10 @@ class DashboardServer(ThreadingHTTPServer):
         super().server_bind()
 
 
-def listener(studies, port, lan=None, sample=lambda: (0, None, None)):
+def listener(studies, port, lan=None, sample=lambda: (0, None, None), matrix=None):
+    require(matrix is None or not lan and "/dashboard/" not in studies and "/history.json" not in studies)
     server = DashboardServer((str(lan.ip) if lan else "127.0.0.1", port), Reader)
+    server.matrix = matrix
     server.lan, server.studies, server.sample = lan, studies, sample
     return server
 
@@ -232,9 +286,14 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("--port", type=int, default=8789)
     parser.add_argument("--lan", type=private_lan)
+    parser.add_argument("--matrix", type=Path, help="local 7c.1 transcript tree, loopback only")
+    parser.add_argument("--rehearsal", action="store_true", help="expect reserved local probe tickets")
     args = parser.parse_args()
+    if args.rehearsal and not args.matrix or args.matrix and not args.matrix.is_dir():
+        parser.error("provide an existing --matrix directory")
     studies = read_studies(args.root)
-    with listener(studies, args.port) as local:
+    matrix = (args.matrix, args.rehearsal) if args.matrix else None
+    with listener(studies, args.port, matrix=matrix) as local:
         if args.lan:
             remote = listener(studies, args.port, args.lan)
             threading.Thread(target=remote.serve_forever, daemon=True).start()

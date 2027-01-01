@@ -32,6 +32,12 @@ section,#model h1,#model h2,details{margin-top:26px}
 .sheet,.cards{margin:13px 0}
 .cards,.controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .machine{padding:18px}
+#series{grid-template-columns:repeat(4,minmax(0,1fr))}
+#series .sheet{padding:14px;margin:0}
+#series small{display:block}
+#series progress{display:block;accent-color:var(--green);height:12px;width:100%;margin:10px 0}
+@media(max-width:900px){#series{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){#series{grid-template-columns:1fr}}
 .machine small,.machine span,.row small{display:block}
 .machine span{margin-top:12px}
 .status:before,#health:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:7px}

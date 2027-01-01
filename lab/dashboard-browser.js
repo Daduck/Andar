@@ -82,6 +82,34 @@ async page => {
     await widthOK();
     await page.locator(".homeLink").click();
   }
+  await page.route(base+"/", async route=>{
+    const response=await route.fetch();
+    const body=(await response.text()).replace("<body>", "<body data-matrix>");
+    await route.fulfill({response,body});
+  });
+  await page.route("**/forwarding.json",route=>route.fulfill({json:{rehearsal:true,units:{
+    "sync-8":{state:"recorded",attempt:2,prior:"busy",done:24},
+    "sync-128":{state:"incomplete",attempt:1,done:7},
+    "worker-8":{state:"stale",attempt:1,done:3},
+    "worker-128":{state:"missing"}
+  }}}));
+  for (const width of [1366,375]) {
+    await page.setViewportSize({width,height:900});
+    await page.goto(base+"/");
+    await page.getByText("1 of 4 series recorded").waitFor({timeout:5000});
+    const text=await page.locator("#matrix").innerText();
+    for(const label of ["No official results","First stopped · Other work","7 / 24","No recent receipts","No journal"])
+      expect(text.includes(label),label);
+    expect(await page.locator("#series progress").count()===4,"matrix progress");
+    await widthOK();
+  }
+  await page.unroute("**/forwarding.json");
+  await page.route("**/forwarding.json",route=>route.abort());
+  await page.reload();
+  await page.getByText("Journal status unavailable.").waitFor({timeout:5000});
+  expect(await page.locator("#series progress").count()===0,"clear stale progress");
+  await page.unroute(base+"/");
+  await page.unroute("**/forwarding.json");
   await page.route("**/status.json",route=>route.abort());
   await page.reload();
   await page.getByText("Status stale").waitFor();

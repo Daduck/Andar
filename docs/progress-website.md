@@ -119,6 +119,29 @@ reviewed edition separately from a mutable checkout. Rebuild it with each
 reviewed milestone. The standalone reader also needs the repository layout
 with PLAN.md for its milestone table.
 
+### Local forwarding journals
+
+The optional [7c.1](../experiments/forward-units.md) panel reads the four
+named series from the controller's matrix directory. Use an existing
+reviewed dashboard and an existing matrix root. For a local rehearsal run
+
+```sh
+python -m lab.dashboard runs/review --port 8791 --matrix runs/rehearsal --rehearsal
+```
+
+For physical journals select their separate matrix directory and omit
+`--rehearsal`. Only the loopback dashboard exposes `/forwarding.json`
+when configured. The LAN listener, hosted edition, exported history and
+fleet status schema receive no journal feed. Keep all raw logs private.
+
+The panel refreshes alongside the machine checks while visible. A member
+counts after three ordered receipts. A second attempt starts at zero
+and retains the earlier interruption reason. Partial logs older than
+three minutes show no recent receipts. A missing log cannot establish
+whether a machine is idle. Recorded means the transcript reached 24
+members, pending separate verification. No timing verdict or authority
+to launch comes from this panel.
+
 For browser verification run the Playwright CLI procedure in
 [AGENTS.md](../AGENTS.md) on port 8789 with `lab/dashboard-browser.js`
 and all eight studies installed. It exercises mobile and desktop views,

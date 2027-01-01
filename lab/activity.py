@@ -95,8 +95,12 @@ def schedule(cost, unit):
 
 def diagnose(journal, *, cost=False, unit=None):
     """Describe a stopped host without treating its log as a verified run."""
+    return diagnose_bytes(journal.read_bytes(), cost=cost, unit=unit)
+
+
+def diagnose_bytes(data, *, cost=False, unit=None):
     cells = schedule(cost, unit)
-    raw = journal.read_bytes().replace(b"\r\n", b"\n")
+    raw = data.replace(b"\r\n", b"\n")
     if not raw:
         return dict(state="empty", completed=0)
     rows = raw.decode("ascii").split("\n")

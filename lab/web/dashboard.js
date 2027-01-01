@@ -134,6 +134,44 @@ async function historyView() {
   filter.onchange=draw;
   draw();
 }
+const seriesLabels = {"sync-8":"Sync · 8", "sync-128":"Sync · 128",
+  "worker-8":"Worker · 8", "worker-128":"Worker · 128"};
+const stops = {busy:"Other work",active:"User activity",unknown:"Activity unknown",gap:"Sampling gap"};
+async function forwarding() {
+  const box=$("matrix"), list=$("series"), note=$("matrixNote");
+  box.hidden=false;
+  try {
+    const {units,rehearsal}=await read("/forwarding.json");
+    $("matrixTitle").textContent="7c.1 · "+(rehearsal?"Local rehearsal":"Forwarding journals");
+    const states={missing:"No journal",invalid:"Check journal",recorded:"Recorded",
+      empty:"No receipts yet",incomplete:"Partial log",stale:"No recent receipts",...stops};
+    let recorded=0;
+    const cards=Object.entries(seriesLabels).map(([id,label])=>{
+      const {state,attempt,done,prior}=units[id];
+      const card=el("div",undefined,"sheet");
+      const title=el("div",undefined,"line");
+      title.append(el("strong",label),el("small",(done??"–")+" / 24"));
+      const bar=el("progress");
+      bar.max=24;
+      bar.value=done??0;
+      bar.setAttribute("aria-label",label+" recorded members");
+      const warning=stops[state]||state==="invalid"||state==="stale";
+      const detail=(attempt?"Attempt "+attempt+" · ":"")+states[state];
+      card.append(title,bar,el("small",detail,warning?"bad":""));
+      if(prior) card.append(el("small","First stopped · "+stops[prior],"bad"));
+      if(state==="recorded") recorded++;
+      return card;
+    });
+    list.replaceChildren(...cards);
+    $("matrixCount").textContent=recorded+" of 4 series recorded";
+    note.textContent=(rehearsal?"Simulated host checks. No official results. ":"Awaiting separate verification. ")+
+      "Counts show completed log entries in the latest attempt. Each series has 12 pairs.";
+  } catch {
+    list.replaceChildren();
+    $("matrixCount").textContent="";
+    note.textContent="Journal status unavailable.";
+  }
+}
 async function overview() {
   let latest=null, seen=0, busy=false, failures=0, timer;
   function paint() {
@@ -147,6 +185,7 @@ async function overview() {
     if (busy||document.hidden) return;
     busy=true;
     clearTimeout(timer);
+    if (dashboardRoot==="/" && document.body.hasAttribute("data-matrix")) forwarding();
     try {
       const data=await read("/status.json");
       if (!Array.isArray(data.studies)) throw Error();
