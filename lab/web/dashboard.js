@@ -179,7 +179,27 @@ async function forwarding() {
     note.textContent="Journal status unavailable.";
   }
 }
+function localResults() {
+  $("reuseBands").replaceChildren(
+    metric("1 reader · 64 slots",[44.94,45.79,45.95]),
+    metric("16 readers · 64 slots",[81.73,82.18,83.38]),
+    metric("16 readers · 1 slot",[-332.90,-324.60,-323.36]));
+  // Reviewed per-trace payload totals in MiB from experiments/tier-study.md.
+  const cases={disk:[722,376,195.5],once:[361,195.5,195.5],ram:[240,75,75],
+    over:[1204,617,617],reuse:[1083,556.5,195.5]};
+  const draw=()=>{
+    const [direct,ram,tier]=cases[$("tierCase").value];
+    const saved=ram-tier;
+    $("tierResult").textContent=fmt(saved)+" MiB saved at the source versus RAM alone. "+
+      fmt(tier)+" MiB written to the cache. No latency estimate.";
+    table("tierValues",["Reader","Source MiB","SSD reads MiB","SSD writes MiB"],
+      [["Direct",fmt(direct),0,0],["RAM",fmt(ram),0,0],["RAM + SSD",fmt(tier),fmt(saved),fmt(tier)]]);
+  };
+  $("tierCase").onchange=draw;
+  draw();
+}
 async function overview() {
+  localResults();
   let tasks, latest=null, seen=0, busy=false, failures=0, timer;
   function paint() {
     const current=latest && Date.now()-seen<90000 && (!latest.machines || fresh(latest.checked));

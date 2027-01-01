@@ -21,6 +21,13 @@ async page => {
     expect((await page.locator("#postgres").innerText()).includes("1,202,584"), "offline coverage");
     await widthOK();
     await page.locator(".roadmap summary").click();
+    const bands=await page.locator("#reuseBands").innerText();
+    expect(bands.includes("+45.79%") && bands.includes("-324.6%"),"handle tradeoff");
+    expect((await page.locator("#tierResult").innerText()).includes("180.5 MiB saved"),"SSD fit");
+    await page.selectOption("#tierCase","over");
+    expect((await page.locator("#tierResult").innerText()).includes("0 MiB saved") &&
+      (await page.locator("#tierValues").innerText()).includes("617"),"SSD write penalty");
+    await widthOK();
     if (await page.locator("#history").isVisible()) {
       await page.selectOption("#layer","Model");
       const history=await page.locator("#timeline").innerText();
@@ -123,7 +130,7 @@ async page => {
   expect(await page.getByText("Unknown",{exact:true}).count()===3,"stale states");
   await page.unroute("**/status.json");
   await page.reload();
-  await page.getByText("Serving",{exact:true}).waitFor();
+  await page.getByText("Connected",{exact:true}).waitFor();
   expect(!errors.length,errors.join(", "));
   return "Desktop, mobile, costs, losses, faults, study routes and stale states verified";
 }

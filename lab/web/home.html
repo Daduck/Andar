@@ -38,6 +38,25 @@
     <div id="fleet" class="cards"></div>
     <small>A heartbeat confirms contact. Start a job only after a fresh capacity and activity check. Docker reflects the command environment, not a powered-off VM.</small>
   </section>
+  <section id="localResults" aria-labelledby="localTitle">
+    <div class="line"><h2 id="localTitle">Local storage trials</h2><small>Reviewed 1 Jan 2027 · Experimental</small></div>
+    <div class="sheet path">
+      <article>
+        <b>6a.1 · Keeping files open</b>
+        <p>Scattered point reads on macOS ARM64. Each change compares five pairs against opening on every read. Positive means lower latency. Ranges cover the middle half. Bars stop at ±100%.</p>
+        <div id="reuseBands"></div>
+        <p>One slot serialized readers. At 64 slots, the hot range p99 still worsened by 21.90% with 16 readers. The existing format stays in use.</p>
+      </article>
+      <article>
+        <div class="line"><b>6b · When does the SSD help?</b>
+          <label>Trace <select id="tierCase"><option value="disk">Two passes · fits SSD</option><option value="once">One pass</option><option value="ram">Fits RAM</option><option value="over">Exceeds both</option><option value="reuse">Three passes</option></select></label>
+        </div>
+        <p id="tierResult" aria-live="polite"></p>
+        <div class="scroll" id="tierValues" tabindex="0"></div>
+        <p>Model · Six RAM budgets from 128 MiB to 16 GiB. File check · All 150 cases at 8 and 128 MiB matched the model. The selected values show the 128 MiB trial with a 256 MiB SSD file limit. Five rotations produced identical counts. OS caching can change actual device traffic.</p>
+      </article>
+    </div>
+  </section>
   <section id="history" hidden>
     <div class="line"><h2>Evidence over time</h2><label>Layer <select id="layer"><option value="">All layers</option></select></label></div>
     <p>Positive favors the candidate. Each row has its own reference. Ranges show the middle half of paired changes. Dates reflect study reviews.</p>
