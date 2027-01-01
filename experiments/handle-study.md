@@ -35,3 +35,53 @@ throughput regression over 5% before recommending a change. No default
 switch on one platform. Stop on corruption, incomplete runs or accounting
 errors. Bound each host to 1 GiB of files and 20 minutes per sweep.
 Never overlap with SQL measurements on the same host.
+
+## Run and audit
+
+Use a fresh directory and an exclusive worker. Capture stdout as ASCII
+or UTF-8. Stop the executable at 1,200 seconds. Run from a clean locked
+release build on the measurement host. Audit on a separate controller.
+
+```sh
+cargo build --locked --release --example handles
+target/release/examples/handles runs/handles > runs/handles.txt
+python -m lab.handles runs/handles.txt
+```
+
+The Python audit reconstructs the schedule, read calls, warmup and
+serial misses. Parallel misses depend on scheduling. The phase controls
+use seed 42. A/B estimates use uninstrumented calls only. A positive
+latency change means (reference − candidate) / reference. Throughput
+uses (candidate − reference) / reference. v1 issues sixteen individual
+page reads for a range. This comparison includes assembly into the same
+size output. The calibration copy control uses a hot buffer.
+
+## ARM64 result
+
+At `4cbfdbb` the [48 paired comparisons](handles-arm64.md) on macOS
+covered every depth, width and locality. A packaging failure before
+checkout produced no measurements. Rebuilding the source packet with
+its root tree allowed the full run. Two controller audits matched.
+
+At depth one, 64 slots cut scattered point opens from 512 to 2 after
+warmup. The paired median latency gain was 45.79% [44.94, 45.95],
+from 14.792 to 7.875 µs across the five run medians. The independent
+v1 arm gained 43.42% against its own zero-slot reference. This does
+not establish that one of those two readers beats the other.
+
+The zero-slot point calibration spent about 6.31 µs opening and
+7.15 µs verifying. Lookup, allocation and release were 0.08, 0.11
+and 0.28 µs. A separate 8 KiB copy cost 0.07 µs. The retained arm
+still spent 7.18 µs verifying, with only 0.06 µs in open and reuse.
+For scattered ranges verification cost about 121 µs, versus 9.08 µs
+opening and 1.00 µs for the separate copy. The range median improved
+by 5.82%. Keep checksums. These are instrumented averages and a
+separate control, not an additive decomposition of the paired medians.
+
+With sixteen readers the 64-slot scattered point gain reached 82.18%.
+One slot serialized unrelated readers and was 324.60% slower. Eight
+slots also regressed on that workload. Four-reader hot points failed
+the 5% A/A gate. Sixteen-reader hot ranges improved at the median
+but p99 worsened 21.90% with 64 slots. Keep reuse experimental and
+zero retention by default. Test slot conflicts before choosing any
+default. Do not infer a format change or device speedup.
