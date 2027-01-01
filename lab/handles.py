@@ -9,7 +9,7 @@ from . import evidence as e
 SIZES = ("1", "8", "64", "v1")
 
 
-def recount(width, hot, seed, slots):
+def recount(width, hot, seed, slots, ways=1):
     """Simulate both passes in issuance order. Parallel misses are schedule dependent."""
     opened = {}
     starts = []
@@ -20,10 +20,13 @@ def recount(width, hot, seed, slots):
     for _ in range(2):
         misses = 0
         for segment in starts:
-            if not slots or opened.get(segment % slots) != segment:
+            group = opened.setdefault(segment % (slots//ways) if slots else 0, [])
+            if segment not in group:
                 misses += 1
                 if slots:
-                    opened[segment % slots] = segment
+                    if len(group) == ways:
+                        group.pop(0)
+                    group.append(segment)
     return len(starts), misses
 
 

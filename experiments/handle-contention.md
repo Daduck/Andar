@@ -36,3 +36,19 @@ if any matched cell shows a p50, p95, p99 or throughput loss above
 5% at the paired median, fails A/A or has incomplete evidence. Never
 pool absolute timings. Keep zero retention as the normal reader until
 a separate decision also compares it to the selected configuration.
+
+## Capture and replay
+
+Use the approved host supervisor, a fresh root and a clean, locked build.
+Capture once per host. Retain the raw samples and CPU receipt. Compare
+the second evaluation with the original on each host and the controller.
+
+```sh
+cargo build --locked --release --example handles
+python -m lab.contention runs/contention --capture > runs/first.json
+python -m lab.contention runs/contention > runs/replay.json
+```
+
+The final profile bucket measures acquisition including the transition
+from shared to exclusive on a miss. The remaining seven follow 6a.1.
+Per-cell latency is in ns. Eligibility covers one host only.

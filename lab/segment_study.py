@@ -29,7 +29,7 @@ def recount(capacity, width):
                 requested=count*width*(8192 if capacity else 8200), whole=whole or None)
 
 
-def measure(path, size):
+def capture(command, timeout):
     if os.name != "nt":
         import resource
 
@@ -37,9 +37,9 @@ def measure(path, size):
             stats = resource.getrusage(resource.RUSAGE_CHILDREN)
             return stats.ru_utime+stats.ru_stime
         before = cpu()
-    with subprocess.Popen([BINARY, path, str(size)], stdout=subprocess.PIPE) as process:
+    with subprocess.Popen(command, stdout=subprocess.PIPE) as process:
         try:
-            raw, _ = process.communicate(timeout=300)
+            raw, _ = process.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
             process.kill()
             raise
@@ -52,6 +52,11 @@ def measure(path, size):
             seconds = (ticks[2].value+ticks[3].value)/10**7
         else:
             seconds = cpu()-before
+    return raw, seconds
+
+
+def measure(path, size):
+    raw, seconds = capture([BINARY, path, str(size)], 300)
     stored = sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
     metadata = stored-2*HALF*8192
     e.require(metadata == (88+28*2*HALF if size else 32+8*2*HALF), "unexpected retained bytes")
