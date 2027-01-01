@@ -113,7 +113,12 @@ run_profiles() {
             for ((side=0; side<sides; side++)); do
                 if test "$exposure" = mapped-cost; then
                     server=postgres
-                    if (( i > 0 && side == i % 2 )); then server=observed; fi
+                    if [[ -n "${restart_arm:-}" ]]; then
+                        test "$stock_only" = 1 && test "$method-$width" = sync-8 || exit 1
+                        test "$restart_arm" = A || test "$restart_arm" = B || exit 1
+                    elif (( i > 0 && side == i % 2 )); then
+                        server=observed
+                    fi
                     export SCAN_SERVER=$server
                 elif test "$exposure" = demand-check; then
                     server=diagnostic
@@ -131,6 +136,11 @@ run_profiles() {
                     if (((i+side)%2)); then width=$((136-first)); fi
                 fi
                 if test -n "${nonce:-}"; then admit_member open; fi
+                if [[ -n "${restart_arm:-}" ]]; then
+                    before=$EPOCHREALTIME
+                    if test "$restart_arm" = B; then sleep 2; fi
+                    echo "$profile-$i-$side $restart_arm $before $EPOCHREALTIME" >> results/restarts
+                fi
                 if test "$exposure" = mapped || test "$exposure" = widths || test "$exposure" = million ||
                     test "$exposure" = read-widths || test "$exposure" = serial-widths; then
                     start "$profile-$mb-$side" "$server" "$mb"

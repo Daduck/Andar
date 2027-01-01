@@ -8,6 +8,7 @@ param(
     [Parameter(Mandatory)][string]$FilePath,
     [Parameter(Mandatory)][string]$ArgumentLine,
     [switch]$Cost,
+    [switch]$Frequency,
     [ValidateSet('sync-8','sync-128','worker-8','worker-128')][string]$Unit,
     [switch]$Probe
 )
@@ -23,6 +24,20 @@ if ($ControllerLog) {
 Add-Type -TypeDefinition @"
 using System.Runtime.InteropServices;
 public static class HostClock {
+    [DllImport("powrprof.dll")]
+    private static extern uint CallNtPowerInformation(int level, System.IntPtr input,
+        int length, [Out] uint[] output, int size);
+
+    public static string Frequencies() {
+        int n = System.Environment.ProcessorCount;
+        uint[] values = new uint[6*n];
+        if (CallNtPowerInformation(11, System.IntPtr.Zero, 0, values, values.Length*4) != 0)
+            return "unknown";
+        uint[] mhz = new uint[n];
+        for (int i=0; i<n; i++) mhz[i] = values[6*i+2];
+        return string.Join(",", mhz);
+    }
+
     [DllImport("kernel32.dll")]
     public static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
 }
@@ -59,6 +74,10 @@ $info.RedirectStandardOutput = $true
 $stream = [IO.File]::Open($Journal,'CreateNew','Write','Read')
 $log = [IO.StreamWriter]::new($stream,[Text.Encoding]::ASCII)
 $log.AutoFlush = $true
+if ($Frequency) {
+    $speeds = [IO.StreamWriter]::new([IO.File]::Open("$Journal.mhz",'CreateNew','Write','Read'),[Text.Encoding]::ASCII)
+    $speeds.AutoFlush = $true
+}
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $child = $null
 try {
@@ -119,6 +138,10 @@ try {
             $state = 'busy'
         }
         $line = "$key $state $count $gap $($now-$start) $cpu"
+        if ($Frequency) {
+            try { $mhz = [HostClock]::Frequencies() } catch { $mhz = 'unknown' }
+            $speeds.WriteLine("$key $mhz")
+        }
         $log.WriteLine($line)
         $child.StandardInput.WriteLine($line)
         $seen++
@@ -130,6 +153,7 @@ try {
     if ($seen -ne $expected -or $state -ne 'clear') { throw 'Incomplete or rejected host evidence' }
 } finally {
     $log.Dispose()
+    if ($Frequency) { $speeds.Dispose() }
     if ($ControllerLog) { $script:helperLog.Dispose() }
     if ($child) {
         $child.StandardInput.Close()
