@@ -11,7 +11,7 @@ use std::{fs, io, path::Path, sync::Barrier, thread, time::Instant};
 #[derive(Default)]
 struct Sample {
     nanos: Vec<u64>,
-    stages: [u64; 7],
+    stages: [u64; 8],
     opens: usize,
     requests: usize,
 }
@@ -25,6 +25,7 @@ struct Case {
     depth: usize,
     hot: bool,
     seed: usize,
+    contention: bool,
 }
 
 impl Case {
@@ -71,6 +72,9 @@ impl Case {
                                         let mut clock = t;
                                         s.read_profiled(address(start), n, |phase| {
                                             let now = Instant::now();
+                                            if !self.contention && phase == Phase::Lock {
+                                                return;
+                                            }
                                             data.stages[phase as usize] +=
                                                 (now - clock).as_nanos() as u64;
                                             data.opens += usize::from(phase == Phase::Open);
@@ -125,14 +129,21 @@ impl Case {
     ) -> io::Result<()> {
         let source = match variant {
             "v1" => Source::V1(store::Snapshot::open(&dir.join("v1"), layout)?),
-            v => Source::Raw(
-                segments::Snapshot::pin(dir, segments::current(dir)?)?
-                    .with_handles(v.trim_start_matches('t').parse().unwrap())?,
-            ),
+            v => {
+                let s = segments::Snapshot::pin(dir, segments::current(dir)?)?;
+                let v = v.trim_start_matches('t');
+                Source::Raw(match v.split_once('-') {
+                    Some((ways, count)) => {
+                        s.with_shared_handles(count.parse().unwrap(), ways.parse().unwrap())?
+                    }
+                    None => s.with_handles(v.parse().unwrap())?,
+                })
+            }
         };
         let profile = variant.starts_with('t');
         self.pass(&source, profile)?;
         let (s, elapsed) = self.pass(&source, profile)?;
+        let stages = &s.stages[..if self.contention { 8 } else { 7 }];
         println!(
             "{} {} {} {} {label} {variant} {elapsed} {} {} {:?} {:?}",
             self.depth,
@@ -141,7 +152,7 @@ impl Case {
             self.seed,
             s.requests,
             s.opens,
-            s.stages,
+            stages,
             s.nanos
         );
         Ok(())
@@ -149,6 +160,11 @@ impl Case {
 }
 fn main() -> io::Result<()> {
     let path = std::env::args_os().nth(1).expect("fresh directory");
+    let contention = match std::env::args_os().nth(2) {
+        None => false,
+        Some(arg) if arg == "--contention" => true,
+        _ => return Err(io::Error::other("expected --contention")),
+    };
     let dir = Path::new(&path);
     fs::create_dir(dir)?;
     let layout = store::Layout {
@@ -179,7 +195,31 @@ fn main() -> io::Result<()> {
                     width,
                     hot,
                     seed: 42,
+                    contention,
                 };
+                if contention {
+                    for cap in ["8", "64"] {
+                        c.seed = 48;
+                        for v in [cap, cap] {
+                            c.trial(dir, layout, cap, v)?;
+                        }
+                        let one = format!("1-{cap}");
+                        let two = format!("2-{cap}");
+                        for v in [cap, &one, &two] {
+                            c.trial(dir, layout, cap, &format!("t{v}"))?;
+                        }
+                        for seed in 49..=53 {
+                            c.seed = seed;
+                            for v in [one.as_str(), two.as_str()] {
+                                let order = if seed % 2 == 1 { [cap, v] } else { [v, cap] };
+                                for arm in order {
+                                    c.trial(dir, layout, v, arm)?;
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
                 for v in ["0", "0", "t0", "t1", "t8", "t64"] {
                     c.trial(dir, layout, "cal", v)?;
                 }

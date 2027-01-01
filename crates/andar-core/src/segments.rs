@@ -8,7 +8,7 @@ use std::{
     fs::{self, File},
     io::{self, BufWriter, Error, ErrorKind, Read, Write},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Mutex, RwLock, RwLockWriteGuard},
 };
 
 const MAGIC: &[u8; 8] = b"ANDARP02";
@@ -149,8 +149,8 @@ pub fn stage(
     file.sync_all()
 }
 
-/// Completed phases in the optional diagnostic path. File selection includes
-/// lock contention. Release includes descriptor close for the unretained path.
+/// Completed phases in the optional diagnostic path. Acquisition is timed
+/// separately from file selection. Release includes descriptor close for the unretained path.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Phase {
     Lookup,
@@ -160,9 +160,70 @@ pub enum Phase {
     Read,
     Release,
     Verify,
+    Lock,
+}
+
+#[derive(Default)]
+struct Set {
+    files: Vec<(usize, File)>,
+}
+
+impl Set {
+    fn find(&self, index: usize) -> Option<&File> {
+        self.files.iter().find(|f| f.0 == index).map(|f| &f.1)
+    }
+}
+
+struct Shared {
+    sets: Vec<RwLock<Set>>,
+    ways: usize,
+}
+
+impl Shared {
+    fn fetch(
+        &self,
+        dir: &Path,
+        index: usize,
+        offset: u64,
+        dst: &mut [u8],
+        phase: &mut impl FnMut(Phase),
+    ) -> io::Result<()> {
+        let set = &self.sets[index % self.sets.len()];
+        let guard = set
+            .read()
+            .map_err(|_| Error::other("poisoned handle set"))?;
+        phase(Phase::Lock);
+        let guard = if guard.find(index).is_some() {
+            phase(Phase::Reuse);
+            guard
+        } else {
+            drop(guard);
+            let mut writer = set
+                .write()
+                .map_err(|_| Error::other("poisoned handle set"))?;
+            phase(Phase::Lock);
+            // Another reader may have filled the set while we were waiting.
+            if writer.find(index).is_none() {
+                if writer.files.len() == self.ways {
+                    writer.files.remove(0);
+                }
+                writer.files.push((index, File::open(segment(dir, index))?));
+                phase(Phase::Open);
+            } else {
+                phase(Phase::Reuse);
+            }
+            RwLockWriteGuard::downgrade(writer)
+        };
+        // Keep the guard across positioned I/O. No cloned descriptor can
+        // outlive eviction or cause transient overcommit.
+        read_at(guard.find(index).unwrap(), dst, offset)?;
+        phase(Phase::Read);
+        Ok(())
+    }
 }
 
 pub struct Snapshot {
+    shared: Option<Shared>,
     handles: Vec<Mutex<Option<(usize, File)>>>,
     dir: PathBuf,
     capacity: usize,
@@ -218,6 +279,7 @@ impl Snapshot {
             manifest: wide(&raw[raw.len() - 8..]),
         };
         Ok(Self {
+            shared: None,
             handles: Vec::new(),
             dir,
             capacity,
@@ -240,7 +302,23 @@ impl Snapshot {
         if count > 64 {
             return Err(Error::new(ErrorKind::InvalidInput, "handle budget"));
         }
+        self.shared = None;
         self.handles = (0..count).map(|_| Mutex::new(None)).collect();
+        Ok(self)
+    }
+
+    /// Experimental shared reads with one or two files per FIFO set.
+    pub fn with_shared_handles(mut self, count: usize, ways: usize) -> io::Result<Self> {
+        if !(1..=64).contains(&count) || !matches!(ways, 1 | 2) || !count.is_multiple_of(ways) {
+            return Err(Error::new(ErrorKind::InvalidInput, "shared handle budget"));
+        }
+        self.handles.clear();
+        self.shared = Some(Shared {
+            sets: (0..count / ways)
+                .map(|_| RwLock::new(Set::default()))
+                .collect(),
+            ways,
+        });
         Ok(self)
     }
 
@@ -251,7 +329,9 @@ impl Snapshot {
         dst: &mut [u8],
         phase: &mut impl FnMut(Phase),
     ) -> io::Result<()> {
-        if self.handles.is_empty() {
+        if let Some(shared) = &self.shared {
+            shared.fetch(&self.dir, index, offset, dst, phase)?;
+        } else if self.handles.is_empty() {
             let file = File::open(segment(&self.dir, index))?;
             phase(Phase::Open);
             read_at(&file, dst, offset)?;
@@ -260,6 +340,7 @@ impl Snapshot {
             let mut slot = self.handles[index % self.handles.len()]
                 .lock()
                 .map_err(|_| Error::other("poisoned handle slot"))?;
+            phase(Phase::Lock);
             if !matches!(&*slot, Some((n, _)) if *n == index) {
                 // Release before opening to bound even transient descriptors.
                 *slot = None;
@@ -556,8 +637,29 @@ mod tests {
     fn bounded_concurrent_handles() -> io::Result<()> {
         let (root, keys, a) = fixture("handles");
         assert!(Snapshot::pin(&root, a)?.with_handles(65).is_err());
-        for (limit, expected) in [(0, 4), (1, 4), (2, 2), (64, 2)] {
-            let s = Snapshot::pin(&root, a)?.with_handles(limit)?;
+        for (limit, ways) in [(0, 1), (3, 2), (1, 0), (65, 1), (12, 3)] {
+            assert!(
+                Snapshot::pin(&root, a)?
+                    .with_shared_handles(limit, ways)
+                    .is_err()
+            );
+        }
+        for (limit, expected, ways) in [
+            (0, 4, 0),
+            (1, 4, 0),
+            (2, 2, 0),
+            (64, 2, 0),
+            (1, 4, 1),
+            (2, 2, 1),
+            (2, 2, 2),
+            (64, 2, 2),
+        ] {
+            let s = Snapshot::pin(&root, a)?;
+            let s = if ways == 0 {
+                s.with_handles(limit)?
+            } else {
+                s.with_shared_handles(limit, ways)?
+            };
             let mut opens = 0;
             for _ in 0..2 {
                 s.read_profiled(key(31), 4, |p| opens += usize::from(p == Phase::Open))?;
@@ -577,6 +679,12 @@ mod tests {
                     });
                 }
             });
+            if let Some(shared) = &s.shared {
+                assert_eq!(shared.sets.len() * shared.ways, limit);
+                for set in &shared.sets {
+                    assert!(set.read().unwrap().files.len() <= ways);
+                }
+            }
             assert!(
                 s.handles
                     .iter()
@@ -590,13 +698,16 @@ mod tests {
         stage(&root, B, 32, &keys, |_| Ok([99; PAGE]))?;
         let b = publish(&root, B, Some(a))?;
         let current = Snapshot::pin(&root, b)?.with_handles(1)?;
+        let shared = Snapshot::pin(&root, b)?.with_shared_handles(2, 2)?;
+        assert_eq!(shared.read(key(32), 1)?.bytes, vec![99; PAGE]);
         assert_eq!(current.read(key(32), 1)?.bytes, vec![99; PAGE]);
         assert_eq!(old.read(key(32), 1)?.bytes, vec![32; PAGE]);
         fs::write(segment(&B.directory(&root), 1), [0; PAGE * 3])?;
         assert!(current.read(key(32), 1).is_err());
         let rollback = publish(&root, A, Some(b))?;
         assert_eq!(rollback.epoch, 3);
-        drop((current, old));
+        assert!(shared.read(key(31), 2).is_err());
+        drop((current, old, shared));
         fs::remove_dir_all(root)
     }
 
