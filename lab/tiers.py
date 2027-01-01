@@ -24,7 +24,10 @@ def capacity(mib):
 
 def trace(ram, case, seed):
     factor, passes = CASES[case]
-    hot, scan = ram//8, ram*factor//2
+    yield from groups(ram//8, ram*factor//2, passes, seed)
+
+
+def groups(hot, scan, passes, seed):
     for _ in range(passes):
         for i in range(scan):
             yield (i+seed) % hot, True
@@ -42,9 +45,13 @@ def touch(cache, key, limit):
 
 
 def simulate(ram, disk, case, seed, policy):
+    return replay(ram, disk, trace(ram, case, seed), policy)
+
+
+def replay(ram, disk, requests, policy):
     memory, storage, history = OrderedDict(), OrderedDict(), OrderedDict()
     source = hot = writes = reads = hits = 0
-    for key, frequent in trace(ram, case, seed):
+    for key, frequent in requests:
         if key in memory:
             memory.move_to_end(key)
             hits += 1

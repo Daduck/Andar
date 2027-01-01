@@ -59,3 +59,20 @@ class Tiers(unittest.TestCase):
             self.assertEqual(cap["disk"]*t.SIZE, size*2*t.MIB)
             self.assertEqual(cap["metadata"]+cap["ram"]*t.SIZE+cap["scratch"]+cap["unused"],
                              size*t.MIB)
+
+    def test_fixed_population(self):
+        from .fixed_tiers import compare
+        # Both tenants fit at 8 MiB. Two passes touch 32 groups but only ten distinct.
+        small = compare(8, hot=2, scan=8)
+        self.assertEqual(small["direct"], 32*t.SIZE)
+        all_rows, bypass, second = small["rows"]
+        for arm in ("ram", "tier"):
+            self.assertEqual(all_rows[arm]["source"], 10*t.SIZE)
+            self.assertEqual(bypass[arm]["source"], 18*t.SIZE)
+            self.assertEqual(second[arm]["source"], 18*t.SIZE)
+        self.assertEqual(second["tier"]["writes"], 10*t.SIZE)
+        # One pass around 24 interleaved groups exceeds RAM but fits disk.
+        larger = compare(8, hot=12, scan=12)["rows"][0]
+        self.assertEqual(larger["ram"]["source"], 48*t.SIZE)
+        self.assertEqual(larger["tier"]["source"], 24*t.SIZE)
+        self.assertEqual(larger["tier"]["hot"], 12*t.SIZE)
