@@ -212,3 +212,18 @@ within one boot. Do not compare absolute times across boots. Record
 host provenance separately from the private guest identifiers.
 Require the whole matrix for a decision. A complete unit cannot be
 replaced on the basis of its timing. Live 7d remains on hold.
+
+## Decision after the physical matrix
+
+[Four verified boots](../../experiments/forward-units.md#physical-result)
+established transport coverage. The cold synchronous 8 KiB stock
+control drifted by 14.13%, above 5%. The other seven cost comparisons
+cannot compensate for it. Keep 7d blocked. No live byte hook, fallback
+adapter or PostgreSQL storage change is authorized by this study.
+
+Retain the four-unit procedure for isolating admission. Investigate
+stock stability separately. Excluding the first eight scans would
+discard only a quarter of the observed control difference. Repeating
+just this cell or relaxing its threshold would select on the outcome.
+Require a fresh registered matrix after any change and a separate
+decision before live comparison.

@@ -23,8 +23,9 @@ pages and a separate PostgreSQL control.
 The [7c.1 rehearsal](experiments/forward-units.md#rehearsal-result)
 verified capture and recovery with simulated admission. The
 [offline segment check](experiments/forwarding.md#offline-segment-result)
-matched 3,660 pages after rollback. Physical forwarding costs and live
-page comparisons remain open.
+matched 3,660 pages after rollback. The [physical study](experiments/forward-units.md#physical-result)
+verified all 288 activity receipts. Seven of eight SQL comparisons met the
+budget. The decision requires all eight. Live page checks remain blocked.
 
 The [7a check](experiments/frozen-results.md) recovered all 730 exported
 pages from two disposable PostgreSQL 19 clusters through the Rust reader.
@@ -89,7 +90,9 @@ the 5% limit. Recording range events with [fixed settings](experiments/observer-
 passed all eight comparisons. The worst median overhead was 2.82%.
 Both [forwarding trials](experiments/observer-forward.md#decision-after-the-replacement)
 stopped on host activity. The first yielded 960 verified scans with
-live forwarding. Its total SQL cost remains unknown.
+live forwarding. The separate [four-unit study](experiments/forward-units.md#sql-comparison)
+captured 1,280 instrumented queries. A noisy stock control ruled out
+qualification. Neither earlier interruption contributes a timing.
 On a [two-million-row fixture](experiments/observer-placement.md#two-million-rows)
 the stock query used 15.56% less time at the median with 512 instead
 of 128 MiB of shared buffers when pages stayed resident. The forced

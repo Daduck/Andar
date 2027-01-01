@@ -313,9 +313,13 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] 7c.1 · [Rehearse the four units](experiments/forward-units.md#rehearsal-result)
       with simulated admission, interruption, replay and independent recount.
       [Show the four journals locally](docs/progress-website.md#local-forwarding-journals).
-- [ ] 7c.1 · Capture each configuration on the qualified host. Verify
+- [x] 7c.1 · [Capture each configuration](experiments/forward-units.md#physical-result). Verify
       all eight comparisons, queueing, CPU, copies, SQL answers and
       all 288 activity receipts. Recompute the complete matrix on ARM64.
+- [ ] Check why cold sync-8 stock timings drifted across two restarts.
+      Register an independent stock-only stability control before any
+      further timing. Keep all four original units and their verdict.
+      Require a new complete registration before reconsidering 7d.
 
 ## Conditional on evidence
 
