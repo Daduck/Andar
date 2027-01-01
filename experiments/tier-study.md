@@ -223,3 +223,53 @@ disk reads and overlap against the same direct and RAM-only baselines.
 Stop on byte imbalance, inconsistent capacity, different replay or
 10 minutes per invocation. Use two ARM64 invocations and test tiny
 traces independently. No device or elapsed-time conclusions.
+
+## Fixed workload results
+
+At `f33b451`, two runs of `python -m lab.fixed_tiers` on macOS ARM64
+matched byte for byte. The original proportional report was unchanged.
+Fixed report SHA-256
+`1fd05958d338cbe5d48211878e0c8649514c858b03b9440c08ed91a3abbf07a8`.
+
+All counters below are MiB. Direct demand was 98,304 MiB per row.
+Hot columns count hot source misses in each arm. Disk reads, writes
+and final duplicate payload apply only to the tiered arm. Policies
+apply at both levels. Second-touch admission always admits hot data.
+
+| RAM budget | Policy | RAM source | Hot | Tier source | Hot | Reads | Writes | Duplicates |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 128 | all | 98304 | 49152 | 98304 | 49152 | 0 | 98304 | 120.5 |
+| 128 | bypass | 98304 | 49152 | 98304 | 49152 | 0 | 49152 | 120.5 |
+| 128 | second | 98304 | 49152 | 98304 | 49152 | 0 | 49152 | 120.5 |
+| 512 | all | 98304 | 49152 | 98304 | 49152 | 0 | 98304 | 485.5 |
+| 512 | bypass | 98304 | 49152 | 50176 | 1024 | 48128 | 1024 | 485.5 |
+| 512 | second | 98304 | 49152 | 50176 | 1024 | 48128 | 1024 | 485.5 |
+| 1024 | all | 98304 | 49152 | 50176 | 1024 | 48128 | 50176 | 972 |
+| 1024 | bypass | 98304 | 49152 | 50176 | 1024 | 48128 | 1024 | 972 |
+| 1024 | second | 98304 | 49152 | 50176 | 1024 | 48128 | 1024 | 972 |
+| 2048 | all | 98304 | 49152 | 50176 | 1024 | 48128 | 50176 | 1945.5 |
+| 2048 | bypass | 50176 | 1024 | 50176 | 1024 | 0 | 1024 | 1024 |
+| 2048 | second | 50176 | 1024 | 50176 | 1024 | 0 | 1024 | 1024 |
+| 4096 | all | 50176 | 1024 | 50176 | 1024 | 0 | 50176 | 2868.5 |
+| 4096 | bypass | 50176 | 1024 | 50176 | 1024 | 0 | 1024 | 1024 |
+| 4096 | second | 50176 | 1024 | 50176 | 1024 | 0 | 1024 | 1024 |
+| 8192 | all | 50176 | 1024 | 50176 | 1024 | 0 | 50176 | 6762 |
+| 8192 | bypass | 50176 | 1024 | 50176 | 1024 | 0 | 1024 | 1024 |
+| 8192 | second | 50176 | 1024 | 50176 | 1024 | 0 | 1024 | 1024 |
+| 16384 | all | 50176 | 1024 | 25600 | 1024 | 24576 | 25600 | 15573 |
+| 16384 | bypass | 50176 | 1024 | 50176 | 1024 | 0 | 1024 | 1024 |
+| 16384 | second | 50176 | 1024 | 50176 | 1024 | 0 | 25600 | 15573 |
+
+At 2 GiB RAM the two interleaved streams displaced hot groups before
+reuse under immediate admission. Bypass cut source demand from 96 to
+49 GiB without any disk. At 4 and 8 GiB, the disk arm wrote 49 GiB
+with zero read savings under immediate admission. At 16 GiB RAM the
+32 GiB disk retained the full population. Admitting the first pass
+cut source demand to 25 GiB. Bypass missed that opportunity and
+second-touch wrote the scan too late to benefit the two passes.
+
+This is a deterministic change in reuse distance relative to capacity.
+It gives no basis for allocating 16 GiB on a household worker. The
+next policy test should separate known one-pass scans from repeating
+ranges and charge for misclassification, including data shared across
+tenants. No policy is promoted.

@@ -55,6 +55,12 @@
         <div class="scroll" id="tierValues" tabindex="0"></div>
         <p>Model · Six RAM budgets from 128 MiB to 16 GiB. File check · All 150 cases at 8 and 128 MiB matched the model. The selected values show the 128 MiB trial with a 256 MiB SSD file limit. Five rotations produced identical counts. OS caching can change actual device traffic.</p>
       </article>
+      <article>
+        <div class="line"><b>6b · Same 25 GiB database</b><label>RAM budget <select id="budget"><option>128 MiB</option><option>512 MiB</option><option>1 GiB</option><option selected>2 GiB</option><option>4 GiB</option><option>8 GiB</option><option>16 GiB</option></select></label></div>
+        <p>Simulation only · One hot GiB and two passes over a 24 GiB scan. Total demand is 96 GiB. The disk budget is twice the selected RAM.</p>
+        <div id="fixedValues" class="scroll" tabindex="0"></div>
+        <p>Each row applies the same admission rule to RAM and disk. Protecting hot data can cost a second scan.</p>
+      </article>
     </div>
   </section>
   <section id="history" hidden>

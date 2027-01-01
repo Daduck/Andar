@@ -24,6 +24,9 @@ async page => {
     const bands=await page.locator("#reuseBands").innerText();
     expect(bands.includes("+45.79%") && bands.includes("-324.6%"),"handle tradeoff");
     expect((await page.locator("#tierResult").innerText()).includes("180.5 MiB saved"),"SSD fit");
+    await page.selectOption("#budget","16 GiB");
+    expect((await page.locator("#fixedValues tbody tr").first().innerText()).includes("25"),
+      "fixed population fits larger tier");
     await page.selectOption("#tierCase","over");
     expect((await page.locator("#tierResult").innerText()).includes("0 MiB saved") &&
       (await page.locator("#tierValues").innerText()).includes("617"),"SSD write penalty");

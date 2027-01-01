@@ -322,9 +322,10 @@ and diagnosis. The performance target remains unresolved across depths.
 - [ ] Before claiming fairness, register longer windows for quiet tenants
       and wakeups. Separate priority from admission. Require parity against
       no report as well as a point report. Retain the sparse counterexample.
-- [ ] If testing larger caches, fix the offers, use a corpus larger than
-      16 GiB and compare 1, 2, 4, 8 and 16 GiB where capacity permits.
-      Report cache metadata, OS residency and cost per protected database.
+- [x] [Hold offers fixed](experiments/tier-study.md#fixed-workload-results) in the
+      25 GiB simulation across seven budgets. Keep policy losses visible.
+- [ ] A physical large-cache test still requires a larger source, capacity
+      checks, OS residency, cache metadata and cost per protected database.
 
 ### Blood review
 

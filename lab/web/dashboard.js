@@ -195,6 +195,20 @@ function localResults() {
     table("tierValues",["Reader","Source MiB","SSD reads MiB","SSD writes MiB"],
       [["Direct",fmt(direct),0,0],["RAM",fmt(ram),0,0],["RAM + SSD",fmt(tier),fmt(saved),fmt(tier)]]);
   };
+  // Fixed 25 GiB model. RAM source, tier source and cache writes, in GiB.
+  const fixed=[
+    [[96,96,96],[96,96,48],[96,96,48]],
+    [[96,96,96],[96,49,1],[96,49,1]],
+    [[96,49,49],[96,49,1],[96,49,1]],
+    [[96,49,49],[49,49,1],[49,49,1]],
+    [[49,49,49],[49,49,1],[49,49,1]],
+    [[49,49,49],[49,49,1],[49,49,1]],
+    [[49,25,25],[49,49,1],[49,49,25]]
+  ];
+  const capacity=()=>table("fixedValues",["Scan admission","RAM source GiB","Tier source GiB","Tier writes GiB"],
+    fixed[$("budget").selectedIndex].map((counts,i)=>[["Immediate","Bypass","Second touch"][i],...counts]));
+  $("budget").onchange=capacity;
+  capacity();
   $("tierCase").onchange=draw;
   draw();
 }
