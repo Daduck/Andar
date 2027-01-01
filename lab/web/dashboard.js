@@ -181,6 +181,11 @@ async function forwarding() {
 }
 function localResults() {
   $("reuseBands").replaceChildren(
+    el("h3","Windows · x86-64"),
+    metric("1 reader · 64 slots",[77.73,77.96,78.48]),
+    metric("16 readers · 64 slots",[82.20,82.73,82.99]),
+    metric("4 readers · 1 slot",[-295.98,-289.46,-288.74]),
+    el("h3","macOS · ARM64"),
     metric("1 reader · 64 slots",[44.94,45.79,45.95]),
     metric("16 readers · 64 slots",[81.73,82.18,83.38]),
     metric("16 readers · 1 slot",[-332.90,-324.60,-323.36]));

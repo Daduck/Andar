@@ -43,9 +43,9 @@
     <div class="sheet path">
       <article>
         <b>6a.1 · Keeping files open</b>
-        <p>Scattered point reads on macOS ARM64. Each change compares five pairs against opening on every read. Positive means lower latency. Ranges cover the middle half. Bars stop at ±100%.</p>
+        <p>Scattered point reads. Each change compares five pairs against opening on every read on the same host. Positive means lower latency. Ranges cover the middle half. Bars stop at ±100%.</p>
         <div id="reuseBands"></div>
-        <p>One slot serialized readers. At 64 slots, the hot range p99 still worsened by 21.90% with 16 readers. The existing format stays in use.</p>
+        <p>One slot serialized readers. At 64 slots and 16 readers, range p99 still worsened by 21.90% for hot reads on macOS and by 5.83% for scattered reads on Windows. The existing format stays in use.</p>
       </article>
       <article>
         <div class="line"><b>6b · When does the SSD help?</b>

@@ -22,7 +22,7 @@ async page => {
     await widthOK();
     await page.locator(".roadmap summary").click();
     const bands=await page.locator("#reuseBands").innerText();
-    expect(bands.includes("+45.79%") && bands.includes("-324.6%"),"handle tradeoff");
+    expect(bands.includes("+77.96%") && bands.includes("+45.79%") && bands.includes("-324.6%"),"handle tradeoff");
     expect((await page.locator("#tierResult").innerText()).includes("180.5 MiB saved"),"SSD fit");
     await page.selectOption("#budget","16 GiB");
     expect((await page.locator("#fixedValues tbody tr").first().innerText()).includes("25"),

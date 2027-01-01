@@ -85,3 +85,36 @@ the 5% A/A gate. Sixteen-reader hot ranges improved at the median
 but p99 worsened 21.90% with 64 slots. Keep reuse experimental and
 zero retention by default. Test slot conflicts before choosing any
 default. Do not infer a format change or device speedup.
+
+## Windows result
+
+On a separate Windows x86-64 host, after SQL work and guest shutdown,
+we used the same `4cbfdbb` source packet and a locked release build.
+A launcher treated compiler output on stderr as a terminating error.
+The first 554 lines parsed but the supervisor could not confirm exit
+or a final clean tree. Preserve this unqualified run separately
+(SHA-256 `52003a74219cb520e7c07041145fb58091ae016fedd6c1316c3a9932e79433b0`).
+Before evaluating timings we specified one full replacement using
+quiet Cargo output and explicit exit capture. Both admission checks
+passed. The replacement exited cleanly and both controller audits
+matched. No samples were combined.
+
+In the [Windows sweep](handles-windows.md) 64 slots again reduced
+scattered serial opens from 512 to 2. Run medians fell from 48.5 to
+10.6 µs, a paired gain of 77.96% [77.73, 78.48]. A/A was −4.83%,
+close to the 5% threshold. The zero-slot calibration attributed
+25.52 µs to open and 8.71 µs to release per point. Allocation cost
+3.04 µs, verification 6.77 µs and the copy control 0.11 µs. Phase
+timers moved the control by 5.95%. Use these figures as diagnostics.
+
+The same 64-slot arm improved scattered point median latency with
+16 readers by 82.73%. At that depth the scattered range median improved
+25.05% but p99 regressed 5.83%, outside the guard. Hot points at 16
+readers failed A/A. With only one slot the four-reader scattered point
+median regressed 289.46%. At sixteen readers that slot even improved
+the median while p99 regressed more than eightyfold. A median-only
+policy would hide this failure.
+
+The two platforms support investigating bounded reuse, with different
+tail failures. Keep zero retention as the default. Neither trial
+isolates the effect of replacing v1 in an application.
