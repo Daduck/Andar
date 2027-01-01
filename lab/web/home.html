@@ -18,10 +18,11 @@
 <div id="home">
   <div class="line"><h1>Research overview</h1><span id="health" role="status">Connecting</span></div>
   <section id="plan" class="hero">
-    <div class="eyebrow">Storage · 7c.1 reviewed &nbsp; / &nbsp; 7d blocked</div>
-    <h2>All 1,280 scans forwarded. Live page checks stay on hold.</h2>
+    <div class="eyebrow">Storage · 7c.2 stopped &nbsp; / &nbsp; 7d blocked</div>
+    <h2>One clean restart trial. Live page checks stay on hold.</h2>
     <p>The physical study verified all 288 activity receipts. Seven of eight SQL comparisons met the budget. Two runs of unchanged PostgreSQL differed by 14.13% in one case. The limit was 5%.</p>
-    <p>Next we need a stable baseline for cold reads. PostgreSQL still serves every request.</p>
+    <p>The first calibration boot stayed within 5%. Two attempts at the next boot stopped for competing work. We need a quiet window before testing the restart schedule again.</p>
+    <div id="gates" class="gates"></div>
     <p id="milestone"></p>
     <details class="roadmap">
       <summary>Roadmap &amp; acceptance checks</summary>
@@ -38,6 +39,11 @@
     <div id="fleet" class="cards"></div>
     <small>A heartbeat confirms contact. Start a job only after a fresh capacity and activity check. Docker reflects the command environment, not a powered-off VM.</small>
   </section>
+  <section id="operations" hidden>
+    <div class="line"><h2>Local job history</h2><small id="opSummary"></small></div>
+    <div class="sheet scroll" tabindex="0" id="opRows"></div>
+    <small>Wait covers observed deferrals only. Recorded means the journal is complete. It says nothing about qualification. File counts are logical MiB. A dash means unavailable.</small>
+  </section>
   <section aria-labelledby="physicalTitle">
     <div class="line"><h2 id="physicalTitle">7c.1 · SQL cost of forwarding</h2><small>Physical guest · 1 Jan 2027</small></div>
     <div class="sheet path">
@@ -52,6 +58,20 @@
   <section id="localResults" aria-labelledby="localTitle">
     <div class="line"><h2 id="localTitle">Local storage trials</h2><small>Reviewed 1 Jan 2027 · Experimental</small></div>
     <div class="sheet path">
+      <article>
+        <div class="line"><b>6b.1 · Which fills paid off?</b><label>RAM budget <select id="physicalBudget"><option>512 MiB</option><option>1 GiB</option><option selected>2 GiB</option><option>4 GiB</option><option>8 GiB</option></select></label></div>
+        <p id="fileCase"></p>
+        <div class="scroll" tabindex="0" id="filePolicies"></div>
+        <p>Buffered files · LRU saved the second scan. Both delayed policies wrote it too late. OS caching can hide physical device reads.</p>
+        <div class="line"><b>6b.1 · Same 12 GiB split three ways</b><label>Source cost <select id="sourcePrice"><option>1 unit</option><option selected>4 units</option></select></label></div>
+        <div class="scroll" tabindex="0" id="adaptiveCosts"></div>
+        <p>Simulation · Positive favors adaptive over bypass. Negative means higher cost. Adaptive passed 0 of 32 budget and price combinations across the full model.</p>
+      </article>
+      <article>
+        <b>6a.2 · Shared file handles at 16 readers</b>
+        <div id="handleTails"></div>
+        <p>Two ways, 64 handles · Windows p99 was inconclusive. The macOS tail improved, but throughput fell 20.90%. Keep the default.</p>
+      </article>
       <article>
         <b>6a.1 · Keeping files open</b>
         <p>Scattered point reads. Each change compares five pairs against opening on every read on the same host. Positive means lower latency. Ranges cover the middle half. Bars stop at ±100%.</p>
@@ -89,7 +109,7 @@
       <article><b>6a–b · Experimental storage</b><p>All five segment sizes returned matching bytes. Larger segments needed fewer range reads, but the index grew and point reads were slower in the local trial. The default format stays unchanged.</p></article>
       <article><b>7a · Verified offline</b><p>AndarDB can read the exported test table and index pages. PostgreSQL owns all live reads and writes. AndarDB has no SQL endpoint.</p></article>
       <article><b>7b · Tracing verified</b><p>We verified 1,280 traced scans against the same workload on stock PostgreSQL. This applies to a single controlled workload.</p></article>
-      <article><b>7c–d · Connect through PostgreSQL</b><p>The offline reader matched 1,202,584 pages. A separate offline check of the new format matched 3,660 pages. Live page comparisons are on hold until forwarding meets its cost limit. PostgreSQL still supplies every answer.</p></article>
+      <article><b>7c–d · Connect through PostgreSQL</b><p>The offline reader matched 1,202,584 pages. A separate offline check of the new format matched 3,660 pages. A further 268 synthetic pages matched across concurrent and fault controls. Live page comparisons are on hold until all eight forwarding checks pass and a separate decision authorizes them. PostgreSQL still supplies every answer.</p></article>
       <article><b>7e · Decide on limited reads</b><p>Only a frozen subset would be eligible. A complete move still needs a separate design for writes, transactions, logging, crash recovery and restore.</p></article>
     </div>
   </section>

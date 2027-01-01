@@ -24,6 +24,16 @@ async page => {
     expect((await page.locator("#postgres").innerText()).includes("1,202,584"), "offline coverage");
     await widthOK();
     await page.locator(".roadmap summary").click();
+    expect(await page.locator("#gates progress").count()===5,"gate indicators");
+    await page.selectOption("#physicalBudget","8 GiB");
+    const files=await page.locator("#filePolicies").innerText();
+    expect(files.includes("Adaptive") && files.replace(/[^0-9]/g,"").includes("17408"),"large file totals");
+    await page.selectOption("#sourcePrice","1 unit");
+    expect((await page.locator("#adaptiveCosts").innerText()).includes("-13.82%"),"cost split");
+    if (await page.locator("body[data-operations]").count()) {
+      await page.locator("#operations table").waitFor({timeout:5000});
+      expect((await page.locator("#opSummary").innerText()).includes("interruptions"),"operations");
+    }
     const bands=await page.locator("#reuseBands").innerText();
     expect(bands.includes("+77.96%") && bands.includes("+45.79%") && bands.includes("-324.6%"),"handle tradeoff");
     expect((await page.locator("#tierResult").innerText()).includes("180.5 MiB saved"),"SSD fit");
@@ -97,8 +107,13 @@ async page => {
   }
   await page.route(base+"/", async route=>{
     const response=await route.fetch();
-    const body=(await response.text()).replace(/<body[^>]*>/, "<body data-matrix data-tasks>");
+    const body=(await response.text()).replace(/<body[^>]*>/, "<body data-matrix data-tasks data-operations>");
     await route.fulfill({response,body});
+  });
+  await page.route("**/operations.json",route=>{
+    const now=Math.floor(Date.now()/1000);
+    return route.fulfill({json:[{node:"north",study:"7c.2",state:"running",at:now,
+      since:now-120,done:6,total:24,wait:20}]});
   });
   await page.route("**/tasks.json",route=>route.fulfill({json:{west:{
     study:"7c.1",state:"running",at:100,since:10,done:72,total:288,wait:62,interruptions:1
@@ -116,6 +131,7 @@ async page => {
     await page.getByText(/Observed wait 1m 2s · Interruptions 1/).waitFor({timeout:5000});
     expect((await page.locator("#fleet").innerText()).includes("7C.1 · last reported · 72/288"),
       "stale job cannot be running");
+    await page.getByText(/About 5m 0s left · low confidence/).waitFor({timeout:5000});
     const text=await page.locator("#matrix").innerText();
     for(const label of ["No official results","First stopped · Other work","7 / 24","No recent receipts","No journal"])
       expect(text.includes(label),label);
@@ -128,6 +144,7 @@ async page => {
   await page.getByText("Journal status unavailable.").waitFor({timeout:5000});
   expect(await page.locator("#series progress").count()===0,"clear stale progress");
   await page.unroute("**/tasks.json");
+  await page.unroute("**/operations.json");
   await page.unroute(base+"/");
   await page.unroute("**/forwarding.json");
   await page.route("**/status.json",route=>route.abort());

@@ -35,7 +35,24 @@ const when = at => new Date(at*1000).toLocaleString("en-GB",{day:"numeric",month
 function duration(s) {
   return Math.floor(s/60)+"m "+(s%60)+"s";
 }
-function machines(data, current, tasks) {
+const phaseTitle = id => id==="7d"?"7d offline":id;
+function estimate(job) {
+  if(job.state!=="running" || !fresh(job.at)) return "";
+  const elapsed=job.at-job.since-(job.wait??0);
+  if(job.done<2 || job.done>=job.total || elapsed<1) return "ETA unknown · too few observations";
+  const seconds=Math.round(elapsed*(job.total-job.done)/job.done);
+  return "About "+duration(seconds)+" left · low confidence, assumes steady progress";
+}
+function journal(rows) {
+  $("operations").hidden=false;
+  $("opSummary").textContent=rows?rows.filter(r=>r.state==="interrupted").length+" interruptions":"Unavailable";
+  table("opRows",["Last report","Machine","Phase","State","Progress","Observed wait","Disk MiB","Read MiB","Write MiB"],
+    (rows??[]).map(r=>[when(r.at),r.node,phaseTitle(r.study),
+      ["running","waiting","paused"].includes(r.state)&&!fresh(r.at)?"stale":r.state,
+      r.done+" / "+r.total,r.wait==null?"—":duration(r.wait),
+      ...[r.disk,r.reads,r.writes].map(n=>n==null?"—":fmt(n))]));
+}
+function machines(data, current, tasks, observations) {
   $("fleet").replaceChildren(...roles.map(([name,role], i) => {
     const card = el("article",undefined,"machine");
     const detail = data?.machines?.[name.toLowerCase()], row = detail?.sample;
@@ -73,12 +90,19 @@ function machines(data, current, tasks) {
     const vm=row?.vm_check;
     if (vm) body.append(el("small","Ubuntu VM · Docker "+vm.version+" · passed and shut down · "+when(vm.at)));
     const task=tasks?.[name.toLowerCase()];
-    const job=task??row?.job;
+    const observed=observations?.find(r=>r.node===name.toLowerCase());
+    const job=[observed,task,row?.job].filter(Boolean).sort((a,b)=>b.at-a.at)[0];
     if (job) {
-      const ended=["failed","finished"].includes(job.state);
+      const ended=["failed","finished","recorded","interrupted"].includes(job.state);
       const state=ended||live&&fresh(job.at)?job.state:"last reported";
-      body.append(el("small",job.study.toUpperCase()+" · "+state+" · "+job.done+"/"+job.total+" · "+when(job.at)));
-      if(task) body.append(el("small","Observed "+duration(task.at-task.since)+
+      body.append(el("small",phaseTitle(job.study).toUpperCase()+" · "+state+" · "+job.done+"/"+job.total+" · "+when(job.at)));
+      if(job===observed) {
+        const note=live?estimate(job):"";
+        body.append(el("small","Job observation only"));
+        if(note) body.append(el("small",note));
+        if(job.disk!=null) body.append(el("small","Job files · "+fmt(job.disk/1024,2)+" GiB"));
+      }
+      if(job===task) body.append(el("small","Observed "+duration(task.at-task.since)+
         " · Observed wait "+duration(task.wait)+" · Interruptions "+task.interruptions));
     } else if (live) body.append(el("small","No task report"));
     if(tasks===null) body.append(el("small","Local tasks unavailable","bad"));
@@ -180,6 +204,31 @@ async function forwarding() {
   }
 }
 function localResults() {
+  for(const [stage,text,done,total] of [
+    ["6a.2","Handle sweeps",2,2],["6b.1","File budgets",5,5],
+    ["7c.2","Calibration boots",1,4],["7c.3","New SQL checks",0,8],["7d","Live comparisons",0,1]]) {
+    const cell=el("div"),bar=el("progress");
+    bar.max=total; bar.value=done; bar.setAttribute("aria-label",stage+" "+text);
+    cell.append(el("b",stage+" · "+done+"/"+total),bar,el("span",text));
+    $("gates").append(cell);
+  }
+  $("handleTails").append(metric("Windows · p99",[-14.5,5.05,17.3]),metric("macOS · p99",[52.0,54.46,58.2]));
+  const files=()=>{
+    const k=$("physicalBudget").selectedIndex, n=4*2**k;
+    $("fileCase").textContent=(k===4?"Windows":"macOS")+" · "+n+" shards · "+
+      fmt(n*320/1024,2)+" GiB of source pages · two passes";
+    table("filePolicies",["Policy","Source MiB","Cache reads MiB","Cache writes MiB"],
+      [["LRU",144,128,144],["Bypass",272,0,16],["Second touch",272,0,144],["Adaptive",272,0,144]]
+        .map(([name,...counts])=>[name,...counts.map(x=>fmt(x*n))]));
+  };
+  const costsBySplit=()=>{
+    const i=$("sourcePrice").selectedIndex;
+    table("adaptiveCosts",["RAM / SSD","Median saving","Worst loss"],
+      [["2 / 10 GiB",[-6.57,-1.72],[21.68,5.56]],["4 / 8 GiB",[-7.66,-2.09],[24.27,6.55]],
+       ["8 / 4 GiB",[-13.82,-4.05],[43.84,12.51]]].map(([label,gain,loss])=>[label,pct(gain[i]),fmt(loss[i],2)+"%"]));
+  };
+  $("physicalBudget").onchange=files; files();
+  $("sourcePrice").onchange=costsBySplit; costsBySplit();
   const costs=[["sync-8 stream",0.09,[-2.14,-1.71,-1.63],"within budget"],
     ["sync-8 cold",14.13,[-2.44,-1.82,-1.34],"inconclusive"],
     ["sync-128 stream",0.5,[-0.76,-0.72,-0.11],"within budget"],
@@ -233,13 +282,13 @@ function localResults() {
 }
 async function overview() {
   localResults();
-  let tasks, latest=null, seen=0, busy=false, failures=0, timer;
+  let tasks, observations, latest=null, seen=0, busy=false, failures=0, timer;
   function paint() {
     const current=latest && Date.now()-seen<90000 && (!latest.machines || fresh(latest.checked));
     $("health").textContent=current?"Connected":"Status stale";
     $("health").className=current?"good":"bad";
     $("sample").textContent=latest?.checked?"Checked "+when(latest.checked):"No current signal";
-    machines(latest,current,tasks);
+    machines(latest,current,tasks,observations);
   }
   async function check() {
     if (busy||document.hidden) return;
@@ -249,6 +298,10 @@ async function overview() {
     try {
       if (dashboardRoot==="/" && document.body.hasAttribute("data-tasks")) {
         tasks=await read("/tasks.json").catch(()=>null);
+      }
+      if (dashboardRoot==="/" && document.body.hasAttribute("data-operations")) {
+        observations=await read("/operations.json").catch(()=>null);
+        journal(observations);
       }
       const data=await read("/status.json");
       if (!Array.isArray(data.studies)) throw Error();

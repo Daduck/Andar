@@ -134,3 +134,12 @@ summary{padding:14px;cursor:pointer}
 #tierValues{margin-top:12px}
 #localResults p{max-width:84ch}
 #localResults .metric small{font-variant-numeric:tabular-nums}
+
+.gates{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:16px;margin:22px 0}
+.gates>div{display:grid;gap:6px;align-content:start;font-size:14px}
+.gates progress{width:100%;height:9px;accent-color:#72e3bc}
+.gates span{color:#d8e6e3;font-size:13px}
+#physicalBudget,#sourcePrice{display:inline-block;width:auto;margin-left:6px}
+#adaptiveCosts,#filePolicies,#handleTails{margin-top:12px}
+#opRows{max-height:300px;overflow:auto}
+#opRows th,#opRows td{white-space:nowrap}
