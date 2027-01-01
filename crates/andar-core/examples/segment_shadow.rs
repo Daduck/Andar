@@ -38,7 +38,7 @@ fn main() -> io::Result<()> {
     let mut out = io::stdout().lock();
     let mut magic = [0; 4];
     input.read_exact(&mut magic)?;
-    if &magic != b"ADS1" {
+    if &magic != b"ADS2" {
         return Err(Error::other("protocol"));
     }
     let id = version(&mut input)?;
@@ -54,7 +54,16 @@ fn main() -> io::Result<()> {
         input.read_exact(&mut page)?;
         Ok(page)
     })?;
-    let active = segments::publish(root, id, None)?;
+    let original = segments::publish(root, id, None)?;
+    // Reuse a physical address, then restore the original immutable bytes.
+    // The old request must still be rejected after the rollback.
+    let other = Version {
+        generation: id.generation ^ 1,
+        ..id
+    };
+    segments::stage(root, other, 32, &keys[..1], |_| Ok([0; PAGE]))?;
+    let changed = segments::publish(root, other, Some(original))?;
+    let active = segments::publish(root, id, Some(changed))?;
     let reader = Snapshot::pin(root, active)?;
     let requests = u32le(&mut input)?;
     if requests > 16384 {
@@ -63,9 +72,12 @@ fn main() -> io::Result<()> {
     let mut remaining = 2048 * PAGE;
     for sequence in 1..=requests {
         let expected = version(&mut input)?;
+        let mut epoch = [0; 8];
+        input.read_exact(&mut epoch)?;
         let start = address(&mut input)?;
         let count = u32le(&mut input)? as usize;
-        let (status, bytes) = if expected != reader.publication().version {
+        let stale = expected != active.version || u64::from_le_bytes(epoch) != active.epoch;
+        let (status, bytes) = if stale {
             (1u32, vec![])
         } else {
             match reader.read(start, count) {
@@ -78,6 +90,9 @@ fn main() -> io::Result<()> {
             .checked_sub(bytes.len())
             .ok_or_else(|| Error::other("reply budget"))?;
         out.write_all(&sequence.to_le_bytes())?;
+        out.write_all(&active.version.cluster.to_le_bytes())?;
+        out.write_all(&active.version.generation.to_le_bytes())?;
+        out.write_all(&active.epoch.to_le_bytes())?;
         out.write_all(&status.to_le_bytes())?;
         out.write_all(&(bytes.len() as u32).to_le_bytes())?;
         out.write_all(&bytes)?;

@@ -11,15 +11,15 @@ from . import evidence as e, frozen, observer, observer_events as ev, slot
 
 BINARY = frozen.BINARY.with_name("segment_shadow"+frozen.BINARY.suffix)
 ADDRESS = struct.Struct("<5I")
-REQUEST = struct.Struct("<QQ6I")
-REPLY = struct.Struct("<III")
+REQUEST = struct.Struct("<QQQ6I")
+REPLY = struct.Struct("<IQQQII")
 
 
-def compare(raw, expected):
+def compare(raw, expected, publication):
     stream = io.BytesIO(raw)
     for i, (status, primary) in enumerate(expected, 1):
         header = stream.read(REPLY.size)
-        e.require(len(header) == REPLY.size and REPLY.unpack(header) == (i, status, len(primary)),
+        e.require(len(header) == REPLY.size and REPLY.unpack(header) == (i, *publication, status, len(primary)),
                   "missing or unmatched reply")
         e.require(stream.read(len(primary)) == primary, "partial or different page bytes")
     e.require(not stream.read(1), "extra reply")
@@ -46,7 +46,7 @@ def audit(path, method, width):
             for block in range(pages):
                 positions[(*key, block)] = offset+block
 
-        payload = bytearray(struct.pack("<4sQQI", b"ADS1", cluster, generation, len(positions)))
+        payload = bytearray(struct.pack("<4sQQI", b"ADS2", cluster, generation, len(positions)))
         for key in sorted(positions):
             payload.extend(ADDRESS.pack(*key))
         for key in sorted(positions):
@@ -55,6 +55,9 @@ def audit(path, method, width):
 
         requests, expected = [], []
         first = min(positions)
+        publication = cluster, generation, 3
+        requests.append(REQUEST.pack(cluster, generation, 1, *first, 1))
+        expected.append((1, b""))
         for cid, gen, key, count, status in (
             (cluster ^ 1, generation, first, 1, 1),
             (cluster, generation ^ 1, first, 1, 1),
@@ -62,7 +65,7 @@ def audit(path, method, width):
             (cluster, generation, max(positions), 2, 2),
             (cluster, generation, first, 17, 2),
         ):
-            requests.append(REQUEST.pack(cid, gen, *key, count))
+            requests.append(REQUEST.pack(cid, gen, 3, *key, count))
             expected.append((status, b""))
         counts = Counter(controls=len(expected), changed=0, unmatched=0, fallbacks=0,
                          mismatches=0, ineligible=0, reader_errors=0, retry_pages=0,
@@ -84,7 +87,7 @@ def audit(path, method, width):
                     base, size = mapping[target]
                     e.require(0 < row.done <= row.length and row.start+row.done <= size, "range")
                     start = (base+row.start)*frozen.PAGE
-                    requests.append(REQUEST.pack(cluster, generation, *target, row.start, row.done))
+                    requests.append(REQUEST.pack(*publication, *target, row.start, row.done))
                     expected.append((0, raw[start:start+row.done*frozen.PAGE]))
                     counts["compared"] += 1
                     counts["pages"] += row.done
@@ -103,7 +106,7 @@ def audit(path, method, width):
                   and counts["pages"] == original["replayed"], "incomplete coverage")
         payload.extend(struct.pack("<I", len(requests)))
         output = subprocess.check_output([BINARY], input=payload+b"".join(requests), cwd=tmp, timeout=60)
-        compare(output, expected)
+        compare(output, expected, publication)
         return dict(method=method, width=width, generation=generation, **counts)
 
 
