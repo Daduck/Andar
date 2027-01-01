@@ -120,9 +120,10 @@ def member(archive, name, method, width, mapped, target, row, forwarding=False):
     return sample
 
 
-def check(root, report, reference, host):
+def check(root, report, reference, host, *, rehearsal=False):
     request = json.loads((root/"request.json").read_bytes())
     nonce = request["nonce"]
+    require((nonce == "0"*32) == rehearsal and (not rehearsal or "unit" in request), "probe identity")
     forwarding = "relay" in request
     require(("relay" in report) == forwarding, "relay mode")
     if forwarding:
@@ -137,8 +138,9 @@ def check(root, report, reference, host):
     require(len(refs) == 4 and ("unit" in request) == ("unit" in report), "scope")
     if "unit" in request:
         unit = request["unit"]
-        require(forwarding and unit == report["unit"] and unit["study"] == "forward-units-v1"
-                and unit["attempt"] in (1, 2) and nonce == report["nonce"] and nonce != "0"*32
+        study = "local-rehearsal" if rehearsal else "forward-units-v1"
+        require(forwarding and unit == report["unit"] and unit["study"] == study
+                and unit["attempt"] in (1, 2) and nonce == report["nonce"]
                 and "passed" not in report, "unit identity")
         index = [f"{m}-{w}" for m, w in order].index(unit["name"])
         refs = [refs[index]]

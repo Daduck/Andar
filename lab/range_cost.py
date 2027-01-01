@@ -137,18 +137,22 @@ def unit_identity(name, attempt, previous=None):
         guest = e.digest([study, machine])
         boot = e.digest([study, uuid.UUID(boot_id).hex])
     else:
+        e.require("guest" in previous and "boot" in previous, "missing guest or boot identity")
         guest, boot = previous["guest"], previous["boot"]
         e.require(all(re.fullmatch("[a-f0-9]{64}", s) for s in (guest, boot)), "private identity")
     return dict(study=study, name=name, attempt=attempt, guest=guest, boot=boot)
 
 
 def study(root, prior, *, archive=None, host=None, fixed=False, forwarding=False, relay=None,
-          unit=None, attempt=None):
+          unit=None, attempt=None, rehearsal=False):
     e.require((archive is None) != (host is None), "capture or replay")
     selected = activity.schedule(forwarding, unit)
     e.require((unit is None) == (attempt is None), "unit and attempt required together")
     part = None
-    if unit is not None:
+    if rehearsal:
+        e.require(unit and attempt in (1, 2), "rehearsal scope")
+        part = dict(name=unit, attempt=attempt, study="local-rehearsal")
+    elif unit is not None:
         previous = None if archive else pressure.read(root/"request.json")["unit"]
         part = unit_identity(unit, attempt, previous)
     stock = qualify(prior, fixed=fixed, forwarding=forwarding)
@@ -171,7 +175,9 @@ def study(root, prior, *, archive=None, host=None, fixed=False, forwarding=False
         from bench.observer.check_widths import check
         e.require(check(ref, reference)["eligible_mib"] == [16], "independent precheck")
     request = root/"request.json"
-    nonce = uuid.uuid4().hex if archive else pressure.read(request)["nonce"]
+    if archive and rehearsal:
+        pressure.save(root.parent/"ref.json", reference)
+    nonce = ("0"*32 if rehearsal else uuid.uuid4().hex) if archive else pressure.read(request)["nonce"]
     identity = dict(nonce=nonce, build=build, reference=e.digest(reference),
                     prerequisites=prerequisites(fixed, forwarding))
     if forwarding:
@@ -182,7 +188,7 @@ def study(root, prior, *, archive=None, host=None, fixed=False, forwarding=False
         identity["unit"] = part
     if archive:
         pressure.save(request, identity)
-    e.require(pressure.read(request) == identity and nonce != "0"*32, "study identity")
+    e.require(pressure.read(request) == identity and (nonce == "0"*32) == rehearsal, "study identity")
     cells, logs = [], []
     for method, width in selected:
         i = observer.CELLS.index((method, width))

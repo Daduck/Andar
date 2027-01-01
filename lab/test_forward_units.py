@@ -90,6 +90,17 @@ class UnitTests(unittest.TestCase):
         result = forward_units.combine(history, reports)
         self.assertTrue(result["passed"])
         self.assertEqual(len(result["transport"]), 8)
+        with self.assertRaises(ValueError):
+            forward_units.combine(history, reports, rehearsal=True)
+        simulated, copies = deepcopy((history, reports))
+        for rows, report in zip(simulated, copies, strict=True):
+            rows[0]["nonce"] = report["nonce"] = "0"*32
+            rows[0]["unit"]["study"] = "local-rehearsal"
+        with self.assertRaises(ValueError):
+            forward_units.combine(simulated, copies)
+        dry = forward_units.combine(simulated, copies, rehearsal=True)
+        self.assertTrue(dry["rehearsal"])
+        self.assertNotIn("passed", dry)
         reports[-1]["cells"][0]["cold"]["cost"]["verdict"] = "diagnostic only"
         self.assertFalse(forward_units.combine(history, reports)["passed"])
         for bad in [reports[:3], reports[::-1], reports+[reports[0]]]:

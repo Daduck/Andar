@@ -18,7 +18,7 @@ def refusal(folder, name, request):
     return stop
 
 
-def attempts(folder, name):
+def attempts(folder, name, *, rehearsal=False):
     """Require the complete first attempt or retain its refusal with a single replacement."""
     entries = {p.name for p in folder.iterdir()}
     e.require(entries in ({"1"}, {"1", "2"}), "unexpected attempts")
@@ -27,11 +27,12 @@ def attempts(folder, name):
         path = folder/str(number)
         root = path/"runs"/"trial"
         request = pressure.read(root/"request.json")
-        identity = range_cost.unit_identity(name, number, request["unit"])
+        identity = (dict(name=name, attempt=number, study="local-rehearsal") if rehearsal
+                    else range_cost.unit_identity(name, number, request["unit"]))
         e.require(request["unit"] == identity and request["relay"] == forward.RELAY
                   and request["prerequisites"] == range_cost.FORWARD_INPUTS
                   and request["build"] == pressure.read(root/"build.json")
-                  and request["nonce"] != "0"*32, "attempt identity")
+                  and (request["nonce"] == "0"*32) == rehearsal, "attempt identity")
         row = dict(unit=identity, nonce=request["nonce"], build=request["build"],
                    reference=request["reference"], host=e.file_hash([path/"host.log"]))
         if number < len(entries):
@@ -40,33 +41,39 @@ def attempts(folder, name):
     return history
 
 
-def verify(folder, name, number):
+def verify(folder, name, number, *, rehearsal=False):
     runs = folder/str(number)/"runs"
     root, host = runs/"trial", runs.parent/"host.log"
     e.require(host.read_bytes().replace(b"\r\n", b"\n") ==
               (runs/"host.log").read_bytes().replace(b"\r\n", b"\n"), "external transcript")
     result = range_cost.study(root, runs/"prior", host=host, fixed=True, forwarding=True,
-                              unit=name, attempt=number)
+                              unit=name, attempt=number, rehearsal=rehearsal)
     raw = e.encode(result).encode()
     e.require(raw == (root/"pending.json").read_bytes() and
               all((runs/f"review-{i}.json").read_bytes() == raw+b"\n" for i in ("a", "b")),
               "capture or replay disagreement")
     reference = pressure.read(runs/"ref.json")
     e.require(e.digest(reference) == result["reference"], "changed reference")
-    recount = check_cost.check(root, result, reference, host)
+    recount = check_cost.check(root, result, reference, host, rehearsal=rehearsal)
     e.require(recount == pressure.read(runs/"check.json") and recount["receipts"] == 72
               and recount["scans"] == 768 and len(recount["summary"]) == 2, "independent recount")
     return result
 
 
-def combine(histories, reports):
+def combine(histories, reports, *, rehearsal=False):
     all_attempts = [row for history in histories for row in history]
     build = all_attempts[0]["build"]
-    e.require(all(row["build"] == build for row in all_attempts)
-              and len({row["unit"]["guest"] for row in all_attempts}) == 1, "changed build or guest")
-    for field in ("nonce", "reference"):
-        e.require(len({r[field] for r in all_attempts}) == len(all_attempts), "repeated input")
-    e.require(len({r["unit"]["boot"] for r in all_attempts}) == len(all_attempts), "repeated boot")
+    e.require(all(row["build"] == build for row in all_attempts), "changed build")
+    e.require(len({r["reference"] for r in all_attempts}) == len(all_attempts), "repeated input")
+    if rehearsal:
+        e.require(all(r["unit"]["study"] == "local-rehearsal" and r["nonce"] == "0"*32
+                      for r in all_attempts), "mixed rehearsal")
+    else:
+        e.require(all(r["unit"]["study"] == "forward-units-v1" and r["nonce"] != "0"*32
+                      for r in all_attempts), "probe in physical matrix")
+        e.require(len({r["unit"]["guest"] for r in all_attempts}) == 1, "changed guest")
+        e.require(len({r["nonce"] for r in all_attempts}) == len(all_attempts), "repeated nonce")
+        e.require(len({r["unit"]["boot"] for r in all_attempts}) == len(all_attempts), "repeated boot")
     cells, checks = [], []
     for name, history, result in zip(UNITS, histories, reports, strict=True):
         last = history[-1]
@@ -81,15 +88,19 @@ def combine(histories, reports):
     e.require(len({c["generation"] for c in cells}) == 4, "repeated generation")
     transport = forward_groups.describe(dict(cells=cells))
     e.require(sum(row["live_scans"] for row in transport) == 1280, "missing live scans")
+    if rehearsal:
+        return dict(rehearsal=True, queries=3072, receipts=288, transport=transport,
+                    reports=[e.digest(r) for r in reports])
     return dict(passed=all(v == "within budget" for v in checks), attempts=histories,
                 cells=cells, transport=transport, reports=[e.digest(r) for r in reports])
 
 
-def replay(root):
+def replay(root, *, rehearsal=False):
     e.require({p.name for p in root.iterdir()} == set(UNITS), "exact matrix required")
-    histories = [attempts(root/name, name) for name in UNITS]
-    reports = [verify(root/name, name, len(h)) for name, h in zip(UNITS, histories, strict=True)]
-    return combine(histories, reports)
+    histories = [attempts(root/name, name, rehearsal=rehearsal) for name in UNITS]
+    reports = [verify(root/name, name, len(h), rehearsal=rehearsal)
+               for name, h in zip(UNITS, histories, strict=True)]
+    return combine(histories, reports, rehearsal=rehearsal)
 
 
 if __name__ == "__main__":
