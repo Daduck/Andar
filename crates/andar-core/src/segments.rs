@@ -483,6 +483,52 @@ mod tests {
     }
 
     #[test]
+    fn process_exit_at_publication() -> io::Result<()> {
+        const CHILD: &str = "ANDAR_SEGMENT_TEST_DIR";
+        if let Some(path) = env::var_os(CHILD) {
+            let path = PathBuf::from(path);
+            let root = path.as_path();
+            let old = current(root)?;
+            if env::var_os("ANDAR_SEGMENT_TEST_SWITCH").is_some() {
+                publish(root, B, Some(old))?;
+            } else {
+                prepare(root, B, Some(old))?;
+            }
+            // Exit without unwinding or cleaning up staged files.
+            std::process::exit(73);
+        }
+
+        let (root, keys, first) = fixture("exit");
+        stage(&root, B, 32, &keys, |_| Ok([42; PAGE]))?;
+        for switch in [false, true] {
+            let mut child = std::process::Command::new(env::current_exe()?);
+            child
+                .args(["--exact", "segments::tests::process_exit_at_publication"])
+                .env(CHILD, &root)
+                .env_remove("ANDAR_SEGMENT_TEST_SWITCH");
+            if switch {
+                child.env("ANDAR_SEGMENT_TEST_SWITCH", "yes");
+            }
+            assert_eq!(child.status()?.code(), Some(73));
+            let found = current(&root)?;
+            if switch {
+                assert_eq!((found.version, found.epoch), (B, 2));
+            } else {
+                assert_eq!(found, first);
+                assert!(root.join("CURRENT.next").is_file());
+            }
+            let reader = Snapshot::pin(&root, found)?;
+            for k in &keys {
+                let byte = if switch { 42 } else { k.block as u8 };
+                assert_eq!(reader.read(*k, 1)?.bytes, vec![byte; PAGE]);
+            }
+        }
+        let back = publish(&root, A, Some(current(&root)?))?;
+        assert_eq!((back.version, back.epoch), (A, 3));
+        fs::remove_dir_all(root)
+    }
+
+    #[test]
     fn substituted_and_damaged_segments() -> io::Result<()> {
         let (root, keys, a) = fixture("damage");
         stage(&root, B, 32, &keys, |_| Ok([42; PAGE]))?;
