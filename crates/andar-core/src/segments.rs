@@ -235,11 +235,13 @@ impl Snapshot {
 
     /// Reject a gap or a key change before issuing I/O. Never return a partial range.
     pub fn read(&self, start: Address, count: usize) -> io::Result<Range> {
-        require((1..=16).contains(&count), "range length")?;
+        if !(1..=16).contains(&count) {
+            return Err(Error::new(ErrorKind::InvalidInput, "range length"));
+        }
         let first = self
             .entries
             .binary_search_by_key(&start, |r| r.0)
-            .map_err(|_| Error::new(ErrorKind::NotFound, "unknown page"))?;
+            .map_err(|_| Error::new(ErrorKind::InvalidInput, "unknown page"))?;
         let end = first + count;
         let last = Address {
             block: start
@@ -248,10 +250,9 @@ impl Snapshot {
                 .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "block overflow"))?,
             ..start
         };
-        require(
-            self.entries.get(end - 1).map(|r| r.0) == Some(last),
-            "noncontiguous range",
-        )?;
+        if self.entries.get(end - 1).map(|r| r.0) != Some(last) {
+            return Err(Error::new(ErrorKind::InvalidInput, "noncontiguous range"));
+        }
         let mut bytes = vec![0; count * PAGE];
         let (mut requests, mut whole_segment_bytes) = (0, 0);
         let mut pos = first;
