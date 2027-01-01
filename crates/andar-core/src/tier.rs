@@ -204,6 +204,10 @@ impl Tier {
         Ok(page)
     }
 
+    pub fn attempts(&self) -> u64 {
+        self.source_attempts.load(Relaxed)
+    }
+
     /// Sample after all workers have joined.
     pub fn stats(&self) -> Stats {
         let slot = self.disk.lock().unwrap();
