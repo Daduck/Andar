@@ -144,3 +144,27 @@ and boot identifiers keep these records out of the physical matrix.
 The combined rehearsal report has no pass/fail decision about cost.
 As a negative control, `python -m lab.forward_units runs/rehearsal`
 must reject these journals. Keep the physical procedure unchanged.
+
+## Rehearsal result
+
+At `8fc4f6d` on the Windows controller the simulated interruption
+stopped sync-8 at its first admission. Its replacement and the other
+three units completed. All five attempts used the same build and distinct
+references. Each complete unit matched both replays and the independent
+recount. A further combined replay verified all four units together.
+
+| Unit | Attempts | Completed members | Scans | Synthetic receipts |
+|---|---:|---:|---:|---:|
+| sync-8 | 2 | 24 | 768 | 72 |
+| sync-128 | 1 | 24 | 768 | 72 |
+| worker-8 | 1 | 24 | 768 | 72 |
+| worker-128 | 1 | 24 | 768 | 72 |
+
+The 3,072 scans include 1,280 forwarded scans with live acknowledgements,
+160 per profile and unit. The relay handled 7,547,500 records in 70,014
+batches, 483,040,000 bytes in each direction. All eight groups ended
+with zero pending records. The simulated refusal stays outside the 288
+completed receipts. The physical evaluator rejected the rehearsal for
+missing guest or boot identity. Neither this run nor the prior 960
+forwarded scans count toward the new physical matrix. Its eight cost
+comparisons and independent ARM64 verification remain open.

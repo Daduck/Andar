@@ -107,3 +107,26 @@ These are immutable exports with an explicit publisher. They cannot
 detect an unannounced mutation or establish that a live PostgreSQL
 buffer was eligible. Live 7d still requires the separate forwarding
 decision and mutation control above.
+
+## Offline segment result
+
+At `d697fa5` two independent invocations on the same closed exports
+produced byte-identical reports. The four cells covered 1,690 observed
+requests. Of these, 64 were advisory and four failed without returning
+data. All 1,622 data-bearing completions matched, including two partial
+completions and the subsequent two retried pages. Four cancellation
+injections had successful storage completions. The warm query plans
+also reported 900 shared hits outside the request count.
+
+| Method | Limit | Completed ranges | Compared pages |
+|---|---:|---:|---:|
+| sync | 8 KiB | 692 | 692 |
+| sync | 128 KiB | 119 | 1,138 |
+| worker | 8 KiB | 692 | 692 |
+| worker | 128 KiB | 119 | 1,138 |
+
+All 3,660 pages matched. No data replies were unmatched, stale or
+damaged. All 24 deliberately invalid controls were rejected, including
+four old epochs after rollback. These controls are separate from trace
+coverage. The fixture has no live mutation detection or serving fallback.
+These counts concern the original small fixture only.

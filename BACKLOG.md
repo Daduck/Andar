@@ -310,6 +310,9 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] 7c.1 · Register [four independent units](experiments/forward-units.md)
       under [0016](docs/decisions/0016-range-observer.md#shorter-admission-windows).
       Require one combined verdict and retain all complete outcomes.
+- [x] 7c.1 · [Rehearse the four units](experiments/forward-units.md#rehearsal-result)
+      with simulated admission, interruption, replay and independent recount.
+      [Show the four journals locally](docs/progress-website.md#local-forwarding-journals).
 - [ ] 7c.1 · Capture each configuration on the qualified host. Verify
       all eight comparisons, queueing, CPU, copies, SQL answers and
       all 288 activity receipts. Recompute the complete matrix on ARM64.
@@ -349,6 +352,8 @@ Any replacement still needs the [4g qualification criteria](experiments/scale-la
 - [ ] 6b · Compare optional RAM and NVMe tiers. Test expiry, partial responses,
       retries, coalescing, waiter release and restart locally. Define explicit
       cost limits and obtain authorization before external trials.
+- [x] 7d preparation · [Replay completed ranges through immutable segments](experiments/forwarding.md#offline-segment-result).
+      Reject stale replies across rollback and account for partial completions.
 - [ ] 7d · Test [live shadow reads](experiments/forwarding.md) with
       generation and mutation accounting.
 - [ ] 7e · Review the evidence for a frozen subset. Keep PostgreSQL authoritative

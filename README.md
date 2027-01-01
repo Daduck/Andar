@@ -18,6 +18,12 @@ pages and a separate PostgreSQL control.
 | Private research timeline | [Rebuild and preview E8](docs/private-dashboard.md) with signed changes, reviewed snapshots and three independent machine signals |
 | Presentation and dashboard | [Split deployment](docs/private-dashboard.md#split-deployment) with a static introduction and an owner-only research area |
 
+The [7c.1 rehearsal](experiments/forward-units.md#rehearsal-result)
+verified capture and recovery with simulated admission. The
+[offline segment check](experiments/forwarding.md#offline-segment-result)
+matched 3,660 pages after rollback. Physical forwarding costs and live
+page comparisons remain open.
+
 The [7a check](experiments/frozen-results.md) recovered all 730 exported
 pages from two disposable PostgreSQL 19 clusters through the Rust reader.
 The [7b observer](experiments/observer-results.md) matched all 222 scan
