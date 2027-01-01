@@ -47,3 +47,17 @@ receipts. Count fixture bytes separately from scratch writes. Do not
 infer controller wear, actual device bytes or cache residency. In
 particular, 16 GiB cannot fit this write envelope. Retain all sizes in
 the model and record deferred sizes explicitly.
+
+## Procedure
+
+Use a fresh private directory and the external resource and write
+checks above. The example creates and removes only its own scratch
+and synthetic sources on success. Keep the CSV, checked summary and
+supervisor result. Check the returned files against their SHA-256
+digests and re-evaluate the CSV on a second machine.
+
+```sh
+cargo build --offline --locked --release --example adaptive_files
+target/release/examples/adaptive_files runs/fresh 512 > runs/shards.csv
+python -m lab.adaptive_files runs/shards.csv 512
+```

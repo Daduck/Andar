@@ -1,6 +1,6 @@
 import unittest
 
-from . import adaptive as a
+from . import adaptive as a, adaptive_files
 
 
 class AdaptiveTests(unittest.TestCase):
@@ -22,6 +22,15 @@ class AdaptiveTests(unittest.TestCase):
             extra = (ram*224+disk*96)*64+ram*128+2**20
             self.assertLessEqual(payload+extra, (m+d)*2**20)
             self.assertGreater(payload+extra+524288+224*64+128, (m+d)*2**20)
+
+    def test_repeated_shard(self):
+        for slots in (145, 245, 255):
+            row = {r: adaptive_files.expected(3, r, slots) for r in a.RULES}
+            self.assertEqual(row["Lru"]["reads"], 256*64)
+            self.assertEqual(row["Second"], row["Adaptive"])
+            self.assertEqual(row["Adaptive"]["source"], row["Bypass"]["source"])
+            self.assertEqual(row["Bypass"]["writes"], 32*64)
+            self.assertEqual(sum(r["writes"] for r in row.values()), 448*128)
 
     def test_cost_order(self):
         row = dict(source=2, reads=4, writes=2)
