@@ -227,3 +227,21 @@ discard only a quarter of the observed control difference. Repeating
 just this cell or relaxing its threshold would select on the outcome.
 Require a fresh registered matrix after any change and a separate
 decision before live comparison.
+
+## After the stock stop
+
+[7c.2](../../experiments/restart-study.md#physical-stop) ended on its
+second refusal in one calibration slot. No setting qualified. A valid
+next study must distinguish competing host work from SQL variation,
+reproduce a locked choice on both reviewers and pass every required
+holdout before registration of 7c.3. Never count earlier units toward
+a new matrix.
+
+Keep four configurations, eight comparisons, 96 members, 3,072 timed
+queries, 1,280 instrumented scans and 288 matching host receipts.
+Require identical work, correct answers, independent replay and all
+eight verdicts with at most 5% control drift, median at least -5% and
+lower quartile at least -10%. Only a separate decision after that
+gate could allow shadow comparison. [Synthetic session tests](../../experiments/forwarding.md#offline-fault-result)
+exercise attribution and failure handling without establishing live
+eligibility.

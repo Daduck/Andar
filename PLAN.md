@@ -69,14 +69,18 @@ and next check here when evidence changes.
 | Storage | 5c | Open | Attribute physical device bytes |
 | Storage | 6a | Verified | Five immutable layouts checked. Keep the existing format |
 | Storage | 6a.1 | Verified | Reuse helps scattered points but small handle budgets can serialize readers |
+| Storage | 6a.2 | Verified | Both handle trials complete. Unstable tails and lower throughput veto a change |
 | Storage | 6b | Verified | File counters matched the model. SSD writes can outweigh source savings |
+| Storage | 6b.1 | Verified | Adaptive admission failed all 32 model checks. File counts matched through 8 GiB |
 | Storage | 7a | Verified | Read frozen pages byte for byte |
 | Storage | 7b | Verified | Trace coverage passed, timing failed |
 | Storage | 7b.1 | Verified | Binary replay passed. Five of twelve stock pairs failed |
 | Storage | 7b.2 | Verified | Fixed settings passed all eight cost comparisons in the split guest |
 | Storage | 7c | Open | Metadata forwarding implemented. Two interrupted trials excluded |
 | Storage | 7c.1 | Blocked | All 288 receipts verified. 7/8 SQL comparisons passed. Investigate stock drift |
-| Storage | 7d–e | Blocked | Frozen replay verified. Require a forwarding decision before comparing live bytes |
+| Storage | 7c.2 | Blocked | One of four calibration slots complete. Two refusals stopped the study |
+| Storage | 7c.3 | Blocked | No validated schedule. A fresh matrix must pass all eight comparisons |
+| Storage | 7d–e | Blocked | Offline faults verified. No live bytes or read substitution |
 | Platform | E1–3 | Verified | Local recovery and private pool |
 | Platform | E4–5 | Verified | Bounded search and replication |
 | Platform | E6 | Verified | Sustained campaigns |
@@ -99,10 +103,12 @@ and next check here when evidence changes.
 | 5c · Physical I/O and portability | Do logical improvements survive on independent hardware? | [Guest counters and ARM64 file](experiments/io-results.md) verified. Independent device attribution remains open. |
 | 6a · Format and manifest | Does a new layout justify migration? | [Five layouts checked](experiments/segments.md#result). Range calls fell, metadata grew and the local trial showed no latency gain. [Keep v1](docs/decisions/0018-immutable-segments.md). |
 | 6a.1 · File handles | What caused the local regression? | [Phase accounting and paired reads](experiments/handle-study.md) implicate file opens and contention. Keep reuse opt-in and retain checksums. |
+| 6a.2 · Shared guards | Do two ways protect the range tail? | [The same-cap tests](experiments/handle-contention.md#results) found a throughput veto on macOS and an inconclusive primary on Windows. |
 | 6b · Optional storage tiers | Is a local SSD tier worth its space and complexity? | [Model and file trials](experiments/tier-study.md#results) verified read savings with reuse and extra writes without it. [Keep both experiments opt-in](docs/decisions/0019-local-read-experiments.md). |
+| 6b.1 · Online admission | Can recent history avoid last-pass writes? | [The fixed mix](experiments/adaptive-tiers.md#simulation-result) rejected the rule. [Five file budgets](experiments/adaptive-files.md#results) verified the extra writes. |
 | 7a · Frozen pages | Can v1 preserve an exported subset? | [Verified two synthetic fixtures](experiments/frozen-results.md). Keep PostgreSQL authoritative. |
 | 7b · Observed reads | Can the lab account for every relevant block? | [Complete on the fixture](experiments/observer-results.md). Replayed 22,320 page completions. [Larger scans](experiments/observer-widths.md) passed coverage with 16 MiB. The [guest stock control](experiments/observer-guest-results.md) failed timing qualification. |
-| 7c–e · PostgreSQL integration | Can a bounded subset be observed and served correctly? | The [local rehearsal](experiments/forward-units.md#rehearsal-result) and [offline segment check](experiments/forwarding.md#offline-segment-result) passed. After [two interrupted trials](experiments/observer-forward.md#decision-after-the-replacement), the [physical matrix](experiments/forward-units.md#physical-result) failed to qualify. Resolve control drift before a new registration. Complete the remaining [integration checks](docs/decisions/0003-tiered-roadmap.md#postgresql-integration) and record a separate go/no-go decision. |
+| 7c–e · PostgreSQL integration | Can a bounded subset be observed and served correctly? | The [local rehearsal](experiments/forward-units.md#rehearsal-result) and [offline segment check](experiments/forwarding.md#offline-segment-result) passed. After [two interrupted trials](experiments/observer-forward.md#decision-after-the-replacement), the [physical matrix](experiments/forward-units.md#physical-result) failed to qualify. The [restart calibration](experiments/restart-study.md#physical-stop) ended without a choice. [Offline faults](experiments/forwarding.md#offline-fault-result) cannot qualify live reads. Complete the remaining [integration checks](docs/decisions/0003-tiered-roadmap.md#postgresql-integration) and record a separate go/no-go decision. |
 
 Schedule one study at a time per physical host. The
 [duration study](experiments/precision-results.md) found substantial
@@ -149,7 +155,7 @@ verified bytes against the export only. Both 7c trials stopped on
 host activity. The [closed export exercise](experiments/observer-publication.md)
 covered known changes only. Live shadow reads remain blocked.
 Follow the [range decision](docs/decisions/0016-range-observer.md)
-for the next stock-only investigation. Keep the [dashboard](docs/progress-website.md#research-dashboard)
+before registering another stock study. First secure a quiet window. Keep the [dashboard](docs/progress-website.md#research-dashboard)
 on one address and review its milestone text after each decision.
 Keep [tier accounting](experiments/tier-study.md) separate from SQL
 qualification. A device trial needs a new source-cost and write budget.

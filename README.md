@@ -25,7 +25,15 @@ verified capture and recovery with simulated admission. The
 [offline segment check](experiments/forwarding.md#offline-segment-result)
 matched 3,660 pages after rollback. The [physical study](experiments/forward-units.md#physical-result)
 verified all 288 activity receipts. Seven of eight SQL comparisons met the
-budget. The decision requires all eight. Live page checks remain blocked.
+budget. The decision requires all eight. The [stock calibration](experiments/restart-study.md#physical-stop)
+stopped on two activity refusals. [Offline fault checks](experiments/forwarding.md#offline-fault-result)
+covered 268 synthetic pages. Live page checks remain blocked.
+
+[Shared file guards](experiments/handle-contention.md#results) reduced
+observed lock waits without meeting the two-host tail and throughput
+requirements. [Online admission](experiments/adaptive-tiers.md#simulation-result)
+missed the cost target. [Buffered file checks](experiments/adaptive-files.md#results)
+verified the write penalty from 512 MiB through 8 GiB. Keep defaults unchanged.
 
 The [7a check](experiments/frozen-results.md) recovered all 730 exported
 pages from two disposable PostgreSQL 19 clusters through the Rust reader.

@@ -316,10 +316,15 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] 7c.1 · [Capture each configuration](experiments/forward-units.md#physical-result). Verify
       all eight comparisons, queueing, CPU, copies, SQL answers and
       all 288 activity receipts. Recompute the complete matrix on ARM64.
-- [ ] Check why cold sync-8 stock timings drifted across two restarts.
-      Register an independent stock-only stability control before any
-      further timing. Keep all four original units and their verdict.
-      Require a new complete registration before reconsidering 7d.
+- [x] 7c.2 · [Run the registered stock control](experiments/restart-study.md#physical-stop)
+      through its stop condition. The shared audit retained both refused
+      attempts. No choice or stability verdict.
+- [ ] Identify competing work by category and reserve a quiet window.
+      Verify the entire expected boot duration before a new registration.
+      Re-establish cold stability on independent holdouts.
+- [ ] 7c.3 · Only after validation, register four new physical units.
+      Recount all eight comparisons on the controller and ARM64.
+      Retain the [unchanged thresholds](docs/decisions/0016-range-observer.md#after-the-stock-stop).
 
 ## Conditional on evidence
 
@@ -356,15 +361,21 @@ Any replacement still needs the [4g qualification criteria](experiments/scale-la
       with equal warmup and bounded handles. Keep the existing default.
 - [x] 6b · [Compare direct, RAM and local SSD reads](experiments/tier-study.md).
       Check deadlines, retries, coalescing, storage errors, damage and restart.
-- [ ] Compare handle collision strategies at a fixed cap. Require hot range
-      tail protection before considering any change of defaults.
+- [x] 6a.2 · [Compare handle strategies](experiments/handle-contention.md#results)
+      with equal caps. Keep both alternatives experimental.
+- [ ] Check longer windows and reader scheduling before another tail study.
+- [x] 6b.1 · [Score admission policies](experiments/adaptive-tiers.md#simulation-result)
+      and [verify buffered files](experiments/adaptive-files.md#results)
+      through 8 GiB. Keep 16 GiB simulated under the write ceiling.
 - [ ] Before a device trial, register an independent tenant schedule, a source
       cost and a write limit. Account for OS residency. Keep the scratch tier
       [experimental](docs/decisions/0019-local-read-experiments.md).
       External trials need separate authorization.
 - [x] 7d preparation · [Replay completed ranges through immutable segments](experiments/forwarding.md#offline-segment-result).
       Reject stale replies across rollback and account for partial completions.
-- [ ] 7d · Test [live shadow reads](experiments/forwarding.md) with
+- [x] 7d preparation · [Reject stale and failed responses](experiments/forwarding.md#offline-fault-result)
+      on synthetic publications and compare the two native reports.
+- [ ] 7d · After 7c.3 and a separate decision, test [live shadow reads](experiments/forwarding.md) with
       generation and mutation accounting.
 - [ ] 7e · Review the evidence for a frozen subset. Keep PostgreSQL authoritative
       unless a separate decision changes that boundary.

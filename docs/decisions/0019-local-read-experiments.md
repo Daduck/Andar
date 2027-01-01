@@ -36,12 +36,27 @@ migration, publication or live PostgreSQL reads.
 
 One global handle or an unbounded process-wide file table either
 serializes unrelated reads or makes resource ownership unclear. Small
-direct maps can regress sharply. Before a default change, compare a
-different collision strategy with a fixed descriptor cap and include
-hot-range p99. Keep [0018](0018-immutable-segments.md) in force.
+direct maps can regress sharply. The [fixed-cap comparison](../../experiments/handle-contention.md#results)
+found lower acquisition times but unstable tails and lost throughput.
+Keep shared FIFO sets opt-in. The guard owns the descriptor through
+positioned I/O. Evict before opening a replacement and recheck after
+exclusive acquisition. Keep [0018](0018-immutable-segments.md) in force.
 
 A persistent disk cache would require a recovery and invalidation
 protocol. The extra local writes and duplicate payload need a measured
 benefit against RAM plus buffered reads. The file trial only verifies
 logical accounting. A device or latency trial needs its own registration,
 a defensible source-cost model and a real write limit.
+
+## Admission and larger budgets
+
+The optional admission decision applies to a flight leader on a miss.
+A bypass can hit existing copies. Followers share the leader's result
+and cannot force either tier to fill. The default admits as before.
+[Fixed workloads](../../experiments/adaptive-tiers.md#simulation-result)
+rejected the adaptive rule. [Buffered file accounting](../../experiments/adaptive-files.md#results)
+showed how late admission incurs writes even without a later disk hit.
+Keep separate bounded v1 shards for capacity tests. They preserve the
+source format and do not establish global LRU behavior. Keep the
+per-drive ceiling, include source creation and defer larger sizes
+when the reservation does not fit.
