@@ -139,11 +139,23 @@ impl Tier {
     /// Cooperative deadline. A synchronous system call cannot be preempted.
     /// A late result cannot satisfy the caller. Followers can time out independently.
     pub fn read(&self, key: Key, deadline: Instant) -> io::Result<Page> {
+        self.read_with_admission(key, deadline, true)
+    }
+
+    /// The leader decides whether to populate either cache. A bypass can
+    /// hit an existing copy or join an in-flight load without changing it.
+    pub fn read_with_admission(
+        &self,
+        key: Key,
+        deadline: Instant,
+        admit: bool,
+    ) -> io::Result<Page> {
         self.ram
             .bounded(
                 key,
-                || self.load(key, deadline, || self.source.read(key)),
+                || self.load(key, deadline, admit, || self.source.read(key)),
                 deadline,
+                admit,
             )
             .map(|(bytes, _)| bytes)
     }
@@ -152,6 +164,7 @@ impl Tier {
         &self,
         key: Key,
         deadline: Instant,
+        admit: bool,
         mut fetch: impl FnMut() -> io::Result<Page>,
     ) -> io::Result<Page> {
         check(deadline)?;
@@ -188,6 +201,9 @@ impl Tier {
             }
         };
         check(deadline)?;
+        if !admit {
+            return Ok(page);
+        }
         let mut slot = self.disk.lock().unwrap();
         if let Some(disk) = slot.as_mut() {
             check(deadline)?;
@@ -268,7 +284,7 @@ mod tests {
                         .bounded(
                             key,
                             || {
-                                reader.load(key, limit, || {
+                                reader.load(key, limit, true, || {
                                     start.send(()).unwrap();
                                     while reader.ram.waiting(key) != 15 {
                                         assert!(Instant::now() < limit);
@@ -282,6 +298,7 @@ mod tests {
                                 })
                             },
                             limit,
+                            true,
                         )
                         .map(|p| p.0)
                 });
@@ -326,6 +343,24 @@ mod tests {
         let a = layout.keys().next().unwrap();
         let b = layout.keys().last().unwrap();
         let budget = Tier::allocation(1, 2)?;
+        let bypass = Tier::new(
+            Snapshot::open(&path, layout)?,
+            1,
+            Some((&dir.join("bypass"), 2)),
+            budget,
+        )?;
+        for _ in 0..2 {
+            assert_eq!(bypass.read_with_admission(a, end(), false)?, [1; PAGE]);
+        }
+        assert_eq!(bypass.attempts(), 2);
+        assert_eq!(bypass.stats().disk_writes, 0);
+        bypass.read(a, end())?;
+        bypass.read(b, end())?;
+        assert_eq!(bypass.read_with_admission(a, end(), false)?, [1; PAGE]);
+        assert_eq!(bypass.stats().disk_hits, 1);
+        assert_eq!(bypass.read_with_admission(b, end(), false)?, [2; PAGE]);
+        assert_eq!(bypass.stats().disk_hits, 1);
+        drop(bypass);
         for fault in 0..4 {
             let copy = dir.join(fault.to_string());
             let open = |cap| Tier::new(Snapshot::open(&path, layout)?, 1, Some((&copy, 2)), cap);
@@ -378,7 +413,7 @@ mod tests {
         let t = Tier::new(Snapshot::open(&path, layout)?, 1, None, budget)?;
         let mut first = true;
         assert_eq!(
-            t.load(a, end(), || if std::mem::take(&mut first) {
+            t.load(a, end(), true, || if std::mem::take(&mut first) {
                 Err(ErrorKind::Interrupted.into())
             } else {
                 t.source.read(a)
@@ -387,7 +422,7 @@ mod tests {
         );
         assert_eq!(t.stats().source_attempts, 2);
         assert_eq!(
-            t.load(a, end(), || Err(ErrorKind::WouldBlock.into()))
+            t.load(a, end(), true, || Err(ErrorKind::WouldBlock.into()))
                 .unwrap_err()
                 .kind(),
             ErrorKind::WouldBlock

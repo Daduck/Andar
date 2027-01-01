@@ -146,7 +146,7 @@ impl Pool {
         load: impl FnOnce() -> io::Result<Page>,
         probe: Option<Probe<'_>>,
     ) -> io::Result<(Page, Access)> {
-        self.fetch_until::<SHORT>(key, load, probe, None)
+        self.fetch_until::<SHORT>(key, load, probe, None, true)
     }
 
     pub(crate) fn bounded(
@@ -154,11 +154,12 @@ impl Pool {
         key: Key,
         load: impl FnOnce() -> io::Result<Page>,
         deadline: Instant,
+        allow_fill: bool,
     ) -> io::Result<(Page, Access)> {
         if Instant::now() >= deadline {
             return Err(ErrorKind::TimedOut.into());
         }
-        let result = self.fetch_until::<false>(key, load, None, Some(deadline));
+        let result = self.fetch_until::<false>(key, load, None, Some(deadline), allow_fill);
         if Instant::now() >= deadline {
             return Err(ErrorKind::TimedOut.into());
         }
@@ -172,6 +173,7 @@ impl Pool {
         load: impl FnOnce() -> io::Result<Page>,
         mut probe: Option<Probe<'_>>,
         deadline: Option<Instant>,
+        allow_fill: bool,
     ) -> io::Result<(Page, Access)> {
         let mut state = self.state.lock().unwrap();
         if let Some(t) = &mut probe {
@@ -179,6 +181,7 @@ impl Pool {
             t.row.lookup = t.clock.tick();
         }
         let (hit, admit) = state.cache.lookup(key);
+        let admit = admit && allow_fill;
         if let Some(t) = &mut probe {
             t.row.admit = admit;
         }
@@ -520,7 +523,7 @@ mod tests {
                 // A timed-out second follower must not cancel the first.
                 let short = Instant::now() + Duration::from_millis(2);
                 assert_eq!(
-                    pool.bounded(key, || panic!("duplicate"), short)
+                    pool.bounded(key, || panic!("duplicate"), short, false)
                         .unwrap_err()
                         .kind(),
                     ErrorKind::TimedOut
