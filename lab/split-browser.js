@@ -15,11 +15,27 @@ async page => {
   }
   if (requests.some(u => u !== base + "/")) throw Error("Unexpected presentation request");
   await page.getByRole("link",{name:"Dashboard"}).click();
+  await page.waitForSelector(".journey");
+  await page.locator('nav [href="/dashboard/experiments/"]').click();
   await page.waitForSelector("#timeline .finding");
   const studies = await page.locator("#list .row").evaluateAll(links => links.map(a => a.pathname));
   if (studies.length !== 8 || studies.some(p=>!p.startsWith("/dashboard/"))) throw Error("Studies");
   const snapshots = await page.locator("#timeline a[download]").evaluateAll(links => links.map(a => a.pathname));
   if (!snapshots.length || snapshots.some(p=>!p.startsWith("/dashboard/history/"))) throw Error("Snapshots");
+  const latest = await page.locator("#recent .row").evaluateAll(links => links.map(a => a.pathname));
+  if (latest.length !== 8 || latest.some(p=>!p.startsWith("/dashboard/experiments/"))) throw Error("Research links");
+  for (const path of latest) {
+    await page.goto(base+path);
+    await page.waitForSelector("#back");
+    if (!await page.locator("#home h1").textContent().then(s=>s.startsWith(path.split("/")[3])) ||
+        await page.locator("#home > section:visible").count()!==1 ||
+        await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)) throw Error(path);
+  }
+  await page.locator('nav [href="/dashboard/machines/"]').click();
+  await page.waitForSelector("#fleet .machine");
+  await page.locator('nav [href="/dashboard/roadmap/"]').click();
+  await page.waitForSelector("#tracks .blocked");
+  await page.locator("nav .brand").click();
   await page.locator("#check-edition summary").click();
   const check = page.getByRole("button",{name:"Check served files"});
   const output = page.locator("#check-edition p[role=status]");

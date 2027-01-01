@@ -11,31 +11,41 @@ async page => {
     await page.goto(base+"/");
     await page.getByText("Connected",{exact:true}).waitFor();
     expect(await page.locator(".machine").count()===3,"machine count");
-    expect(await page.locator(".row").count()===8,"study count");
-    await page.locator(".roadmap summary").click();
+    expect(await page.locator(".journey li").count()===6 && !await page.locator("#matrix").isVisible(),"overview");
+    await widthOK();
+    await page.locator('nav [href="/roadmap/"]').click();
     await page.locator("#tracks .blocked").first().waitFor({timeout:5000});
     const plan = await page.locator("#tracks").innerText();
     expect(plan.includes("7b.2") && !plan.includes("](experiments/"), "roadmap text");
-    expect(plan.includes("7c.1") && (await page.locator("#plan h2").innerText()).includes("on hold"),
+    expect(plan.includes("7c.1") && (await page.locator("#plan > h2").innerText()).includes("on hold"),
       "physical observations cannot qualify 7d");
+    expect((await page.locator("#postgres").innerText()).includes("1,202,584"), "offline coverage");
+    expect(await page.locator("#gates progress").count()===5,"gate indicators");
+    await widthOK();
+    await page.locator('nav [href="/experiments/"]').click();
+    await page.locator("#recent .row").first().waitFor();
+    expect(await page.locator("#list .row").count()===8 && await page.locator("#recent .row").count()===8,"study count");
+    await page.locator('#recent [href="/experiments/7c.1/"]').click();
+    await page.locator("#sqlGate tbody tr").first().waitFor();
     expect(await page.locator("#sqlGate tbody tr").count()===8 &&
       (await page.locator("#sqlGate").innerText()).includes("14.13%") &&
       await page.locator("#sqlGate .good").count()===7,"forwarding decision");
-    expect((await page.locator("#postgres").innerText()).includes("1,202,584"), "offline coverage");
     await widthOK();
-    await page.locator(".roadmap summary").click();
-    expect(await page.locator("#gates progress").count()===5,"gate indicators");
+    await page.goto(base+"/experiments/6b.1/");
     await page.selectOption("#physicalBudget","8 GiB");
     const files=await page.locator("#filePolicies").innerText();
     expect(files.includes("Adaptive") && files.replace(/[^0-9]/g,"").includes("17408"),"large file totals");
     await page.selectOption("#sourcePrice","1 unit");
     expect((await page.locator("#adaptiveCosts").innerText()).includes("-13.82%"),"cost split");
+    await page.goto(base+"/machines/");
     if (await page.locator("body[data-operations]").count()) {
       await page.locator("#operations table").waitFor({timeout:5000});
       expect((await page.locator("#opSummary").innerText()).includes("interruptions"),"operations");
     }
+    await page.goto(base+"/experiments/6a.1/");
     const bands=await page.locator("#reuseBands").innerText();
     expect(bands.includes("+77.96%") && bands.includes("+45.79%") && bands.includes("-324.6%"),"handle tradeoff");
+    await page.goto(base+"/experiments/6b/");
     expect((await page.locator("#tierResult").innerText()).includes("180.5 MiB saved"),"SSD fit");
     await page.selectOption("#budget","16 GiB");
     expect((await page.locator("#fixedValues tbody tr").first().innerText()).includes("25"),
@@ -44,6 +54,7 @@ async page => {
     expect((await page.locator("#tierResult").innerText()).includes("0 MiB saved") &&
       (await page.locator("#tierValues").innerText()).includes("617"),"SSD write penalty");
     await widthOK();
+    await page.goto(base+"/experiments/");
     if (await page.locator("#history").isVisible()) {
       await page.selectOption("#layer","Model");
       const history=await page.locator("#timeline").innerText();
@@ -82,7 +93,7 @@ async page => {
       if (key==="7a") expect(await page.getByText("Offline LRU",{exact:true}).count()===2,"cache controls");
       await widthOK();
     }
-    await page.goto(base+"/");
+    await page.goto(base+"/experiments/");
     await page.locator('#list [href="/5b/"]').click();
     await page.locator("#results").waitFor();
     expect((await page.locator("#changes").innerText()).includes("+36.61%"),"cost");
@@ -105,7 +116,7 @@ async page => {
     await widthOK();
     await page.locator(".homeLink").click();
   }
-  await page.route(base+"/", async route=>{
+  await page.route(base+"/machines/", async route=>{
     const response=await route.fetch();
     const body=(await response.text()).replace(/<body[^>]*>/, "<body data-matrix data-tasks data-operations>");
     await route.fulfill({response,body});
@@ -126,7 +137,7 @@ async page => {
   }}}));
   for (const width of [1366,375]) {
     await page.setViewportSize({width,height:900});
-    await page.goto(base+"/");
+    await page.goto(base+"/machines/");
     await page.getByText("1 of 4 series recorded").waitFor({timeout:5000});
     await page.getByText(/Observed wait 1m 2s · Interruptions 1/).waitFor({timeout:5000});
     expect((await page.locator("#fleet").innerText()).includes("7C.1 · last reported · 72/288"),
@@ -145,7 +156,7 @@ async page => {
   expect(await page.locator("#series progress").count()===0,"clear stale progress");
   await page.unroute("**/tasks.json");
   await page.unroute("**/operations.json");
-  await page.unroute(base+"/");
+  await page.unroute(base+"/machines/");
   await page.unroute("**/forwarding.json");
   await page.route("**/status.json",route=>route.abort());
   await page.reload();

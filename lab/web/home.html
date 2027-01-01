@@ -11,40 +11,86 @@
 <body>
 <header><nav>
   <a class="brand" href="/"><img src="/mark.svg" width="32" height="32" alt="">AndarDB</a>
-  <a href="/#plan">Plan</a><a href="/#studies">Studies</a><a href="/#postgres">Postgres</a>
+  <a href="/">Overview</a><a href="/roadmap/">Roadmap</a><a href="/machines/">Machines</a><a href="/experiments/">Experiments</a>
 </nav></header>
 <main>
 <noscript>Enable JavaScript to see the study data and status.</noscript>
-<div id="home">
+<div id="home" hidden>
   <div class="line"><h1>Research overview</h1><span id="health" role="status">Connecting</span></div>
-  <section id="plan" class="hero">
-    <div class="eyebrow">Storage · 7c.2 stopped &nbsp; / &nbsp; 7d blocked</div>
-    <h2>One clean restart trial. Live page checks stay on hold.</h2>
-    <p>The physical study verified all 288 activity receipts. Seven of eight SQL comparisons met the budget. Two runs of unchanged PostgreSQL differed by 14.13% in one case. The limit was 5%.</p>
-    <p>The first calibration boot stayed within 5%. Two attempts at the next boot stopped for competing work. We need a quiet window before testing the restart schedule again.</p>
-    <div id="gates" class="gates"></div>
-    <p id="milestone"></p>
-    <details class="roadmap">
-      <summary>Roadmap &amp; acceptance checks</summary>
+  <a id="back" href="/experiments/" hidden>← All experiments</a>
+  <section id="plan" class="hero" data-view="overview roadmap">
+    <div class="eyebrow">From storage engine to application</div>
+    <h2>Offline reads verified. Live reads on hold.</h2>
+    <p>AndarDB reads frozen test pages byte for byte. An app still connects to PostgreSQL, which answers every query and owns all writes.</p>
+    <ol class="journey">
+      <li><b>Storage engine</b>Prototype verified</li>
+      <li><b>Frozen pages</b>Replay verified</li>
+      <li class="hold"><b>SQL forwarding</b>7 of 8 checks passed</li>
+      <li><b>Live comparison</b>Blocked</li>
+      <li><b>Serve reads</b>Decision pending</li>
+      <li><b>Full migration</b>Undesigned</li>
+    </ol>
+    <a href="/roadmap/" data-view="overview">Explore the full roadmap →</a>
+    <div data-view="roadmap" class="roadmap">
+      <h2>Acceptance checks</h2>
+      <div id="gates" class="gates"></div>
+      <p id="milestone"></p>
       <div id="tracks"></div>
-    </details>
+    </div>
+  </section>
+  <section data-view="overview">
+    <div class="line"><h2>What happens next</h2><a href="/experiments/">See all experiments →</a></div>
+    <div class="cards next">
+      <a href="/experiments/7c.2/"><small>01 · Stopped</small><b>Find a quiet window</b>Two attempts detected other work. Validate the restart schedule before collecting more results.</a>
+      <a href="/experiments/7c.3/"><small>02 · Waiting</small><b>Repeat all eight checks</b>Unchanged PostgreSQL drifted by 14.13% in one test. The limit is 5%.</a>
+      <a href="/experiments/7d/"><small>03 · Blocked</small><b>Compare live pages</b>Only after a clean repeat and a separate review. PostgreSQL keeps serving the app.</a>
+    </div>
   </section>
   <section id="matrix" aria-labelledby="matrixTitle" hidden>
     <div class="line"><h2 id="matrixTitle">7c.1 · Forwarding</h2><small id="matrixCount"></small></div>
     <div id="series" class="cards"></div>
     <small id="matrixNote" role="status"></small>
   </section>
-  <section aria-labelledby="machines">
-    <div class="line"><h2 id="machines">Machines</h2><small id="sample"></small></div>
+  <section data-view="overview machines" aria-labelledby="machines">
+    <div class="line"><h2 id="machines"><a href="/machines/">Machines →</a></h2><small id="sample"></small></div>
     <div id="fleet" class="cards"></div>
     <small>A heartbeat confirms contact. Start a job only after a fresh capacity and activity check. Docker reflects the command environment, not a powered-off VM.</small>
+  </section>
+  <section data-view="overview">
+    <div class="line"><h2>Storage findings</h2><small>1 Jan 2027 · Same-host comparisons</small></div>
+    <div class="sheet path">
+      <article><a href="/experiments/6a.2/">6a.2 · Shared file handles</a><p>On macOS, p99 latency improved by 54.46% but throughput fell 20.90%. Windows was inconclusive. Keep the existing default.</p></article>
+      <article><a href="/experiments/6b.1/">6b.1 · Cache admission</a><p>Adaptive admission failed all 32 model checks. Five file budgets confirmed extra writes. No change to the default.</p></article>
+    </div>
   </section>
   <section id="operations" hidden>
     <div class="line"><h2>Local job history</h2><small id="opSummary"></small></div>
     <div class="sheet scroll" tabindex="0" id="opRows"></div>
     <small>Wait covers observed deferrals only. Recorded means the journal is complete. It says nothing about qualification. File counts are logical MiB. A dash means unavailable.</small>
   </section>
-  <section aria-labelledby="physicalTitle">
+  <section data-view="experiments">
+    <h2>Current research</h2>
+    <div id="recent" class="sheet"></div>
+  </section>
+  <section class="sheet path" data-view="7c.2">
+    <article><b>Stopped after one of four calibration boots</b>
+      <p>The first boot kept unchanged PostgreSQL within 5%. Two attempts at the next boot detected competing work. Neither attempt counts toward calibration. We cannot select a schedule or claim stability.</p>
+      <p>Next, identify the competing work, reserve a full quiet window and check the schedule on independent holdouts before <a href="/experiments/7c.3/">another forwarding trial</a>.</p>
+    </article>
+  </section>
+  <section class="sheet path" data-view="7c.3">
+    <article><b>Waiting for a validated restart schedule</b>
+      <p>Register four fresh configurations. Compare all eight SQL cases against unchanged PostgreSQL and independently recompute them on ARM64. Keep the original thresholds and retain all exclusions.</p>
+      <p><a href="/experiments/7c.1/">Review the previous matrix</a> · <a href="/experiments/7c.2/">Why calibration stopped</a></p>
+    </article>
+  </section>
+  <section class="sheet path" data-view="7d">
+    <article><b>Offline checks passed · Live checks blocked</b>
+      <p>Offline replay matched 1,202,584 pages. A separate format check matched 3,660 pages. Concurrent and fault tests matched 268 synthetic pages.</p>
+      <p>All <a href="/experiments/7c.3/">eight forwarding checks</a> and a separate review must pass before comparing live bytes. A match would still leave read substitution, writes, logging, crash recovery and restore unresolved.</p>
+    </article>
+  </section>
+  <section data-view="7c.1" aria-labelledby="physicalTitle">
     <div class="line"><h2 id="physicalTitle">7c.1 · SQL cost of forwarding</h2><small>Physical guest · 1 Jan 2027</small></div>
     <div class="sheet path">
       <article>
@@ -55,10 +101,10 @@
       </article>
     </div>
   </section>
-  <section id="localResults" aria-labelledby="localTitle">
+  <section data-view="6a.1 6a.2 6b 6b.1" id="localResults" aria-labelledby="localTitle">
     <div class="line"><h2 id="localTitle">Local storage trials</h2><small>Reviewed 1 Jan 2027 · Experimental</small></div>
     <div class="sheet path">
-      <article>
+      <article data-view="6b.1">
         <div class="line"><b>6b.1 · Which fills paid off?</b><label>RAM budget <select id="physicalBudget"><option>512 MiB</option><option>1 GiB</option><option selected>2 GiB</option><option>4 GiB</option><option>8 GiB</option></select></label></div>
         <p id="fileCase"></p>
         <div class="scroll" tabindex="0" id="filePolicies"></div>
@@ -67,18 +113,18 @@
         <div class="scroll" tabindex="0" id="adaptiveCosts"></div>
         <p>Simulation · Positive favors adaptive over bypass. Negative means higher cost. Adaptive passed 0 of 32 budget and price combinations across the full model.</p>
       </article>
-      <article>
+      <article data-view="6a.2">
         <b>6a.2 · Shared file handles at 16 readers</b>
         <div id="handleTails"></div>
         <p>Two ways, 64 handles · Windows p99 was inconclusive. The macOS tail improved, but throughput fell 20.90%. Keep the default.</p>
       </article>
-      <article>
+      <article data-view="6a.1">
         <b>6a.1 · Keeping files open</b>
         <p>Scattered point reads. Each change compares five pairs against opening on every read on the same host. Positive means lower latency. Ranges cover the middle half. Bars stop at ±100%.</p>
         <div id="reuseBands"></div>
         <p>One slot serialized readers. At 64 slots and 16 readers, range p99 still worsened by 21.90% for hot reads on macOS and by 5.83% for scattered reads on Windows. The existing format stays in use.</p>
       </article>
-      <article>
+      <article data-view="6b">
         <div class="line"><b>6b · When does the SSD help?</b>
           <label>Trace <select id="tierCase"><option value="disk">Two passes · fits SSD</option><option value="once">One pass</option><option value="ram">Fits RAM</option><option value="over">Exceeds both</option><option value="reuse">Three passes</option></select></label>
         </div>
@@ -86,7 +132,7 @@
         <div class="scroll" id="tierValues" tabindex="0"></div>
         <p>Model · Six RAM budgets from 128 MiB to 16 GiB. File check · All 150 cases at 8 and 128 MiB matched the model. The selected values show the 128 MiB trial with a 256 MiB SSD file limit. Five rotations produced identical counts. OS caching can change actual device traffic.</p>
       </article>
-      <article>
+      <article data-view="6b">
         <div class="line"><b>6b · Same 25 GiB database</b><label>RAM budget <select id="budget"><option>128 MiB</option><option>512 MiB</option><option>1 GiB</option><option selected>2 GiB</option><option>4 GiB</option><option>8 GiB</option><option>16 GiB</option></select></label></div>
         <p>Simulation only · One hot GiB and two passes over a 24 GiB scan. Total demand is 96 GiB. The disk budget is twice the selected RAM.</p>
         <div id="fixedValues" class="scroll" tabindex="0"></div>
@@ -99,11 +145,11 @@
     <p>Positive favors the candidate. Each row has its own reference. Ranges show the middle half of paired changes. Dates reflect study reviews.</p>
     <div id="timeline" class="sheet"></div>
   </section>
-  <section id="studies">
-    <div class="line"><h2>Experiments</h2><small>Saved results</small></div>
+  <section id="studies" data-view="experiments">
+    <div class="line"><h2>Research archive</h2><small>Saved results</small></div>
     <div class="sheet" id="list"></div>
   </section>
-  <section id="postgres">
+  <section id="postgres" data-view="roadmap">
     <h2>From a test database to an app</h2>
     <div class="sheet path">
       <article><b>6a–b · Experimental storage</b><p>All five segment sizes returned matching bytes. Larger segments needed fewer range reads, but the index grew and point reads were slower in the local trial. The default format stays unchanged.</p></article>

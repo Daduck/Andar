@@ -110,11 +110,23 @@ function machines(data, current, tasks, observations) {
     return card;
   }));
 }
+const recent = [
+  ["7d","Live page comparison","Blocked · Offline replay and fault checks passed"],
+  ["7c.3","Repeat SQL forwarding","Waiting for independent restart controls"],
+  ["7c.2","Restart calibration","Stopped · One boot completed, two attempts refused"],
+  ["7c.1","SQL forwarding cost","7 of 8 within budget · Stock drift reached 14.13%"],
+  ["6b.1","Adaptive cache admission","0 of 32 model checks passed · Five file budgets verified"],
+  ["6b","RAM and SSD budgets","Explore the cost of caching a scan"],
+  ["6a.2","Shared file handles","macOS p99 improved but throughput fell 20.90%"],
+  ["6a.1","Keeping files open","Faster point reads · Range regressions"]
+];
 function catalog(ids) {
-  const items = studies.filter(([id])=>ids.includes(id));
-  $("list").replaceChildren(...items.map(([id,title,info])=>{
+  links("list",studies.filter(([id])=>ids.includes(id)),dashboardRoot);
+}
+function links(target,items,root) {
+  $(target).replaceChildren(...items.map(([id,title,info])=>{
     const link = el("a",undefined,"row");
-    link.href = dashboardRoot+id+"/";
+    link.href = root+id+"/";
     const detail = el("div");
     detail.append(el("b",title),el("small",info));
     link.append(el("strong",id.startsWith("e") ? id.toUpperCase() : id), detail);
@@ -281,7 +293,20 @@ function localResults() {
   draw();
 }
 async function overview() {
-  localResults();
+  const view=studyPath.split("/").at(-2)||"overview";
+  const detail=recent.find(([id])=>id===view);
+  const title=detail ? view+" · "+detail[1] :
+    {overview:"Research overview",machines:"Machine status",roadmap:"Project roadmap",experiments:"Experiments"}[view];
+  document.title=title+" · AndarDB";
+  document.querySelector("#home h1").textContent=title;
+  for (const node of document.querySelectorAll("[data-view]"))
+    node.hidden=!node.dataset.view.split(" ").includes(view);
+  for (const link of document.querySelectorAll("nav a:not(.brand)"))
+    if (link.pathname===dashboardRoot+(detail?"experiments/":studyPath)) link.setAttribute("aria-current","page");
+  $("back").hidden=!detail;
+  $("home").hidden=false;
+  if (detail || view==="roadmap") localResults();
+  if (view==="experiments") links("recent",recent,dashboardRoot+"experiments/");
   let tasks, observations, latest=null, seen=0, busy=false, failures=0, timer;
   function paint() {
     const current=latest && Date.now()-seen<90000 && (!latest.machines || fresh(latest.checked));
@@ -294,14 +319,14 @@ async function overview() {
     if (busy||document.hidden) return;
     busy=true;
     clearTimeout(timer);
-    if (dashboardRoot==="/" && document.body.hasAttribute("data-matrix")) forwarding();
+    if (view==="machines" && dashboardRoot==="/" && document.body.hasAttribute("data-matrix")) forwarding();
     try {
       if (dashboardRoot==="/" && document.body.hasAttribute("data-tasks")) {
         tasks=await read("/tasks.json").catch(()=>null);
       }
       if (dashboardRoot==="/" && document.body.hasAttribute("data-operations")) {
         observations=await read("/operations.json").catch(()=>null);
-        journal(observations);
+        if(view==="machines") journal(observations);
       }
       const data=await read("/status.json");
       if (!Array.isArray(data.studies)) throw Error();
@@ -322,8 +347,8 @@ async function overview() {
   route();
   window.addEventListener("hashchange",route);
   catalog(studies.map(s=>s[0]));
-  milestones().catch(()=>$("tracks").textContent="Roadmap unavailable.");
-  historyView().catch(()=>{$("history").hidden=false;$("timeline").textContent="History unavailable.";});
+  if(view==="roadmap") milestones().catch(()=>$("tracks").textContent="Roadmap unavailable.");
+  if(view==="experiments") historyView().catch(()=>{$("history").hidden=false;$("timeline").textContent="History unavailable.";});
   machines(null,false);
   setInterval(paint,15000);
   document.addEventListener("visibilitychange",()=>{if (!document.hidden){paint();check();}});

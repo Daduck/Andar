@@ -11,9 +11,9 @@ async page => {
   const flags=page.locator("#fleet .status");
   const ready=async()=>{
     await page.reload();
-    await history.first().waitFor({timeout:5000});
+
     await page.waitForFunction(()=>document.querySelector("#health").textContent!=="Connecting");
-    expect(await study.count()===8 && await history.count()>=20, "history missing");
+    expect(await flags.count()===3, "missing machines");
   };
   await page.setViewportSize({width:375,height:900});
   const sample={at:now, cpu:32, free:16400, total:32768, reason:"busy",gate:false,
@@ -35,6 +35,9 @@ async page => {
   await page.unroute("**/status.json");
   await page.route("**/status.json",route=>route.abort());
   await ready();
+  await page.locator('nav [href="/experiments/"]').click();
+  await history.first().waitFor({timeout:5000});
+  expect(await study.count()===8 && await history.count()>=20, "history missing");
   await page.locator('#list [href="/7b/"]').click();
   await page.getByText("Observer cost",{exact:true}).waitFor({timeout:5000});
   await page.unroute("**/status.json");
