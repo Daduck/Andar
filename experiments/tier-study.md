@@ -10,7 +10,7 @@ and the [comparison protocol](README.md#comparison-protocol).
 
 Model source alone, RAM over source, and RAM over disposable storage
 over source. Keep RAM identical in the last two. Start empty. Use
-8 KiB pages and inclusive copies. Separate admitting scans on first
+8 KiB pages and allow duplicate copies. Separate admitting scans on first
 access, bypassing scan pages and requiring repeat evidence. Bound the
 history and charge it, per-entry metadata and scratch buffers before
 computing capacity. Report effective slots, duplicated bytes, source
@@ -98,3 +98,108 @@ Recompute all rows independently. Keep partial trials and stop on
 failed integrity or capacity checks. File payload counters do not
 establish hardware traffic. Report storage medium where verified.
 Do not reset host caches or rank wall-clock performance in this trial.
+
+## Reproduce
+
+Use the exclusive worker and offline Cargo cache. Capture stdout as UTF-8.
+Set the registered time limits on each command and start with empty paths.
+Check the model gate before either file trial. Require a successful first
+audit and a new activity and resource check before the larger trial.
+
+```sh
+python -m lab.tiers > runs/model.json
+cargo test --locked -p andar-core --lib
+cargo build --locked --release --example tiers
+target/release/examples/tiers runs/small 8 > runs/small.csv
+python -m lab.tier_files 8 runs/small.csv
+target/release/examples/tiers runs/medium 128 > runs/medium.csv
+python -m lab.tier_files 128 runs/medium.csv
+```
+
+The file arm starts with one immutable source, an empty RAM pool and
+a new private file for each sequence. It retains both copies on fill.
+A RAM hit does not refresh the disk entry, so either copy can outlive
+the other. The file is discarded after the row. The caller owns cleanup
+after a failed run. Never open or truncate a previous cache file.
+
+## Results
+
+The model digest was
+`418bf322bce8403939ef2f008fe3c74b393b5bea1458981b3cd0160831dcc518`.
+The two-pass disk-fit model scales its trace with each budget. This is
+a capacity test, not a fixed population or a sizing recommendation.
+
+| Nominal MiB | RAM groups | RAM source MiB | Tier source MiB | Saved |
+|---:|---:|---:|---:|---:|
+| 128 | 241 | 376 | 195.5 | 48.01% |
+| 512 | 971 | 1516.5 | 788.5 | 48.01% |
+| 2048 | 3891 | 6079 | 3161 | 48.00% |
+| 4096 | 7785 | 12163.5 | 6325 | 48.00% |
+| 8192 | 15572 | 24331 | 12652 | 48.00% |
+| 16384 | 31146 | 48665.5 | 25306 | 48.00% |
+
+At `312f3d9` both trials on macOS ARM64 used an internal SSD listed
+under NVMExpress. The controller reproduced both audits byte for byte
+after newline normalization. All 150 rows agreed, including hot misses,
+duplicate payload, logical file size and every returned page. Each row
+below represents five rotations with identical counters, in MiB.
+RAM and tier columns count payload fetched from the source. Direct
+equals total payload requested. Disk reads and writes count logical
+payload in the extra tier. Duplicate counts are final, not cumulative.
+
+| Budget | Case | Direct | RAM | Tier | Hot source | Disk reads | Writes | Duplicates |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 8 | Once | 19 | 10 | 10 | 0.5 | 0 | 10 | 6.5 |
+| 8 | RAM | 12 | 3.5 | 3.5 | 0.5 | 0 | 3.5 | 3.5 |
+| 8 | Disk | 38 | 19.5 | 10 | 0.5 | 9.5 | 10 | 6.5 |
+| 8 | Over | 64 | 32.5 | 16.5 | 0.5 | 16 | 16.5 | 6 |
+| 8 | Reuse | 57 | 29 | 10 | 0.5 | 19 | 10 | 6.5 |
+| 128 | Once | 361 | 195.5 | 195.5 | 15 | 0 | 195.5 | 120.5 |
+| 128 | RAM | 240 | 75 | 75 | 15 | 0 | 75 | 75 |
+| 128 | Disk | 722 | 376 | 195.5 | 15 | 180.5 | 195.5 | 120.5 |
+| 128 | Over | 1204 | 617 | 617 | 15 | 0 | 617 | 105.5 |
+| 128 | Reuse | 1083 | 556.5 | 195.5 | 15 | 361 | 195.5 | 120.5 |
+
+The small over-capacity case is instructive. The 16 MiB scan exactly
+fits the disk once the hot group survives in RAM and loses its disk
+copy. The 301 MiB scan at 128 MiB cannot fit. A combined working-set
+size alone does not predict reuse. All successful admit-all fills write
+one payload byte per source payload byte. Each source record also has
+eight check bytes. The audit reports those separately from payload.
+At 128 MiB, the disk-fit workload traded 180.5 MiB of source reads
+for 180.5 MiB of cache reads **plus** 195.5 MiB of writes. Both files
+were local and buffered. There is no evidence of improved latency,
+reduced device traffic or a benefit over the operating system cache.
+
+| MiB | Charged RAM-only bytes | Charged tier bytes | File trial SHA-256 |
+|---:|---:|---:|---|
+| 8 | 7775488 | 7892224 | `732e5cfa40cbc561b4ecfc2aa0cba92ea74f96578fc194e36b58d33799fb44da` |
+| 128 | 128028160 | 129895936 | `cd04309235e4e68a0d001d005ddada7c4522182c5f539bca6e237e6e3df9418c` |
+
+Charges cover the reader, payload arrays, directories, disk checks,
+sixteen flight records and 48 KiB of scratch per leader. The auditor
+also reserves repeat-history space against the budget. This excludes
+the fixture, caller buffers, allocator overhead, stacks and OS cache.
+Larger physical runs exceed the frozen v1 fixture size and the combined
+file budget. Keep them modeled. Do not extrapolate performance.
+
+## Controls and decision
+
+The source owns the generation. No cache index survives restart.
+Truncation, mismatched seals or a partial cache write disable the file
+and leave the source authoritative. Tests inject a one-byte write and
+a storage-full error. No system volume was filled. A short or corrupt
+source returned an error. One transient retry is allowed at the fetch
+boundary. Deadlines are cooperative around synchronous operations.
+The pool limits concurrent fills to sixteen. Controlled same-key tests
+shared a source failure across sixteen readers with no fill. The next
+wave needed one successful source read and one write. A timed-out
+follower left the remaining flight intact.
+
+At 128 MiB the model shows the cost of bypassing all scans. It avoids
+602 MiB of writes beyond both tiers, but on a RAM-fit trace it increases
+source reads from 75 to 135 MiB. Second-touch admission on three passes
+needs 376 MiB from source versus 195.5 MiB with immediate admission.
+Keep the prototype for research only. Before adding policy complexity,
+measure against an explicit source cost and device-write budget and
+validate independent tenant schedules. No external service is needed.
