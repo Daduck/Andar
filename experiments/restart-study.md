@@ -56,3 +56,42 @@ recounts, controller and ARM64 agreement. An unstable result stops
 qualification. A stable result allows registration of a **new complete**
 7c.3 matrix under [0016](../docs/decisions/0016-range-observer.md).
 No old measurement can count toward it or authorize live page hooks.
+
+## Capture and replay
+
+Use the [four-unit transport](forward-units.md#capture-and-replay)
+with the fixed packet, inputs and frozen reader. Use sync-8 and
+`-Cost -Frequency` on the existing watcher, including its initial
+probe. The sidecar appends `.mhz` to the external host log. An
+unsupported frequency query produces an explicit unknown. Preserve
+the original journal and channel. Use a fresh private directory
+per attempt. The guest capture needs the real activity channel.
+
+```sh
+python -m lab.restarts runs/trial runs/prior 1 --run ../mapped.tar
+python -m lab.restarts runs/trial runs/prior 1 --host-log runs/host.log > runs/review-a.json
+python -m lab.restarts runs/trial runs/prior 1 --host-log runs/host.log > runs/review-b.json
+cmp runs/review-a.json runs/review-b.json
+```
+
+Advance the number in schedule order. Retain the guest runs directory
+and external host.log, host.log.mhz and probe.log in a numbered attempt
+directory under each numbered boot, starting at 1. Build the locked
+release frozen example for offline replay on both machines. Compare
+the complete canonical reports, allowing terminal newline differences.
+
+```sh
+python -m lab.restart_matrix runs/matrix > runs/calibration.json
+```
+
+Only after both reports agree, save the exact choice object as a
+separate immutable choice.json. Include `--lock runs/choice.json` on
+both capture and replay of boots 5 and 6. Recompute the complete
+history on both machines with that same file.
+
+```sh
+python -m lab.restart_matrix runs/matrix --lock runs/choice.json
+```
+
+The calibration has no stability verdict. The six-boot report must
+reproduce the frozen choice from the original four captures.

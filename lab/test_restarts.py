@@ -28,3 +28,30 @@ class RestartTests(unittest.TestCase):
                     line.replace("2.101", "1.101"), line.replace("2.101", "6.101")):
             with self.assertRaises(ValueError):
                 r.intervention(bad, "cold-0-0", "B")
+
+class MatrixTests(unittest.TestCase):
+    def test_clock_binding(self):
+        from .restart_matrix import frequencies
+        self.assertEqual(frequencies("id clear\nx clear", "id 3450,3500\nx unknown"), [[3450, 3500], None])
+        for bad in ("", "other 4400", "id -2", "id 3500\nx unknown"):
+            with self.assertRaises(ValueError):
+                frequencies("id clear", bad)
+
+    def test_frozen_validation(self):
+        from unittest.mock import patch
+        from .restart_matrix import combine
+        reports = [dict(record(i, 2), reference=i, nonce=str(i), build=1, generation=i,
+                        unit=dict(study=r.STUDY, guest=1, boot=i)) for i in range(1, 7)]
+        decision = r.choice(reports[:4])
+        for row in reports[4:]:
+            row["decision"] = decision
+        with patch("lab.restart_matrix.summarize", return_value={}):
+            self.assertTrue(combine(reports, reports, decision)["stable"])
+            self.assertNotIn("stable", combine(reports[:4], reports[:4]))
+            reports[-1]["cold"][-1]["stable"] = False
+            self.assertFalse(combine(reports, reports, decision)["stable"])
+            with self.assertRaises(ValueError):
+                combine(reports, reports, dict(decision, arm="B"))
+            reports[0]["unit"]["boot"] = 2
+            with self.assertRaises(ValueError):
+                combine(reports, reports, decision)
