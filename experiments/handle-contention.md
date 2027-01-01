@@ -52,3 +52,40 @@ python -m lab.contention runs/contention > runs/replay.json
 The final profile bucket measures acquisition including the transition
 from shared to exclusive on a miss. The remaining seven follow 6a.1.
 Per-cell latency is in ns. Eligibility covers one host only.
+
+## Results
+
+Both supervised sweeps used `9237762`. Local replays on the measurement
+hosts and independent controller recounts matched. Each sweep contains
+600 passes after warmup. CPU for the full child was 47.66 s on Windows
+and 27.95 s on macOS, including setup and verification. These are
+separate accounting totals. Primary changes below are percentages
+relative to the corresponding direct reader on the same host.
+
+| Host | Ways | p50 | p95 | p99 | p99 Q1 to Q3 | Throughput | Verdict |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Windows | 1 | +1.95 | +11.81 | +23.59 | -3.3 to +29.5 | +4.01 | inconclusive |
+| Windows | 2 | -1.34 | +4.13 | +5.05 | -14.5 to +17.3 | +5.17 | inconclusive |
+| macOS | 1 | 0.00 | +15.71 | +5.26 | -54.5 to +34.9 | -11.07 | inconclusive |
+| macOS | 2 | -0.13 | +23.44 | +54.46 | +52.0 to +58.2 | -20.90 | p99 gain, throughput veto |
+
+A/A drift in the primary cell was 0.00% and -0.54% respectively.
+Across 24 cells, 10 Windows and 6 macOS controls exceeded 5%.
+Of 96 cell and metric combinations, one and two ways lost more than
+5% in 24 and 27 on Windows, 11 and 14 on macOS. In the separate
+primary profiles there were zero opens. Summed acquisition time
+fell from 7,900 to about 36 microseconds on Windows and from 2,634
+to about 23 on macOS. That mechanism alone did not guarantee improved
+throughput. At 64 handles, scattered single-reader point p50 changes
+were 0.00% and +1.72% on Windows and +0.54% and 0.00% on macOS.
+These are comparisons to retained handles. They do not re-establish
+the [earlier](handle-study.md) improvement against no retention.
+
+Keep the alternatives opt-in. Test longer steady-state windows and
+reader scheduling before adding more replacement strategies.
+Raw sample SHA-256, Windows then macOS:
+
+```text
+86b49f0f499a4de3cbd67b8c2ed2a01248c270aea400d81e858c060e32bf16d4
+adfa01052698dafb888d92f96ed64ed0283e0b3961ac880068fa68cdbfac9b92
+```
