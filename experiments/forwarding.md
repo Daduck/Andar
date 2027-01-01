@@ -153,3 +153,12 @@ copy. Keep all fault outcomes separate from coverage. Compare complete
 reports on Windows and ARM64 before relying on this offline exercise.
 Only a future decision after the full forwarding gate could authorize
 live buffer access.
+
+Use a fresh path for the disposable fixture. The example deliberately
+damages its last copy and removes the private publication pointer.
+Each output token is the actual disposition of an asserted check.
+
+```sh
+cargo build --offline --locked --release --example shadow_session
+python -c "import subprocess as s; s.run(['target/release/examples/shadow_session', 'runs/offline-fixture'], check=True, timeout=60)"
+```
