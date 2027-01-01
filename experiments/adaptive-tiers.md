@@ -70,3 +70,23 @@ five holdouts separately at each split and price. Score paired
 median savings over the five summed workloads. Veto on any trace
 and seed with more than 5% cost regression or increased point
 source traffic for either tenant. Keep calibration separate.
+
+## Run the model
+
+Use a fresh private output directory and a supervised host. Compare
+the two journals byte for byte before interpreting the scored mix.
+
+```sh
+cargo build --offline --locked --release --example adaptive
+target/release/examples/adaptive --tiny > runs/tiny.csv
+python -m lab.adaptive runs/tiny.csv --tiny
+target/release/examples/adaptive > runs/a.csv
+target/release/examples/adaptive > runs/b.csv
+cmp runs/a.csv runs/b.csv
+python -m lab.adaptive runs/a.csv > runs/model.json
+```
+
+All traffic counters are groups. Amplification divides logical cache
+writes by source reads. Copies count final overlap. Evictions are
+charged to the fill that triggered replacement. Cost excludes RAM
+hits and charges local file reads and writes.
