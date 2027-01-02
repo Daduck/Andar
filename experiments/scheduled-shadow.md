@@ -129,3 +129,33 @@ Do not treat OS sleep as precise service. Compare the reduced sample
 to seed 901 with reservation timing omitted. Include every offer in
 issue lag. Require both the 1 ms p99 and the 5 ms final bound even
 if all bytes matched.
+
+## Holdouts
+
+At `8678c7e` both hosts reproduced 2,025 model rows (LF SHA-256
+`a0925a95eaf108dfd101c2279bd2c2bb8d80caed87534e8efd044cd9e7d43e49`).
+Of 11,750,400 pages per policy, fixed lost 6,214,713, shared exact
+3,614,355 and protected 3,625,247. Worst producer service was 0%,
+1.4705% and 2.2058% respectively. All three covered the 261,120
+normal pages in the model. The floor again improved the minimum
+without winning the registered comparison.
+
+## Database controls before execution
+
+Compare three cold boots per method on a synthetic 50,000-row heap
+after VACUUM FREEZE and checkpoint. Run stock, diagnostic off and
+metadata only. Require sum 8,750,175,000 and all 222 main-fork pages
+in the enabled scan. Join by boot, owner, handle, generation and
+offset. Require successful page verification before termination and
+final completion. Record the completing process separately. Include
+one short read and retry, I/O failure, damaged checksum, ignored
+checksum and zero-on-error on disposable clones. Count no invalid
+page as eligible. Probe cancellation and backend loss separately.
+Use no client byte comparison or copies from the callback.
+
+Challenge a single small heap with read-only scans before and after
+freeze, update and rollback, checkpoint, rewrite, truncate, refill
+and restart. Inspect relation bytes only with the cluster stopped.
+Check SQL values separately. Test if file permissions alone allow
+a useful immutable source. Do not waive missing coverage, stale
+identity, critical section or source gates on a successful scan.
