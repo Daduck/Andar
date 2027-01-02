@@ -4,6 +4,7 @@ import gzip
 import json
 import os
 from pathlib import Path
+from statistics import quantiles
 
 from . import evidence as e
 from .scheduled import COUNT, DEPTHS, SEEDS, request
@@ -164,9 +165,53 @@ def study(path, record):
     return rows
 
 
+def decision(rows):
+    """Only runs from a complete replay can qualify the declared synthetic workload."""
+    e.require([tuple(r["case"]) for r in rows] == list(schedule()), "schedule")
+    result = []
+    for depth in DEPTHS:
+        def group(kind, policy):
+            cells = [r for r in rows if r["case"][0] == kind and r["case"][1] == depth
+                     and r["case"][-1] == policy]
+            return sorted(cells, key=lambda r: r["case"][4])
+
+        aa = group("aa", "exact")
+        reference = group("pair", "exact")
+        candidate = group("pair", "check")
+        valid = all(r["within"] for r in aa+reference+candidate)
+        metrics = {}
+        for key in ("pages_s", "scheduled_ns"):
+            def value(r):
+                return r[key] if key == "pages_s" else r[key][2]
+
+            def improvement(a, b):
+                return (value(b)/value(a)-1)*(100 if key == "pages_s" else -100)
+
+            drift = improvement(*aa)
+            deltas = [improvement(a, b) for a, b in zip(reference, candidate)]
+            q = quantiles(deltas, n=4, method="inclusive")
+            verdict = "inconclusive"
+            if valid and abs(drift) <= 5:
+                if q[0] > 5:
+                    verdict = "improvement"
+                elif q[-1] < -5:
+                    verdict = "regression"
+            metrics[key] = dict(drift=drift, pairs=deltas, quartiles=q, verdict=verdict)
+        # A noisy tail disqualifies the comparison even if the rate is stable.
+        if any(abs(m["drift"]) > 5 for m in metrics.values()):
+            for m in metrics.values():
+                m["verdict"] = "inconclusive"
+        result.append(dict(depth=depth, passed=sum(r["within"] for r in reference),
+                           offered=sum(sum(r["offered"]) for r in reference),
+                           matched=sum(sum(r["service"]) for r in reference), metrics=metrics))
+    return dict(normal=all(row["passed"] == len(SEEDS) for row in result), results=result)
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("journal", type=Path)
     cli.add_argument("--capture", action="store_true")
+    cli.add_argument("--decision", action="store_true", help="normal synthetic coverage and paired costs")
     args = cli.parse_args()
-    print(e.encode(study(args.journal, args.capture)))
+    report = study(args.journal, args.capture)
+    print(e.encode(decision(report) if args.decision else report))

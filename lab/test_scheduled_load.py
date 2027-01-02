@@ -35,6 +35,21 @@ class ReplayTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.read(self.text+"\nextra")
 
+    def test_verdict_excludes_stress_and_rejects_noise_and_loss(self):
+        rows = [dict(case=c, within=c[0] != "stress", pages_s=120 if c[-1] == "check" else 100,
+                     scheduled_ns=[10]*3, offered=[100], service=[100]) for c in load.schedule()]
+        def verdict():
+            result = load.decision(rows)
+            return result["normal"], result["results"][0]["metrics"]["pages_s"]["verdict"]
+        self.assertEqual(verdict(), (True, "improvement"))
+        rows[3]["scheduled_ns"][2] = 15
+        self.assertEqual(verdict(), (True, "inconclusive"))
+        rows[3]["scheduled_ns"][2] = 10
+        rows[4]["within"] = False
+        self.assertEqual(verdict(), (False, "inconclusive"))
+        with self.assertRaises(ValueError):
+            load.decision(rows[:-1])
+
     def test_registered_counts(self):
         cases = list(load.schedule())
         self.assertEqual(len(cases), 73)
