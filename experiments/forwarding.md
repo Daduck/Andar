@@ -283,3 +283,9 @@ requests, intervals between batches, planning, warmup and the final
 answer can require more space. A changed batching policy could give
 different results. This is a lower bound for this particular replay,
 not a runtime prediction. No page bytes are collected.
+
+For this check add `--matrix runs/matrix` to the volume command.
+Use the same verified report and unit tree. The recount checks the
+report's unit digests, original journal checksums, publication tickets,
+relay progress, scan markers, completion histograms and batch totals.
+Each row reports `peak` in pages and `above_32` in batches.

@@ -43,8 +43,68 @@ def describe(report):
     return [volume(cell, k) for cell in report["cells"] for k in ("stream", "cold")]
 
 
+def batches(trace, relay, row):
+    """Count only timed pages completed inside each transmitted batch."""
+    from lab import forward, observer_events as ev
+    require(forward.audit(relay, trace) == row["relay"], "changed relay")
+    edges = [b"prepare", *(f"pass{i}".encode() for i in range(33)), b"answer"]
+    step = -1
+    counts = [[0]*len(hist) for hist in row["histograms"]]
+    begin = 0
+    for line in relay.splitlines():
+        if not line.startswith(b"batch "):
+            continue
+        end = int(line.split()[2])
+        pages = 0
+        for slot in range(begin, end):
+            offset = slot*64
+            tag, phase, kind, *fields, ticket = ev.RECORD.unpack_from(trace, offset)
+            require(ticket == slot+1 and tag in (b"M2", b"A2"), "slot identity")
+            if tag == b"M2":
+                step += 1
+                require(step < len(edges) and trace[offset+4:offset+60].rstrip(b"\0") == edges[step],
+                        "step order")
+            elif 2 <= step < 34 and phase == b"E" and kind != b"P":
+                status, done, size = fields[-3:]
+                bins = counts[step-2]
+                require(kind in (b"S", b"A") and status in (1, 2)
+                        and 0 < done <= len(bins) and size == done*8192, "completed prefix")
+                bins[done-1] += 1
+                pages += done
+        yield pages
+        begin = end
+    require(step == 34 and counts == row["histograms"], "different timed completions")
+
+
+def retention(report, root):
+    from lab import evidence, observer, range_cost
+    result = describe(report)
+    for i, (cell, attempts) in enumerate(zip(report["cells"], report["attempts"], strict=True)):
+        name = f'{cell["method"]}-{cell["width"]}'
+        trial = root/name/str(len(attempts))/"runs"/"trial"
+        source = json.loads((trial/"pending.json").read_bytes())
+        require(evidence.digest(source) == report["reports"][i] and source["cells"] == [cell],
+                "different unit")
+        files = observer.files(trial/name)
+        for j, profile in enumerate(("stream", "cold")):
+            summary = result[2*i+j]
+            sizes = []
+            for n in range(1, 6):
+                key = f"{profile}-{n}-{n%2}"
+                trace = range_cost.expand(files[key+".events.gz"])
+                row = cell[profile]["pairs"][n][n%2]
+                sizes.extend(batches(trace, files[key+".relay"], row))
+            transport = report["transport"][2*i+j]
+            require(sum(sizes) == summary["reads"] and len(sizes) == transport["batches"],
+                    "batch totals")
+            summary.update(batches=len(sizes), peak=max(sizes), above_32=sum(v > 32 for v in sizes))
+    return result
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("report", type=Path)
+    cli.add_argument("--matrix", type=Path, help="recount pages held until each batch acknowledgement")
     args = cli.parse_args()
-    print(json.dumps(describe(json.loads(args.report.read_bytes())), sort_keys=True))
+    report = json.loads(args.report.read_bytes())
+    print(json.dumps(retention(report, args.matrix) if args.matrix else describe(report), sort_keys=True))

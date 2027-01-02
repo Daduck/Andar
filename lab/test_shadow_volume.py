@@ -30,3 +30,26 @@ class VolumeTests(unittest.TestCase):
                 shadow_volume.volume(cell, "stream")
         with self.assertRaises(ValueError):
             shadow_volume.describe(dict(cells=[]))
+
+    def test_batch_boundary_and_exact_histogram(self):
+        from lab import forward, observer_events
+        trace = bytearray()
+        log = []
+        sizes = []
+        for i, label in enumerate(["prepare", "pass0", *(f"pass{n}" for n in range(1, 33)), "answer"]):
+            ticket = len(trace)//64+1
+            marker = (b"M2\0\0"+label.encode()).ljust(60, b"\0")
+            trace.extend(marker+ticket.to_bytes(4, "little"))
+            pages = {0:1, 1:1, 2:32, 3:33, 34:1}.get(i, 1)
+            for _ in range(pages):
+                ticket += 1
+                trace.extend(observer_events.RECORD.pack(
+                    b"A2", b"E", b"A", *([1]*11), 1, 8192, ticket))
+            log.append(f"batch {ticket} {ticket} {ticket} 1 1 2\n")
+            sizes.append(pages if 2 <= i < 34 else 0)
+        relay = ("".join(log)+f"finish {ticket}\ncpu 1 1\n").encode()
+        row = dict(relay=forward.audit(relay, trace), histograms=[[v] for v in sizes[2:-1]])
+        self.assertEqual(list(shadow_volume.batches(trace, relay, row)), sizes)
+        row["histograms"][0][0] -= 1
+        with self.assertRaisesRegex(ValueError, "timed completions"):
+            list(shadow_volume.batches(trace, relay, row))
