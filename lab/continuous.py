@@ -158,7 +158,22 @@ def audit_timing(producers, reader):
                       for field in (12, 13)), "reader timing")
 
 
-def replay(record):
+def failure_detail(windows, offers, matches, failure):
+    """Preserve the two stages of each actor's latency at the first failed second."""
+    if failure is None:
+        return None
+
+    def delays(rows):
+        return [dict(over_1ms=sum(row[12][5:]), over_5ms=row[12][6],
+                     secondary_over_50us=sum(row[13][2:]), refused=row[8], lost=row[14])
+                for row in rows]
+
+    i = failure-1
+    return dict(window=windows[i], drain=len(windows)-failure,
+                issue=delays(offers[i]), completion=delays(matches[i]))
+
+
+def replay(record, *, diagnose=False):
     e.require(set(record) == {"seconds", "peak", "memory", "logs"})
     seconds = record["seconds"]
     e.require(type(seconds) is type(record["peak"]) is int)
@@ -192,6 +207,8 @@ def replay(record):
     failure = next((r["second"] for r in windows if not r["passed"]), None)
     e.require(elapsed == seconds or failure, "incomplete run")
     e.require(failure is None or elapsed <= failure+1, "late stop")
+    if diagnose:
+        return failure_detail(windows, offers, matches, failure)
     return dict(seconds=seconds, elapsed=elapsed, windows=windows, peak=record["peak"],
                 cpu=[cpu_w, cpu_r], commit_bound=peak, growth=growth, failure=failure,
                 passed=elapsed == seconds and not failure and record["peak"] < 512 and
@@ -218,7 +235,7 @@ def summary(result):
                 commit_bound=result["commit_bound"], global_peak=result["peak"])
 
 
-def study(path, seconds=None):
+def study(path, seconds=None, *, diagnose=False):
     if seconds is not None:
         e.require(not path.exists())
         record = capture(seconds)
@@ -228,14 +245,19 @@ def study(path, seconds=None):
     with gzip.open(path, "rt", encoding="ascii") as stream:
         raw = stream.read((192 << 20)+1)
     e.require(len(raw) <= 192 << 20)
-    return replay(json.loads(raw))
+    return replay(json.loads(raw), diagnose=diagnose)
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("journal", type=Path)
     cli.add_argument("--capture", type=int, choices=STAGES)
-    cli.add_argument("--summary", action="store_true")
+    view = cli.add_mutually_exclusive_group()
+    view.add_argument("--summary", action="store_true")
+    view.add_argument("--failure", action="store_true",
+                      help="first failed second by actor, null if no window failed")
     args = cli.parse_args()
-    result = study(args.journal, args.capture)
+    if args.failure and args.capture is not None:
+        cli.error("--failure requires an existing journal")
+    result = study(args.journal, args.capture, diagnose=args.failure)
     print(e.encode(summary(result) if args.summary else result))

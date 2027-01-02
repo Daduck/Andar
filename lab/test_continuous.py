@@ -62,6 +62,17 @@ class ContinuousTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             c.replay(self.data)
 
+    def test_failure_diagnostic_reconciles_every_window(self):
+        self.assertIsNone(c.replay(self.data, diagnose=True))
+        record = self.delayed(201)
+        detail = c.replay(record, diagnose=True)
+        self.assertEqual((detail["window"]["second"], detail["drain"]), (1, 1))
+        self.assertEqual([x["over_1ms"] for x in detail["issue"]], [201]+[0]*15)
+        self.assertEqual([x["over_5ms"] for x in detail["completion"]], [0, 0])
+        record["logs"][0] = record["logs"][0].replace("[1,20000,", "[1,20001,", 1)
+        with self.assertRaises(ValueError):
+            c.replay(record, diagnose=True)
+
     def test_summary_separates_drain(self):
         overview = c.summary(c.replay(self.delayed(201)))
         self.assertEqual((overview["measured"], overview["drain"]), (1, 1))
