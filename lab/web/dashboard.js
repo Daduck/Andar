@@ -121,8 +121,8 @@ function machines(data, current, tasks, observations) {
   }));
 }
 const recent = [
-  ["7d","Live page comparison","Blocked · Offline replay and fault checks passed"],
-  ["7c.3","Repeat SQL forwarding","Registered · Repeat all eight comparisons"],
+  ["7d","Live page comparison","Blocked · 93.09% of batches exceed the proposed copy queue"],
+  ["7c.3","Repeat SQL forwarding","8 of 8 within budget · Six negative medians"],
   ["7c.2b","Restart stability","Verified · Both independent boots passed"],
   ["7c.2","Restart calibration","Stopped · One boot completed, two attempts refused"],
   ["7c.1","SQL forwarding cost","7 of 8 within budget · Stock drift reached 14.13%"],
@@ -229,7 +229,7 @@ async function forwarding() {
 function localResults() {
   for(const [stage,text,done,total] of [
     ["6a.2","Handle sweeps",2,2],["6b.1","File budgets",5,5],
-    ["7c.2b","Restart boots",6,6],["7c.3","New SQL checks",0,8],["7d","Live comparisons",0,1]]) {
+    ["7c.2b","Restart boots",6,6],["7c.3","SQL cost checks",8,8],["7d","Live comparisons",0,1]]) {
     const cell=el("div"),bar=el("progress");
     bar.max=total; bar.value=done; bar.setAttribute("aria-label",stage+" "+text);
     cell.append(el("b",stage+" · "+done+"/"+total),bar,el("span",text));
@@ -273,6 +273,19 @@ function localResults() {
       [key,state,fmt(drift,2)+"%",pct(mid),pct(low)+" to "+pct(high)]));
   for (const [i,row] of Array.from($("sqlGate").querySelectorAll("tbody tr")).entries()) {
     row.cells[1].className=costs[i][3]==="within budget"?"good":"bad";
+  }
+  // Rounded for display after the signed cost gates were evaluated offline.
+  const repeat=[
+    [0.89,-4.89,-1.66,-1.48], [0.19,-3.33,-2.99,-2.94],
+    [1.98,-3.60,-1.94,-1.40], [0.48,-1.28,-0.26,0.03],
+    [1.26,2.39,2.76,4.68], [0.06,0.13,6.17,6.84],
+    [1.21,-2.18,-1.63,-1.27], [0.74,-2.40,-2.01,-1.52]
+  ];
+  table("confirmationGate",["Method · KiB · profile","1 Jan drift","2 Jan drift","2 Jan median","Middle half"],
+    repeat.map(([drift,low,mid,high],i)=>
+      [costs[i][0],fmt(costs[i][1],2)+"%",fmt(drift,2)+"%",pct(mid),pct(low)+" to "+pct(high)]));
+  for (const [i,row] of Array.from($("confirmationGate").querySelectorAll("tbody tr")).entries()) {
+    row.cells[3].className=repeat[i][2]>0?"good":"bad";
   }
   $("reuseBands").replaceChildren(
     el("h3","Windows · x86-64"),

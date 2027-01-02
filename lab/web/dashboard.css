@@ -148,7 +148,7 @@ nav [aria-current]{color:#bcf29d;text-decoration:underline;text-underline-offset
 .hero a{color:#bcf29d;font-weight:650}
 .journey{list-style:none;padding:0;display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:26px 0}
 .journey li{border-top:5px solid #65908c;padding-top:10px;font-size:13px;color:#c5dcd5}
-.journey li:nth-child(-n+2){border-color:#bcf29d}
+.journey li:nth-child(-n+3){border-color:#bcf29d}
 .journey li.hold{border-color:#ffbf78;color:#ffdaaf}
 .journey b,.next b{display:block;color:white;font-size:15px;margin-bottom:4px}
 .next a{background:white;padding:16px 18px;font-size:14px;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:13px}

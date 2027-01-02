@@ -20,13 +20,13 @@
   <a id="back" href="/experiments/" hidden>← All experiments</a>
   <section id="plan" class="hero" data-view="overview roadmap">
     <div class="eyebrow">From storage engine to application</div>
-    <h2>Offline reads verified. Live reads on hold.</h2>
+    <h2>Metadata forwarding verified. Live reads on hold.</h2>
     <p>AndarDB reads frozen test pages byte for byte. An app still connects to PostgreSQL, which answers every query and owns all writes.</p>
     <ol class="journey">
       <li><b>Storage engine</b>Prototype verified</li>
       <li><b>Frozen pages</b>Replay verified</li>
-      <li class="hold"><b>SQL forwarding</b>7/8 previously · Retesting</li>
-      <li><b>Live comparison</b>Blocked</li>
+      <li><b>SQL forwarding</b>8/8 checks passed</li>
+      <li class="hold"><b>Live comparison</b>Blocked</li>
       <li><b>Serve reads</b>Decision pending</li>
       <li><b>Full migration</b>Undesigned</li>
     </ol>
@@ -42,8 +42,8 @@
     <div class="line"><h2>What happens next</h2><a href="/experiments/">See all experiments →</a></div>
     <div class="cards next">
       <a href="/experiments/7c.2b/"><small>01 · Verified</small><b>Restart stability</b>Both new boots passed. The largest required control drift was 3.502% against a 5% limit.</a>
-      <a href="/experiments/7c.3/"><small>02 · In progress</small><b>Repeat all eight checks</b>Test metadata forwarding with the same two-second pause before every server start.</a>
-      <a href="/experiments/7d/"><small>03 · Blocked</small><b>Compare live pages</b>Only after a clean repeat and a separate review. PostgreSQL keeps serving the app.</a>
+      <a href="/experiments/7c.3/"><small>02 · Verified</small><b>SQL cost within budget</b>All eight comparisons passed. Six showed slower median queries. Review the gains and losses.</a>
+      <a href="/experiments/7d/"><small>03 · Live checks blocked</small><b>Test page copies offline</b>Holding pages until the metadata reply exceeds the queue budget. Test independent release next.</a>
     </div>
   </section>
   <section id="matrix" aria-labelledby="matrixTitle" hidden>
@@ -90,18 +90,23 @@
     </article>
   </section>
   <section class="sheet path" data-view="7c.3">
-    <article><b>Four new boots · Eight comparisons</b>
-      <p>Test synchronous and worker reads at 8 and 128 KiB, each on streaming and cold scans. The full trial requires 3,072 queries, 1,280 instrumented scans and 288 activity receipts. PostgreSQL answers every query.</p>
-      <p>Each comparison requires matching work and answers, control drift at most 5%, median saving at least −5% and lower quartile at least −10%. We retain failures and independently replay all four boots on Windows and macOS.</p>
+    <article><b>2 Jan 2027 · All eight comparisons passed</b>
+      <p>Four fresh boots, 3,072 queries, 1,280 instrumented scans and 288 activity receipts. Both reviewers reproduced the same report. PostgreSQL answered every query.</p>
+      <p>Positive values mean lower SQL time with metadata forwarding. Each median covers five pairs on the same boot. The two dates used different restart schedules. Control drift compares two unchanged runs.</p>
+      <div id="confirmationGate" class="scroll" tabindex="0"></div>
+      <p>The cold sync-8 control drifted 14.13% on 1 Jan and 0.19% on 2 Jan. The cause remains unknown. The repeat kept a two-second pause before every server start. One sync-8 stream pair lost 10.37%.</p>
+      <p>Each comparison requires matching work and answers, control drift at most 5%, median saving at least −5% and lower quartile at least −10%. All 7,547,500 metadata records were acknowledged. <a href="/experiments/7d/">Why live copies remain blocked</a>.</p>
       <p><a href="/machines/">See current jobs</a> · <a href="/experiments/7c.2b/">Validated schedule</a></p>
       <p><a href="/experiments/7c.1/">Review the previous matrix</a> · <a href="/experiments/7c.2/">Why calibration stopped</a></p>
     </article>
   </section>
   <section class="sheet path" data-view="7d">
-    <article><b>Offline checks passed · Live checks blocked</b>
+    <article><b>7d · Release page copies independently</b>
       <p>Offline replay matched 1,202,584 pages. A separate format check matched 3,660 pages. Concurrent and fault tests matched 268 synthetic pages.</p>
       <p>2 Jan 2027 · A bounded queue preserved 20 pages after buffer reuse. Four more pages were copied but rejected when the queue was full or closed. The expired request rejected a late reply.</p>
-      <p>All <a href="/experiments/7c.3/">eight forwarding checks</a> and a separate review must pass before comparing live bytes. A match would still leave read substitution, writes, logging, crash recovery and restore unresolved.</p>
+      <p><b>Rejected · Waiting for the metadata reply</b></p>
+      <p>In the <a href="/experiments/7c.3/">verified replay</a>, copying every timed read once would move 40.63 GiB. If pages stayed queued until the batch reply, 72,008 of 77,351 batches would exceed 256 KiB. The largest alone needs 2,856 KiB. This is a model of recorded traffic.</p>
+      <p>Next, test independent release offline. A live comparison also needs a verified copy before buffer reuse and a way to detect intervening changes. Read substitution, writes, logging, crash recovery and restore remain open.</p>
     </article>
   </section>
   <section data-view="7c.1" aria-labelledby="physicalTitle">

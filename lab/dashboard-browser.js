@@ -33,6 +33,13 @@ async page => {
     expect((await page.locator("#restartPairs").innerText()).includes("3.502%"),"holdout evidence");
     await page.locator('[data-view="7c.2b"] [href="/experiments/7c.3/"]').click();
     expect((await page.locator('[data-view="7c.3"]').innerText()).includes("3,072"),"fresh matrix");
+    const completion=page.locator("#confirmationGate");
+    expect(await completion.locator("tbody tr").count()===8 && await completion.locator(".bad").count()===6
+      && (await completion.innerText()).includes("+6.17%") && (await completion.innerText()).includes("0.19%"),
+      "confirmation gains, losses and control drift");
+    await widthOK();
+    await page.locator('[data-view="7c.3"] [href="/experiments/7d/"]').click();
+    expect((await page.locator('[data-view="7d"]').innerText()).includes("72,008"),"shadow hold");
     await widthOK();
     await page.locator("#back").click();
     await page.locator('#recent [href="/experiments/7c.1/"]').click();
