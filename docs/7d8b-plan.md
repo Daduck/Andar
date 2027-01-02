@@ -1,6 +1,6 @@
 # 7d.8b - Independent readers and burst recovery
 
-Active. Start at `e627cc1` on `codex/andar-storage-lab`. The current
+Completed with a negative burst decision. Started at `e627cc1` on `codex/andar-storage-lab`. The current
 [roadmap](../PLAN.md), [backlog](../BACKLOG.md), [worker contract](decisions/0004-experiment-workers.md)
 and [0024](decisions/0024-endurance-admission.md) apply throughout.
 Keep all work offline and synthetic. No pilot guest, live bytes, SQL
@@ -143,4 +143,9 @@ hardware gaps, evidence by role, open risks and next recommendation.
 
 ## Execution log
 
-- Registered the plan before new measurements. All qualification gates remain open.
+- Registered the plan before measurements. Replayed all preceding studies.
+- Measured [native references](../experiments/reader-help.md#native-references) on three roles.
+- Tested [ownership and interruption](../experiments/reader-help.md#ownership-and-interruption) on Windows and ARM64.
+- Ran three initial alternatives, two inner-loop trials and a backlog variant. Retained all [scale and pause controls](../experiments/reader-help.md#scale-and-pauses).
+- [Confirmation](../experiments/reader-help.md#confirmation-result) passed normal, resource, single-actor, latency and rate gates. Burst improvement and capacity failed. No continuous implementation, fresh 15/15 or endurance stage was eligible.
+- Verified [independent replay](../experiments/reader-help.md#reproduction-and-audit), the [permanent dashboard](private-dashboard.md#reader-assistance-release) and the [no-go decision](decisions/0025-reader-assistance.md). The next proposal is a finite scheduling study.

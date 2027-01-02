@@ -762,3 +762,29 @@ challenges and two consecutive R2 samples with three reachable machines.
 ARM64 verified the public page and nine challenges including 7d.8.
 Loopback matched 38 milestones and 25 historical findings. No signed-in
 outage or second-identity test was repeated for this release.
+
+### Reader assistance release
+
+The 2027-01-02 edition at `d62092d` added the [7d.8b results](../experiments/reader-help.md#confirmation-result).
+All 49 readable predecessor editions retained identical route bytes.
+An existing invalid edition remained excluded. An initial build check
+flagged four existing study routes that also serve the shared shell.
+Require both their old and new hashes to match the corresponding
+reviewed shell. The public page, headers, history and projections
+remained unchanged.
+
+The follow-up at `1af8e8b` corrected two intermediate refusal counts
+from issue to publication time. Both local and ARM64 replay matched
+the new chart and the original decision. Only the dashboard script
+changed in the second deployment. Desktop and mobile navigation,
+simulated outage recovery and the local archive check passed. The
+final receipt covers 65 static files excluding status (SHA-256
+`9e01cafd2c35ed5366d177ed5bb2a944af9e821c0041cb16098ca6e9e12d12b4`).
+
+All 66 packaged files including headers matched the deployment build.
+The final version received all traffic. The controller verified the
+public page, 66 anonymous challenges and two consecutive R2 samples
+60 seconds apart with all three machines reachable. ARM64 verified
+the public page and ten challenges. No signed-in outage or independent
+identity check was repeated. No new service, scheduled job or budget
+change was required.

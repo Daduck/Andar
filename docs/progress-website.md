@@ -42,6 +42,7 @@ An offline test can be planned while the corresponding live test is blocked.
 | `/dashboard/experiments/7d.7/` | Fresh arrivals and worst seconds by minute for reviewed stages |
 | `/dashboard/experiments/7d.7b/` | Transaction-owned synthetic receipts and owner boundary |
 | `/dashboard/experiments/7d.8/` | Finite stalls, full-page verification and remaining losses |
+| `/dashboard/experiments/7d.8b/` | Paired reader losses, scheduled p99 and the first 500 µs of recovery |
 | `/dashboard/experiments/7d.5/` | Live pilot decision and next checks |
 
 The loopback reader serves these same views without the `/dashboard`
@@ -611,6 +612,15 @@ reservation. The stage budget also includes the atomic high-water mark.
 Never infer completion from a running machine card.
 Reconciled runs can include refused requests. Never count them as
 successful live comparisons.
+
+For [7d.8b](../experiments/reader-help.md#confirmation-result) copy only
+reviewed aggregate counts into the private edition. Reproduce the five
+time cuts with `lab.assist_result --timeline` on the same ledger as the
+decision. Count issued pages at reservation start, publications and
+refusals immediately before publication, and returns at completion.
+The 512-page capacity applies to concurrent reservations. Cumulative
+counts may exceed it. Keep event histories and worker identities private.
+The stage selector continues to show the preceding endurance study.
 
 The machine cards show the latest observation. The ETA extrapolates
 elapsed time minus known waits once two units complete. It assumes
