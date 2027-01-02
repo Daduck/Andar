@@ -377,7 +377,12 @@ only to the dedicated directory of a pilot that honors a `stop` file.
    fields are protected with Windows current-user encryption in
    `writer.dpapi`. Wait for the save confirmation. Never copy it to a
    worker or put secrets in arguments.
-3. Use a single limited Task Scheduler entry at this user's logon.
+3. Use a single limited, interactive Task Scheduler entry at this user's
+   logon with a second time trigger repeating every five minutes. Use
+   **IgnoreNew** to skip starts while an instance is running. Keep the
+   logon trigger, principal, action, working directory and limits intact.
+   Verify the next scheduled start and confirm recovery after a failed
+   process. Do not rely solely on the configured restart count.
    Set the private directory as the working directory. Run
    `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -File .\controller.ps1`
    with overlapping starts disabled and no execution time limit. The
@@ -390,7 +395,8 @@ only to the dedicated directory of a pilot that honors a `stop` file.
 4. Inspect `controller-state.json` and the served sample. An active task
    can still be waiting for credentials or an approved review. To pause
    uploads, create an empty `hold` file. To end supervision, create an
-   empty `stop` file. Neither action kills a separate collector. To
+   empty `stop` file. Keep it present throughout maintenance, including
+   scheduled starts. Neither action kills a separate collector. To
    rotate the key, hold uploads, move the encrypted file to a private
    backup, configure the replacement and resume. Verify delivery before
    revoking the old key and removing its backup.
@@ -490,3 +496,60 @@ during verification requires a fresh check. For a local rehearsal open
 the loopback preview, use the collector's `status.json` and replace `--host "$dashboardHost"` with
 `--port 8791`. The preview uses its own JSON serialization and no-store
 headers. A rehearsal does not establish private HTTPS or outage survival.
+
+### Live job evidence
+
+Use one controller-local job file per machine under the private
+installation. Add absolute paths to the probe settings under
+`jobs`, keyed by `north`, `west` and `south`. Initialize empty slots
+as JSON null. The running collector reads settings only at startup.
+Use `lab.operations` on a local copy of a supervisor record or a
+complete-line receipt snapshot, with `--signal` pointing to the
+corresponding file. Keep the operation journal outside the release.
+Use `--wait` only for measured deferrals. Leave unknown waits unset.
+Use `--cause` for an observed category. Never infer a cause from CPU
+at a single boundary or a missing connection.
+
+A waiting, paused or running job prevents an idle verdict. An old
+heartbeat makes admission unknown. A recorded job completed capture
+only. A successful process exit by itself cannot certify SQL results.
+No task parameters, commands, credentials or supervisor logs enter
+the public site. The object writer accepts only bounded reviewed
+fields. A browser cannot dispatch work.
+
+### Recovery exercise on 2027-01-02
+
+The deployed overview with an archive-only receipt returned two exact
+owner receipts across 53 files, samples 1798850718 and 1798850778.
+They matched consecutive confirmed inputs 60 seconds apart. The
+operator also confirmed denial after authentication with a second
+identity. A separate ARM64 host verified the exact public page and
+five Access challenges during both controller interruptions, including
+an experiment and the history index. These checks cover anonymous
+access. They cannot establish authenticated archive availability.
+
+The collector and writer were both stopped. A deliberate collision
+with the controller's single-instance lock caused the scheduled
+action to exit with code 1. After 368 seconds the task was still
+stopped despite three configured five-minute retries. The first
+recovery was manual. Keep this failure in the record.
+
+The same limited task then gained a five-minute time trigger. The
+logon trigger, principal, action and existing settings were unchanged.
+After another lock collision, the next scheduled start ran without
+operator input 134 seconds after failure. One collector restarted.
+The old input was rejected as stale. A fresh upload followed 61
+seconds after automatic start. The independent object read matched
+the expected status bytes, including the waiting state, 236 seconds
+of observed wait and the admission window category. At no point did
+this exercise require logging off, rebooting or disabling Access.
+
+A second independent object read matched 60 seconds later with
+307 seconds of observed wait. The static rollback redeployed the
+previous reviewed split directory, verified 100% allocation to the
+replacement and restored the archive-check edition. Only the private
+dashboard script differed. Both builds matched their pinned 53 files
+including headers. The controller verified the public introduction
+and all 53 anonymous challenges after each change. The ARM64 check
+also passed after both changes. A version allocation check cannot
+substitute for a signed-in receipt during the interruption.

@@ -38,11 +38,15 @@ Follow the [operator guide](docs/private-dashboard.md) and
 
 ### E8.1 · Operational checks
 
-- [ ] Deploy bounded job evidence. Check waiting, interruption and recovery.
-- [ ] Observe unattended restart after a real logon or task failure.
+- [x] Deploy bounded job evidence. Check waiting and recovery on the
+      live object and interruption with browser fixtures.
+- [x] Observe [unattended restart](docs/private-dashboard.md#recovery-exercise-on-2027-01-02)
+      after a real task failure.
 - [x] Check a denied signed-in identity. The operator confirmed denial
       with a separate identity on 2027-01-02.
-- [ ] Verify a full controller outage, recovery and rollback from another host.
+- [x] Exercise a full collector and writer outage, recovery and static rollback.
+      Check anonymous access independently from another host.
+- [ ] Reconcile the stale archive receipt from an authenticated second device.
 
 ## Verified locally
 
