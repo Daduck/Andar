@@ -4,6 +4,7 @@ import gzip
 import json
 import os
 from pathlib import Path
+from statistics import median, quantiles
 
 from . import evidence as e, handoff, process_load
 from .shadow_load import percentiles
@@ -41,6 +42,48 @@ def confirmation():
     for case in schedule():
         if case[0] in ("one", "all", "reader"):
             yield (*case[:-1], "rotate" if case[-1] == "pace" else "sixteen")
+
+
+def confirmation_result(rows):
+    e.require([tuple(row["case"]) for row in rows] == list(confirmation()), "case order")
+    results = []
+    for depth in (1, 16):
+        blocks = [r for r in rows if r["case"][1] == depth and r["case"][0].startswith("block-")]
+
+        def pair(seed, key):
+            group = [r for r in blocks if r["case"][4] == seed]
+
+            def side(r):
+                kind, *_, policy = r["case"]
+                return int(kind[-1]) if seed == 900 else int(policy == "sixteen")
+
+            return [median(r[key][2] if key == "scheduled_ns" else r[key]
+                           for r in group if side(r) == pos) for pos in (0, 1)]
+
+        metrics = {}
+        for key in ("service_total", "scheduled_ns", "pages_s"):
+            def delta(a, b):
+                return (1-b/a)*(-100 if key == "pages_s" else 100)
+
+            aa = pair(900, key)
+            pairs = [pair(seed, key) for seed in range(1101, 1106)]
+            changes = [delta(*p) for p in pairs]
+            metrics[key] = dict(drift=delta(*aa), reference=median(x for x, _ in pairs),
+                                candidate=median(x for _, x in pairs), deltas=changes,
+                                quartiles=quantiles(changes, n=4, method="inclusive"))
+        results.append(dict(depth=depth, misses=sum(r["lost"] for r in blocks),
+                            failed=sum(not r["within"] for r in blocks), metrics=metrics))
+    faults = {}
+    for kind in ("one", "all", "reader"):
+        faults[kind] = {p: [r["lost"] for r in rows if r["case"][0] == kind and r["case"][-1] == p]
+                        for p in ("rotate", "sixteen")}
+
+    def passed(row):
+        m = row["metrics"]["service_total"]
+        return not row["misses"] and abs(m["drift"]) <= 5 and m["quartiles"][0] > 5
+
+    return dict(results=results, lost=faults, service_pass=all(map(passed, results)) and
+                not any(faults["one"]["sixteen"]))
 
 
 def hooks(case):
@@ -110,5 +153,9 @@ if __name__ == "__main__":
     cli.add_argument("journal", type=Path)
     cli.add_argument("--capture", action="store_true")
     cli.add_argument("--confirm", action="store_true")
+    cli.add_argument("--decision", action="store_true", help="offline service comparison only")
     args = cli.parse_args()
-    print(e.encode(study(args.journal, args.capture, confirm=args.confirm)))
+    if args.decision and (not args.confirm or args.capture):
+        cli.error("--decision requires --confirm and an existing journal")
+    rows = study(args.journal, args.capture, confirm=args.confirm)
+    print(e.encode(confirmation_result(rows) if args.decision else rows))

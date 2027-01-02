@@ -27,6 +27,22 @@ class LanePressureTests(unittest.TestCase):
                 for case in rows:
                     self.assertEqual(lp.hooks(case), ("pace", case[-1]))
 
+    def test_confirmation_requires_equal_work_and_stable_controls(self):
+        rows = [dict(case=c, lost=0, within=True, service_total=50 if c[-1]=="sixteen" else 100,
+                     pages_s=1, scheduled_ns=[1]*3) for c in lp.confirmation()]
+        self.assertTrue(lp.confirmation_result(rows)["service_pass"])
+        rows[-1]["lost"] = 1  # A separate reader fault cannot qualify endurance.
+        rows[2]["lost"] = 1
+        self.assertFalse(lp.confirmation_result(rows)["service_pass"])
+        rows[2]["lost"] = 0
+        for row in rows:
+            kind, _, _, _, seed, *_ = row["case"]
+            if seed == 900 and kind.endswith("-1"):
+                row["service_total"] = 120
+        self.assertFalse(lp.confirmation_result(rows)["service_pass"])
+        with self.assertRaises(ValueError):
+            lp.confirmation_result(rows[:-1])
+
     def test_cut_and_delivery(self):
         case = ("one", 16, 2, 50, 1101, "steady", "rotate")
         text = ("offer 1024 0 1 59200000 0 59200010 1\n"
