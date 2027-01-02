@@ -3,6 +3,33 @@
 [Decision](decisions/0017-private-dashboard.md) · [Publication boundary](progress-website.md#publication-boundary)
 · [Milestones](../PLAN.md#dashboard-milestones) · [Open checks](../BACKLOG.md#e8--private-dashboard)
 
+## Permanent edition
+
+On 2 January 2027 the reviewed release put the project overview,
+roadmap, machine signals and study pages under one private entry point.
+The [section routes](progress-website.md#research-dashboard) added eleven
+pages. The loopback reader matched all 25 findings and ten distinct
+historical snapshots to the approved archive.
+
+After the exact root exception, the anonymous response initially
+contained 367 extra bytes of analytics markup. The content security
+policy blocked the script. Adding `no-transform` to the static headers
+restored the exact 9,026-byte introduction and its policy. The 52
+private addresses still redirected anonymous requests to Access.
+The static build had no code bindings or preview endpoint.
+
+The encrypted writer replaced the pilot. After a controlled task stop
+and start, two successive uploads 60 seconds apart matched independent
+R2 reads. The same collector remained active. On the final release,
+the signed-in browser then matched all 51 static responses and the
+status object twice. These adjacent samples were 60 seconds apart.
+Independent R2 reads matched the two inputs (762 and 763 bytes).
+All three machines reported contact.
+
+The controlled stop and start exercised a manual
+restart of the scheduled task. Unattended restart and a full controller
+outage remain separate checks.
+
 ## Private activation evidence
 
 On 30 December 2026 the operator verified the existing free Access
@@ -348,7 +375,8 @@ only to the dedicated directory of a pilot that honors a `stop` file.
 2. Run `powershell.exe -NoProfile -STA -File .\configure.ps1`. Enter the
    dedicated Object Read & Write key for the status bucket only. Both
    fields are protected with Windows current-user encryption in
-   `writer.dpapi`. Never copy it to a worker or put secrets in arguments.
+   `writer.dpapi`. Wait for the save confirmation. Never copy it to a
+   worker or put secrets in arguments.
 3. Use a single limited Task Scheduler entry at this user's logon.
    Set the private directory as the working directory. Run
    `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -File .\controller.ps1`

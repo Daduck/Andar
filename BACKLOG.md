@@ -30,8 +30,12 @@ Follow the [operator guide](docs/private-dashboard.md) and
 - [x] Reconcile [two consecutive signed-in receipts](docs/private-dashboard.md#owner-browser-receipts)
       against all 40 static responses and the matching live samples.
       Confirm both uploads independently through R2.
-- [ ] Confirm the encrypted writer handoff, automatic restart and exact
-      public root exception with all private paths still protected.
+- [x] Deliver a permanent overview, roadmap, machines and experiment
+      pages. Verify the loopback timeline against the released projections.
+- [x] Confirm the encrypted writer handoff and a supervised restart.
+      Verify the [exact public introduction](docs/private-dashboard.md#permanent-edition)
+      and all 52 private challenges after removing proxy injection.
+- [ ] Observe unattended restart after a real logon or task failure.
 - [ ] Check a denied signed-in identity.
 - [ ] Verify a full controller outage, recovery and rollback from another host.
 

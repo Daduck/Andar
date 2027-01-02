@@ -12,10 +12,33 @@ private `/dashboard/`. All saved studies, scripts and history live
 under that prefix. The separately protected status object stays at
 `/status.json`. See [activation and rollback](private-dashboard.md#split-deployment).
 
-Use one address for the reviewed plan, saved experiments and current
-machine signals. The [dashboard](http://127.0.0.1:8789/) stays separate
-from per-study monitors. The milestone strip records decisions. It is
-maintained with the plan, with no inferred percentage or delivery date.
+The private overview follows the path from the engine prototype to a
+working PostgreSQL application. It shows the current blocker, next steps
+and three machine signals. The milestone strip records decisions without
+inferring a percentage or delivery date. Use the same entry point across
+studies. Dedicated run monitors are diagnostic tools.
+
+| Private address | Contents |
+| --- | --- |
+| `/dashboard/roadmap/` | Storage and platform tracks from the plan, acceptance checks and remaining migration work |
+| `/dashboard/machines/` | Last contact, availability and reported work |
+| `/dashboard/experiments/` | Current findings, historical changes and eight saved studies |
+| `/dashboard/experiments/7c.2/` | Restart calibration and why it stopped |
+
+The loopback reader serves these same views without the `/dashboard`
+prefix. For example, start it with all eight reviewed studies and a
+matching immutable edition to include the historical timeline.
+
+```sh
+python -m lab.dashboard runs/review --port 8792 --archive "$site"
+```
+
+Open [the development overview](http://127.0.0.1:8792/). The reader
+checks the edition digest and all eight projections after applying the
+same redactions as the publisher. Only the history index and snapshots
+are attached to loopback. Omitting `--archive` keeps the standalone
+reader available for a subset of studies.
+
 The old `/#workers` bookmark opens the saved 5a study when installed.
 
 The [E8 operator guide](private-dashboard.md) covers immutable editions,
@@ -509,7 +532,7 @@ unavailable. The dashboard never starts work or approves admission.
 
 ## Reviewed storage findings
 
-The overview keeps the [physical SQL table](../experiments/forward-units.md#sql-comparison)
+The 7c.1 page keeps the [physical SQL table](../experiments/forward-units.md#sql-comparison)
 separate from live journal counts. Its stock drift and signed middle half
 come from all eight verified comparisons. Do not infer the result from
 the color of a machine card. Local journal progress can describe a

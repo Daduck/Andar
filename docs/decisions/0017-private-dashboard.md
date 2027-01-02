@@ -31,6 +31,12 @@ and single object. Each write requires login challenges on both
 `/dashboard/` and `/status.json`. Remove the exception before any rollback
 to an older edition that served private content at the root.
 
+Use `Cache-Control: no-transform` on both static surfaces. The first
+anonymous check found an injected analytics script despite the page
+policy blocking execution. The [verified release](../private-dashboard.md#permanent-edition)
+preserves the approved bytes without changing zone-wide analytics.
+Retain the private no-store rule and compare complete responses.
+
 Keep the long-running controller in the Windows user's session. Recheck
 usage and endpoint configuration at startup and every six hours. Separate
 the local Wrangler usage check from the bucket-scoped upload. The
