@@ -414,7 +414,7 @@ Any replacement still needs the [4g qualification criteria](experiments/scale-la
 - [x] 7d.7b · [Bind synthetic decisions to a restricted transaction](experiments/transaction-seal.md#source-result).
 - [x] 7d.7 · [Reconcile all three stages](experiments/transaction-seal.md#endurance-result). The hour trial failed in second 764.
 - [x] 7d.8 · [Isolate stalls and simultaneous releases](experiments/lane-pressure.md#results) and measure the full-page check at 4 MiB.
-- [ ] 7d.8b · Test independent reader progress after one reader parks. Require exclusive claim, release exactly once and bounded retirement. Investigate simultaneous releases separately.
+- [ ] [7d.8b](docs/7d8b-plan.md) · Test independent reader progress after one reader parks. Require exclusive claim, release exactly once and bounded retirement. Investigate simultaneous releases separately.
 - [ ] Require fresh short qualification and 5/15/60 minute passes for any remedy.
 - [ ] Prove protection against hint writes and lost ownership across actual verified bytes.
 - [ ] 7d.5 · Require a new approval under [0024](docs/decisions/0024-endurance-admission.md)
