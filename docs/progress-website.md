@@ -33,7 +33,11 @@ An offline test can be planned while the corresponding live test is blocked.
 | `/dashboard/experiments/7d/` | Page retention budget and single-owner replay |
 | `/dashboard/experiments/7d.1/` | Offline ownership and cancellation |
 | `/dashboard/experiments/7d.2/` | Native coverage, losses, drain and cost |
-| `/dashboard/experiments/7d.3/` | Live prerequisites and decision |
+| `/dashboard/experiments/7d.3/` | Earlier live prerequisites and decision |
+| `/dashboard/experiments/7d.4/` | Scheduled coverage by reader, width and rate |
+| `/dashboard/experiments/7d.4c/` | Frozen heap and lock challenges |
+| `/dashboard/experiments/7d.4d/` | PostgreSQL verification metadata |
+| `/dashboard/experiments/7d.5/` | Live pilot decision and next checks |
 
 The loopback reader serves these same views without the `/dashboard`
 prefix. For example, start it with all eight reviewed studies and a
@@ -583,9 +587,13 @@ source timestamps on archival copies. Follow polls at five seconds
 and ends at a terminal state. An unchanged file cannot renew a
 heartbeat. Interrupted observations remain distinct. A receipt log
 cannot establish successful replay. Manager completion describes
-only a job. In particular 7d jobs describe offline checks. The three
+only a job. In particular 7d jobs describe offline checks. The first three
 7d subsections show [reviewed results](../experiments/concurrent-shadow.md#native-result)
 and the [live decision](decisions/0021-live-shadow-review.md).
+The [scheduled follow-up](../experiments/scheduled-shadow.md#native-result)
+shows a single seed per rate alongside the five-pair resource table.
+The [new review](decisions/0022-scheduled-admission.md) distinguishes
+metadata eligibility from a live comparison.
 Reconciled runs can include refused requests. Never count them as
 successful live comparisons.
 

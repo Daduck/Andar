@@ -20,7 +20,7 @@
   <a id="back" href="/experiments/" hidden>← All experiments</a>
   <section id="plan" class="hero" data-view="overview roadmap">
     <div class="eyebrow">From storage engine to application</div>
-    <h2>Concurrent copies verified offline. Live reads on hold.</h2>
+    <h2>Scheduled load passed. Live reads on hold.</h2>
     <p>AndarDB reads frozen test pages byte for byte. An app still connects to PostgreSQL, which answers every query and owns all writes.</p>
     <ol class="journey">
       <li><b>Storage engine</b>Prototype verified</li>
@@ -41,9 +41,9 @@
   <section data-view="overview">
     <div class="line"><h2>What happens next</h2><a href="/experiments/">See all experiments →</a></div>
     <div class="cards next">
-      <a href="/experiments/7d.1/"><small>7d.1 · Verified offline</small><b>Copies survived cancellation</b>Two architectures agreed on ownership and reuse. Every reservation was released.</a>
-      <a href="/experiments/7d.2/"><small>7d.2 · Coverage failed</small><b>31.25% matched at peak load</b>With 16 producers the 4 MiB pool missed 119,688 pages. Even 16 MiB missed reads.</a>
-      <a href="/experiments/7d.3/"><small>7d.3 · Live checks blocked</small><b>Separate arrivals from service</b>Replay the same schedule offline. Prove when a page is safe to copy and how to detect changes.</a>
+      <a href="/experiments/7d.4/"><small>7d.4 · Verified offline</small><b>261,120 pages matched</b>All 15 normal runs passed. Increase the arrival rate to see which reads were missed.</a>
+      <a href="/experiments/7d.4c/"><small>Source check · Failed</small><b>A frozen page changed</b>A row lock changed bytes under SHARE. A stronger table lock passed the same test.</a>
+      <a href="/experiments/7d.5/"><small>7d.5 · Blocked</small><b>Protect pending replies</b>Reject old copies when a lock disappears. Recover shared buffers if a process dies.</a>
     </div>
   </section>
   <section id="matrix" aria-labelledby="matrixTitle" hidden>
@@ -138,10 +138,62 @@
     <article><b>2 Jan 2027 · Live comparison blocked</b>
       <p>PostgreSQL still serves every read and owns all writes. No live page was copied or served by AndarDB in this study.</p>
       <p><b>Passed</b> · <a href="/experiments/7c.3/">Metadata forwarding</a> met all eight SQL limits. <a href="/experiments/7d.1/">Offline ownership</a> survived reuse and cancellation.</p>
-      <p><b>Missing coverage</b> · The <a href="/experiments/7d.2/">native exercise</a> lost observations. Next, replay fixed arrivals with independent consumer delays. Check each reader and request size.</p>
-      <p><b>Missing copy guarantee</b> · The candidate window follows page verification and ends before PostgreSQL releases the buffer. A later completion notice alone is too late. The callback remains untested.</p>
+      <p><b>Missing coverage</b> · The <a href="/experiments/7d.2/">native exercise</a> lost observations. The <a href="/experiments/7d.4/">scheduled follow-up</a> tested each reader and request size.</p>
+      <p><b>Missing copy guarantee</b> · The candidate window follows page verification and ends before PostgreSQL releases the buffer. A later completion notice alone is too late. The <a href="/experiments/7d.4d/">later probe</a> checked callback ordering.</p>
       <p><b>Missing source guarantee</b> · A read-only query can still change page hints. A future trial must prevent changes or invalidate the source before comparison, even across rollback.</p>
       <p>Reopen only after a new review. A disposable build needs an off switch, unchanged answers on peer failure and the same SQL limits. Serving reads remains a later decision.</p>
+      <p><a href="/roadmap/">All milestones</a> · <a href="/machines/">Current jobs</a></p>
+    </article>
+  </section>
+  <section class="sheet path" data-view="7d.4">
+    <article><b>2 Jan 2027 · All 15 scheduled checks passed</b>
+      <p>The 4 MiB shared pool matched all 261,120 synthetic pages at 20,000 requests per second. Producers were still running when 261,060 finished. The last 60 finished during drain.</p>
+      <p>The <a href="/experiments/7d.2/">earlier 31.25% result</a> used unpaced producers. Different arrival schedules prevent a direct performance comparison.</p>
+    </article>
+    <article><b>Where do reads start to drop?</b>
+      <p>16 producers · Two consumers · One replay per rate · Seed 901</p>
+      <div class="service-controls">
+        <label>Requests per second<select id="offerRate">
+          <option value="5000">5,000</option><option value="20000" selected>20,000</option>
+          <option value="100000">100,000</option><option value="500000">500,000</option>
+        </select></label>
+        <label>Show coverage by<select id="serviceView">
+          <option value="width">Read size · requests</option><option value="reader">Reader · pages</option>
+        </select></label>
+      </div>
+      <p id="serviceSummary" role="status"></p>
+      <div id="serviceBars"></div>
+      <p>At 100,000 requests/s, 93 refusals cost 819 pages. At 500,000 the pool missed 8,584 pages. These short tests locate the first observed failure. Sustained capacity remains unknown.</p>
+    </article>
+    <article><b>Cost at 20,000 requests/s · Inconclusive</b>
+      <div id="scheduledCost" class="scroll" tabindex="0"></div>
+      <p>Five-run medians except peaks. Latency starts at the intended arrival. Producer / consumer CPU includes busy waiting and can round to zero. Repeated controls varied by more than 5% in p99 at every depth.</p>
+      <p>At 16 producers, the fixed 256 KiB control missed 1,032 pages. A check before reservation cut failed atomic operations under overload but refused more reads. Keep the existing default.</p>
+      <p><a href="/experiments/7d.4c/">Test source stability</a> · <a href="/machines/">Current jobs</a></p>
+    </article>
+  </section>
+  <section class="sheet path" data-view="7d.4c">
+    <article><b>Same SQL result, different page</b>
+      <p>A read-only scan and checkpoint changed a one-page test table. After VACUUM FREEZE the next read left the page unchanged. A rolled-back update changed it again. The sum stayed 35,350.</p>
+      <p><b>SHARE · Failed</b> · Four writers were blocked. A concurrent row lock still changed the frozen page, even after rollback.</p>
+      <p><b>EXCLUSIVE · Promising</b> · The stronger lock blocked all five challenges. A regular query succeeded and the stopped snapshots matched. After the lock holder exited, the lock disappeared.</p>
+      <p>File permissions alone prevented reading. Next, bind each pending response to a source that is still protected when the response arrives.</p>
+      <p><a href="/experiments/7d.4d/">Inspect the verification window</a> · <a href="/machines/">Current jobs</a></p>
+    </article>
+  </section>
+  <section class="sheet path" data-view="7d.4d">
+    <article><b>Two PostgreSQL read paths · Metadata only</b>
+      <p>In each scan, PostgreSQL verified 222 pages before releasing their buffers. One handle served 18 generations. All worker completions ran in another process. Synchronous completion stayed in the owner.</p>
+      <p>The short read retried its missing block. SQL cancellation and backend termination left completed I/O in the record. A checksum error disqualified block zero even when ignoring the error preserved the expected sum.</p>
+      <p>The callback recorded metadata inside a critical section. No live page entered AndarDB. We still need shared ownership that survives process failure.</p>
+      <p><a href="/experiments/7d.5/">Review the live decision</a> · <a href="/experiments/7c.3/">Earlier SQL costs</a></p>
+    </article>
+  </section>
+  <section class="sheet path" data-view="7d.5">
+    <article><b>Live pilot blocked · PostgreSQL remains authoritative</b>
+      <p><b>Passed</b> · <a href="/experiments/7d.4/">Scheduled synthetic coverage</a> and <a href="/experiments/7d.4d/">metadata ordering</a> on both database paths.</p>
+      <p><b>Open</b> · Prevent old replies after <a href="/experiments/7d.4c/">loss of the source lock</a>. Test shared reservations and cleanup when a process dies. Keep page copies offline until a new review.</p>
+      <p>Any later pilot must preserve SQL answers, page profiles and cost limits with an independent off switch. An application still connects to PostgreSQL. Serving reads is a separate decision.</p>
       <p><a href="/roadmap/">All milestones</a> · <a href="/machines/">Current jobs</a></p>
     </article>
   </section>

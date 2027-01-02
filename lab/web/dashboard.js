@@ -121,7 +121,11 @@ function machines(data, current, tasks, observations) {
   }));
 }
 const recent = [
-  ["7d.3","Live comparison decision","Blocked · Coverage, copy safety and source identity remain open"],
+  ["7d.5","Live pilot decision","Blocked · Protect source lifetime and recover abandoned copies"],
+  ["7d.4d","PostgreSQL verification window","Verified metadata · Worker completions crossed process boundaries"],
+  ["7d.4c","Can a frozen page change?","Negative · A rolled-back row lock changed a frozen heap under SHARE"],
+  ["7d.4","Scheduled load","15 of 15 passed · Explore coverage by producer and read size"],
+  ["7d.3","Earlier live decision","Blocked · Coverage, copy safety and source identity remain open"],
   ["7d.2","Queue under load","Incomplete · The 4 MiB pool matched 31.25% at 16 producers"],
   ["7d.1","Concurrent ownership","Verified offline · Two architectures reproduced the fault checks"],
   ["7d","Page retention","Blocked · 93.09% of batches exceed the proposed copy queue"],
@@ -231,11 +235,49 @@ async function forwarding() {
     note.textContent="Journal status unavailable.";
   }
 }
+function scheduledLoad() {
+  // One fixed-seed observation per rate. Do not mix with five-run costs.
+  const full = n=>Array(16).fill(n);
+  const runs = {
+    5000:[90,full(1088),full(128)],
+    20000:[302,full(1088),full(128)],
+    100000:[512,[1033,1049,1050,1047,1041,1043,1045,1047,1037,1042,1039,1011,1027,1029,1018,1031],
+      [124,122,122,121,123,123,123,124,121,121,122,123,122,121,120,123]],
+    500000:[512,[540,466,373,357,694,661,504,476,634,517,599,559,723,576,608,537],
+      [93,88,85,84,78,81,71,73,66,66,73,72,62,51,50,51]]
+  };
+  function render() {
+    const [peak,readers,widths]=runs[$("offerRate").value];
+    const byWidth=$("serviceView").value==="width";
+    const total=byWidth?128:1088;
+    const matched=readers.reduce((a,b)=>a+b,0);
+    const number=n=>n.toLocaleString("en-US");
+    $("serviceSummary").textContent=number(matched)+" / 17,408 pages matched · "+
+      number(17408-matched)+" missed · Peak "+peak+" / 512 slots";
+    $("serviceBars").replaceChildren(...(byWidth?widths:readers).map((count,i)=>{
+      const item=el("div"),bar=el("progress");
+      const label=byWidth?(i===0?"1 page":(i+1)+" pages"):"Reader "+(i+1);
+      bar.max=total; bar.value=count; bar.setAttribute("aria-label",label+" coverage");
+      item.append(el("span",label),bar,el("span",number(count)+" / "+number(total)));
+      return item;
+    }));
+  }
+  $("offerRate").onchange=render;
+  $("serviceView").onchange=render;
+  render();
+  table("scheduledCost",["Producers","Peak slots","Pages/s","p50 / p95 / p99 µs","CPU ms","Peak MiB"],[
+    [1,30,"170,065","14.6 / 37.7 / 52.5","109 / 16","8.81"],
+    [4,59,"170,064","15.2 / 43.1 / 54.1","375 / 0","9.23"],
+    [16,302,"170,062","13.3 / 53.9 / 1,080.3","1,672 / 31","11.15"]
+  ]);
+}
 function localResults() {
+  if (studyPath==="experiments/7d.4/") scheduledLoad();
   for(const [stage,text,done,total] of [
     ["6a.2","Handle sweeps",2,2],["6b.1","File budgets",5,5],
     ["7c.2b","Restart boots",6,6],["7c.3","SQL cost checks",8,8],["7d.1","Architectures",2,2],
-    ["7d.2","Runs reconciled",54,54],["7d.3","Live comparisons",0,1]]) {
+    ["7d.2","Runs reconciled",54,54],["7d.4","Scheduled checks",15,15],
+    ["7d.4d","Read paths",2,2],["7d.5","Live comparisons",0,1]]) {
     const cell=el("div"),bar=el("progress");
     bar.max=total; bar.value=done; bar.setAttribute("aria-label",stage+" "+text);
     cell.append(el("b",stage+" · "+done+"/"+total),bar,el("span",text));

@@ -26,7 +26,7 @@ def routes(root):
         if shell in early:
             sections.remove("experiments/7c.2b/index.html")
         # Preserve rollback for reviewed editions predating the queue study.
-        if shell in early or shell in {
+        before_queue = early | {
             "055777baa48664d8785323ee0b61f3e5ad60a38f58278120ad802db34e17fd4f",
             "1333325a79a8e41b72cf3b548b9a00e12bcbc556e1d1221b48a90fff6a93258c",
             "2da4ccca4607dc4bce2a572a178ec4193c0a35661623ea6d8352a4b74a52638c",
@@ -37,8 +37,15 @@ def routes(root):
             "6b6b4f4ad2b82989c1d0d67ccab6b124098e4d76097b969a46bbe0fa592869c7",
             "c8c7af5064091df02bca578823c0af8ee7522395345348bb85adec4f6ef25717",
             "d9ae000035684fa6dd9129674a7955ab64946624d269ba6aec16f05d45eb2f08",
-        }:
+        }
+        if shell in before_queue:
             for step in ("7d.1", "7d.2", "7d.3"):
+                sections.remove(f"experiments/{step}/index.html")
+        if shell in before_queue or shell in {
+            "05308bb267c49bfbc4af65cd777ea86ccc32cfb02583906289b9aacf40389611",
+            "f5ef68a28a625964b364d43ecc9248129759b455f0d87aef73a793ea8c127270",
+        }:
+            for step in d.SCHEDULED:
                 sections.remove(f"experiments/{step}/index.html")
         allowed.update(sections)
     allowed = {prefix+name for name in allowed} | {"index.html", "_headers"}
