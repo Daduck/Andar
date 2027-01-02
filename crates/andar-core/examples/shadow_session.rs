@@ -8,7 +8,7 @@ use std::{
     path::Path,
     sync::{
         Barrier,
-        mpsc::{Receiver, RecvTimeoutError, sync_channel},
+        mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel},
     },
     thread,
     time::{Duration, Instant},
@@ -121,6 +121,184 @@ fn primary(start: u32, n: usize) -> Vec<u8> {
         .collect()
 }
 
+#[derive(Clone, Copy)]
+enum Completion {
+    Verified(usize),
+    Advice,
+    Failed,
+    Discarded,
+    Zeroed,
+    ChecksumIgnored,
+    Unverified,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Admission {
+    Queued,
+    Ineligible,
+    Full,
+    Closed,
+}
+
+struct OwnedPrefix(Request, Vec<u8>);
+
+fn offer(
+    tx: &SyncSender<OwnedPrefix>,
+    request: Request,
+    completion: Completion,
+    source: &[u8],
+    copied: &mut usize,
+) -> Admission {
+    let Completion::Verified(pages) = completion else {
+        return Admission::Ineligible;
+    };
+    if !(1..=16).contains(&request.pages)
+        || !(1..=request.pages).contains(&pages)
+        || source.len() != request.pages * PAGE
+        || request
+            .address
+            .block
+            .checked_add(request.pages as u32 - 1)
+            .is_none()
+    {
+        return Admission::Ineligible;
+    }
+    let bytes = source[..pages * PAGE].to_vec();
+    *copied += bytes.len();
+    match tx.try_send(OwnedPrefix(Request { pages, ..request }, bytes)) {
+        Ok(()) => Admission::Queued,
+        Err(TrySendError::Full(_)) => Admission::Full,
+        Err(TrySendError::Disconnected(_)) => Admission::Closed,
+    }
+}
+
+fn handoff(root: &Path, snapshot: &Snapshot, base: Request, deadline: Instant) {
+    use Admission::*;
+    use Completion::*;
+    let (tx, rx) = sync_channel(2);
+    let mut copied = 0;
+    let full = Request {
+        session: 11,
+        seq: 1,
+        address: address(24),
+        pages: 16,
+        ..base
+    };
+    let partial = Request {
+        seq: 2,
+        pages: 4,
+        address: address(31),
+        ..full
+    };
+    let retry = Request {
+        seq: 3,
+        pages: 2,
+        address: address(33),
+        ..partial
+    };
+    let mut invalid = 0;
+    let mut payload = primary(24, 16);
+    for kind in [
+        Advice,
+        Failed,
+        Discarded,
+        Zeroed,
+        ChecksumIgnored,
+        Unverified,
+        Verified(0),
+        Verified(17),
+    ] {
+        assert_eq!(offer(&tx, full, kind, &payload, &mut copied), Ineligible);
+        invalid += 1;
+    }
+    for bad in [
+        Request { pages: 17, ..full },
+        Request { pages: 0, ..full },
+        Request {
+            address: address(u32::MAX),
+            ..full
+        },
+    ] {
+        assert_eq!(
+            offer(&tx, bad, Verified(1), &primary(0, bad.pages), &mut copied),
+            Ineligible
+        );
+        invalid += 1;
+    }
+    assert_eq!(
+        offer(&tx, full, Verified(16), &payload[..PAGE], &mut copied),
+        Ineligible
+    );
+    invalid += 1;
+    assert_eq!((invalid, copied), (12, 0));
+    assert_eq!(
+        offer(&tx, full, Verified(16), &payload, &mut copied),
+        Queued
+    );
+    payload.fill(255);
+    let mut short = primary(31, 4);
+    assert_eq!(
+        offer(&tx, partial, Verified(2), &short, &mut copied),
+        Queued
+    );
+    short.fill(255);
+    let tail = primary(33, 2);
+    assert_eq!(offer(&tx, retry, Verified(2), &tail, &mut copied), Full);
+    let mut matched = 0;
+    let mut drain = |queue: &Receiver<OwnedPrefix>, expected: Request| {
+        let OwnedPrefix(req, bytes) = queue.try_recv().unwrap();
+        assert!(req == expected);
+        assert_eq!(bytes, primary(req.address.block, req.pages));
+        assert_eq!(
+            disposition(
+                root,
+                req,
+                Some(&bytes),
+                queued(answer(snapshot, req)),
+                deadline
+            ),
+            Outcome::Matched(req.pages)
+        );
+        matched += req.pages;
+    };
+    drain(&rx, full);
+    drain(
+        &rx,
+        Request {
+            pages: 2,
+            ..partial
+        },
+    );
+    assert!(payload.iter().chain(&short).all(|&b| b == 255));
+    drop(rx);
+    assert_eq!(offer(&tx, retry, Verified(2), &tail, &mut copied), Closed);
+    let (fresh, reader) = sync_channel(2);
+    let resumed = Request {
+        session: 12,
+        ..retry
+    };
+    assert_eq!(
+        offer(&fresh, resumed, Verified(2), &tail, &mut copied),
+        Queued
+    );
+    drain(&reader, resumed);
+    assert_eq!(matched, 20);
+    assert_eq!(copied, 24 * PAGE);
+    let (writer, stalled) = sync_channel(1);
+    let limit = (Instant::now() + Duration::from_millis(10)).min(deadline);
+    assert_eq!(
+        disposition(root, resumed, Some(&tail), stalled, limit),
+        Outcome::Timeout
+    );
+    assert!(matches!(
+        writer.try_send(answer(snapshot, resumed)),
+        Err(TrySendError::Disconnected(_))
+    ));
+    println!(
+        "handoff eligible_pages=24 copied_bytes={copied} queued_pages=20 full_pages=2 closed_pages=2 matched_pages={matched} ineligible_events={invalid} late=1"
+    );
+}
+
 fn run(root: &Path) -> io::Result<()> {
     use Outcome::*;
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -155,6 +333,9 @@ fn run(root: &Path) -> io::Result<()> {
         address: address(31),
         pages: 4,
     };
+    if std::env::args_os().nth(2).as_deref() == Some(std::ffi::OsStr::new("--handoff")) {
+        handoff(root, &snapshot, base, deadline);
+    }
     let barrier = Barrier::new(16);
     thread::scope(|s| {
         let mut jobs = Vec::new();
