@@ -51,11 +51,27 @@ def pacing():
             yield "diagnostic", 16, 2, 50, seed, "steady", policy
 
 
-def study(path, record=False, *, diagnostic=False):
+def qualification():
+    for d in ref.DEPTHS:
+        for index, policy in enumerate(("ipc", "pace", "ipc", "ipc")):
+            yield ("warm" if index < 2 else "aa"), d, 2, 50, 900, "steady", policy
+        for seed in range(1101, 1106):
+            for policy in (("ipc", "pace") if seed % 2 else ("pace", "ipc")):
+                yield "pair", d, 2, 50, seed, "steady", policy
+
+
+def qualify(rows):
+    e.require([tuple(row["case"]) for row in rows] == list(qualification()), "schedule")
+    return ref.paired(rows, "pace", "pace", 5, baseline="ipc")
+
+
+def study(path, record=False, *, diagnostic=False, fresh=False):
     e.require(not record or os.name == "nt")
     rows = []
     with gzip.open(path, "xt" if record else "rt", encoding="ascii") as journal:
-        for case in (pacing() if diagnostic else schedule()):
+        e.require(not (fresh and diagnostic))
+        cases = qualification if fresh else pacing if diagnostic else schedule
+        for case in cases():
             if record:
                 text, memory = (ref.capture(case, "scheduled") if case[-1] == "exact"
                                 else handoff.capture(case))
@@ -82,7 +98,9 @@ if __name__ == "__main__":
     cli.add_argument("--capture", action="store_true")
     cli.add_argument("--decision", action="store_true")
     cli.add_argument("--pacing", action="store_true")
+    cli.add_argument("--qualify", action="store_true", help="7d.7 fresh paced vs spinning IPC")
     args = cli.parse_args()
     e.require(not (args.decision and args.pacing))
-    report = study(args.journal, args.capture, diagnostic=args.pacing)
-    print(e.encode(decision(report) if args.decision else report))
+    report = study(args.journal, args.capture, diagnostic=args.pacing, fresh=args.qualify)
+    evaluate = qualify if args.qualify else decision
+    print(e.encode(evaluate(report) if args.decision else report))

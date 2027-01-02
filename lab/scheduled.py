@@ -20,7 +20,11 @@ SEEDS = range(901, 906)
 def request(i, depth, gap, seed, mode):
     owner = (0 if i % 4 else (i//4) % depth) if mode == "skew" else i % depth
     due = (i - i % 32 if mode == "burst" else i)*gap
-    width = 1 + (i*5 + (i//16)*(2*seed+1) + seed) % 16
+    group = i//16
+    if 1101 <= seed <= 1105:
+        block, row = divmod(group, 16)
+        group = block + (row ^ (row//2))
+    width = 1 + (i*5 + group*(2*seed+1) + seed) % 16
     return owner, due, width
 
 

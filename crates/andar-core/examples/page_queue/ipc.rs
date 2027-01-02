@@ -84,7 +84,12 @@ impl Run<'_> {
         if let Some((n, _)) = self.fixture.get(i) {
             return *n;
         }
-        1 + (i * 5 + (i / 16) * (2 * self.seed + 1) + self.seed) % 16
+        let mut group = i / 16;
+        if (1101..=1105).contains(&self.seed) {
+            let row = group % 16;
+            group = (row ^ (row >> 1)) + i / 256;
+        }
+        1 + (i * 5 + group * (2 * self.seed + 1) + self.seed) % 16
     }
     fn pause(&self, i: usize, phase: &str) {
         if i == 0 && self.fault == phase {
@@ -378,7 +383,7 @@ pub(super) fn run(args: &[String]) {
                     && matches!(lanes, 1 | 2 | 4)
                     && matches!(gap, 2 | 10 | 50 | 200)
             );
-            assert!(matches!(seed,900..=905|1001..=1010) && light <= 1);
+            assert!(matches!(seed, 900..=905 | 1001..=1010 | 1101..=1105) && light <= 1);
             let mut fixture = Vec::new();
             if records > 0 {
                 // Both inputs are immutable private fixtures read before pacing.

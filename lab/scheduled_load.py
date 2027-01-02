@@ -171,7 +171,7 @@ def decision(rows):
     return paired(rows, "check", "exact", len(SEEDS))
 
 
-def paired(rows, policy, target, repeats):
+def paired(rows, policy, target, repeats, *, baseline="exact"):
     result = []
     for depth in DEPTHS:
         def group(kind, policy):
@@ -179,8 +179,8 @@ def paired(rows, policy, target, repeats):
                      and r["case"][-1] == policy]
             return sorted(cells, key=lambda r: r["case"][4])
 
-        aa = group("aa", "exact")
-        reference = group("pair", "exact")
+        aa = group("aa", baseline)
+        reference = group("pair", baseline)
         candidate = group("pair", policy)
         scored = group("pair", target)
         e.require(len(aa) == 2 and len(reference) == len(candidate) == len(scored) == repeats)
