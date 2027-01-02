@@ -131,3 +131,51 @@ per depth with per-request latency sampling disabled. Collect process
 peak working set and per-role thread CPU including their bookkeeping.
 No comparisons across hardware. Fail the live gate on unresolved
 generation or callback safety even if every synthetic operation passes.
+
+## Model validation
+
+At `87d7ea7` use `python -m lab.shadow_capacity --validate runs/screen.json`
+with the exact screening output. Both reviewers reproduced the LF report
+`8f57a5cc1be684ec93c20a0198b930cb71d3730092d8939c09bd39e4eafca1c0`.
+Each column covers 30 cells and 929,010 offered pages.
+
+| Lost pages | 8 positions | 64 positions | 128 positions |
+|---|---:|---:|---:|
+| Fixed 256 KiB | 696,465 | 899,796 | 912,441 |
+| Exact 4 MiB | 0 | 184,752 | 532,002 |
+| Partitioned exact 4 MiB | 67,646 | 385,147 | 598,153 |
+| Exact 16 MiB | 0 | 0 | 0 |
+
+The locked choice lost pages in all 60 longer cells. Reject a general
+coverage claim. The 16 MiB control can hold 128 maximum-width ranges
+by construction. Its result has no implication for a slower consumer.
+Retain the locked choice. Add a separate 16 MiB diagnostic per depth
+after the registered timing pairs, seed 701, without promotion or a
+timing verdict.
+
+## Ownership checks
+
+At `3a9a7a4` build `cargo build --offline --locked --release --example page_queue`.
+Run `target/release/examples/page_queue faults`, then `crash` (expected
+exit 73 with a reservation) and `faults` again, each with a 60-second
+parent timeout. No arguments name files. This is a private process exit
+and restart, with no cross-process slots or persisted tokens.
+
+Both native reviewers reproduced 10,752 overlapping pages under barriers,
+six prefix pages in both event orders, 17 cancellation boundaries,
+64 cancellation races, eight invalid replies and three publication
+changes. Either cancellation or sealing can win a race. Exactly one
+wins each time. Disconnect reclaimed two queued leases. Both reports
+matched before and after the exit (SHA-256 with LF
+`c2b4ddd02262a1d25d1374c54b4b1dae9b2460bd4247a6b7f2b216b09939bff8`).
+All three previous shadow session reports were unchanged.
+
+The pool allocates pages and control words before admission. A bounded
+scan reserves the requested pages or releases partial reservations.
+Under contention it may refuse a request even when some pages are free.
+Each lease owns its pages through comparison. Only its stamped ticket
+can finish or cancel it. A page lock must be immediately available
+under exclusive ownership. A conflict fails the exercise. The page copy
+does no channel work. Queue transport in the load driver is a separate
+step outside this path. These private, synthetic tickets cannot prove
+the safety of a PostgreSQL callback.
