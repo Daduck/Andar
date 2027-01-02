@@ -163,3 +163,26 @@ Count support only with fewer terminal fills and positive median
 rotation savings. This is diagnostic only. Seeds vary permutations
 and errors but preserve workload structure. Defer to SQL verification
 if capacity becomes constrained.
+
+## Rotation diagnostic result
+
+At `7917b23` the two hosts agreed byte for byte on both CSV files and
+both scores, including 192 independent tiny checks. The full CSV
+SHA-256 was `f241b934b886a43bca709576daf22472cb246025c11a58b29b5cf9708dc38929`.
+
+```sh
+cargo build --offline --locked --release --example adaptive
+target/release/examples/adaptive --rotation --tiny > tiny.csv
+python -m lab.adaptive --rotation --tiny tiny.csv
+target/release/examples/adaptive --rotation > rotation.csv
+python -m lab.adaptive --rotation rotation.csv
+```
+
+Second reduced terminal fills in 14 of 16 splits. At 16 GiB RAM
+terminal fills instead increased with and without disk. Only 15 of
+32 split and price combinations both reduced terminal fills and
+improved median rotation cost. Median changes ranged from -0.63% to
++2.37%. Four comparisons increased point misses for some tenant.
+None exceeded 5% loss on a single workload against Adaptive. Adaptive
+itself failed the original fixed reference. Reducing speculative fills
+alone does not close that gap. Keep both rules experimental.
