@@ -16,6 +16,13 @@ def routes(root):
     allowed.update(f"{s}/{name}" for s in d.STUDIES for name in ("progress.json", "index.html"))
     prefix = "dashboard/" if (root/"dashboard").is_dir() else ""
     if any((root/prefix/name).exists() for name in sections):
+        # The first permanent editions have no 7c.2b section. Only their
+        # exact dashboard shells may use the previous route inventory.
+        if edition.digest((root/prefix/"index.html").read_bytes()) in {
+            "aa7890359520ff0ba190d482bdbeb4752e49f7564efe4c322de8c4beda1929fc",
+            "ef2caac4a2d3683ee5832309dd8177fc585ad109c69f77c06b91d7763239a11a",
+        }:
+            sections.remove("experiments/7c.2b/index.html")
         allowed.update(sections)
     allowed = {prefix+name for name in allowed} | {"index.html", "_headers"}
     for source in root.rglob("*"):

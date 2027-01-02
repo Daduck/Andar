@@ -24,7 +24,11 @@ async page => {
     await widthOK();
     await page.locator('nav [href="/experiments/"]').click();
     await page.locator("#recent .row").first().waitFor();
-    expect(await page.locator("#list .row").count()===8 && await page.locator("#recent .row").count()===8,"study count");
+    expect(await page.locator("#list .row").count()===8 && await page.locator("#recent .row").count()===9,"study count");
+    await page.locator('#recent [href="/experiments/7c.2b/"]').click();
+    expect((await page.locator('[data-view="7c.2b"]').innerText()).includes("3,503 samples"),"admission evidence");
+    await widthOK();
+    await page.locator("#back").click();
     await page.locator('#recent [href="/experiments/7c.1/"]').click();
     await page.locator("#sqlGate tbody tr").first().waitFor();
     expect(await page.locator("#sqlGate tbody tr").count()===8 &&

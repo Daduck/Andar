@@ -41,7 +41,7 @@
   <section data-view="overview">
     <div class="line"><h2>What happens next</h2><a href="/experiments/">See all experiments →</a></div>
     <div class="cards next">
-      <a href="/experiments/7c.2/"><small>01 · Stopped</small><b>Find a quiet window</b>Two attempts detected other work. Validate the restart schedule before collecting more results.</a>
+      <a href="/experiments/7c.2b/"><small>01 · In progress</small><b>Check restart stability</b>Ten quiet minutes verified. Compare two schedules and test the choice on two fresh boots.</a>
       <a href="/experiments/7c.3/"><small>02 · Waiting</small><b>Repeat all eight checks</b>Unchanged PostgreSQL drifted by 14.13% in one test. The limit is 5%.</a>
       <a href="/experiments/7d/"><small>03 · Blocked</small><b>Compare live pages</b>Only after a clean repeat and a separate review. PostgreSQL keeps serving the app.</a>
     </div>
@@ -75,7 +75,14 @@
   <section class="sheet path" data-view="7c.2">
     <article><b>Stopped after one of four calibration boots</b>
       <p>The first boot kept unchanged PostgreSQL within 5%. Two attempts at the next boot detected competing work. Neither attempt counts toward calibration. We cannot select a schedule or claim stability.</p>
-      <p>Next, identify the competing work, reserve a full quiet window and check the schedule on independent holdouts before <a href="/experiments/7c.3/">another forwarding trial</a>.</p>
+      <p>The original logs did not identify the competing work. <a href="/experiments/7c.2b/">A new calibration</a> records categories and starts from zero.</p>
+    </article>
+  </section>
+  <section class="sheet path" data-view="7c.2b">
+    <article><b>Can we reproduce the same PostgreSQL result after a restart?</b>
+      <p>We observed the host for ten minutes before starting. Across 3,503 samples the longest gap was 182 ms. Peak interval CPU was 10.7%. Disk rates were unavailable. Independent replay agreed.</p>
+      <p>Four fresh boots compare the usual schedule with a two-second pause before each server start. On two more boots, the first streaming pair and every cold pair must stay within 5%. An interrupted boot never counts as a pass.</p>
+      <p><a href="/machines/">See current jobs</a> · <a href="/experiments/7c.2/">Previous stop</a> · <a href="/experiments/7c.3/">Next SQL checks</a></p>
     </article>
   </section>
   <section class="sheet path" data-view="7c.3">
