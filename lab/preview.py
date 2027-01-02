@@ -73,6 +73,13 @@ def routes(root):
         }:
             # Reviewed endurance editions predate the finite pause controls.
             sections.remove("experiments/7d.8/index.html")
+            sections.remove("experiments/7d.8b/index.html")
+        elif shell in {
+            "acbff2d3a880edbd5ed72b5a83fa830b099a64de0c3c851b750e5969d6c42c4c",
+            "127d049c96ead1ab2506de0e58e33c412d74846cc646c3522b7f29ea8e4773b6",
+        }:
+            # The first finite controls predate the reader study.
+            sections.remove("experiments/7d.8b/index.html")
         allowed.update(sections)
     allowed = {prefix+name for name in allowed} | {"index.html", "_headers"}
     for source in root.rglob("*"):

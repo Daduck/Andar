@@ -90,7 +90,8 @@ and next check here when evidence changes.
 | Storage | 7d.7 | Blocked | Fresh arrivals passed 15/15. Two endurance stages passed. At second 764 the hour trial missed 468 pages |
 | Storage | 7d.7b | Verified | Restricted metadata decisions survived rollback controls. Live source protection remains open |
 | Storage | 7d.8 | Verified | Independent reader progress prevented single-producer loss. Simultaneous release and stalled readers still overflowed |
-| Storage | 7d.8b | Active | Test safe reader assistance and burst recovery offline at the same 4 MiB |
+| Storage | 7d.8b | Blocked | Reader pauses lost zero pages with help. Simultaneous restarts lost 7,745 and blocked endurance |
+| Storage | 7d.8c | Planned | Separate scheduling gaps from reader service during bursts at the same 4 MiB |
 | Storage | 7d.5 | Blocked | Require continuous source protection, verified bytes and sustained coverage before live copies |
 | Storage | 7e | Blocked | PostgreSQL supplies all answers |
 | Platform | E1–3 | Verified | Local recovery and private pool |

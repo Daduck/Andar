@@ -17,7 +17,7 @@ async page => {
     await page.locator('nav [href="/roadmap/"]').click();
     await page.locator("#tracks .blocked").first().waitFor({timeout:5000});
     const plan = await page.locator("#tracks").innerText();
-    expect((await page.locator("#milestone").innerText()).includes("7d.8b"),"next offline check");
+    expect((await page.locator("#milestone").innerText()).includes("7d.8c") && plan.includes("7d.8b · Blocked"),"next offline check");
     expect(plan.includes("7b.2") && !plan.includes("](experiments/"), "roadmap text");
     expect(plan.includes("7c.1") && (await page.locator("#plan > h2").innerText()).includes("on hold"),
       "physical observations cannot qualify 7d");
@@ -26,7 +26,7 @@ async page => {
     await widthOK();
     await page.locator('nav [href="/experiments/"]').click();
     await page.locator("#recent .row").first().waitFor();
-    expect(await page.locator("#list .row").count()===8 && await page.locator("#recent .row").count()===21,"study count");
+    expect(await page.locator("#list .row").count()===8 && await page.locator("#recent .row").count()===22,"study count");
     await page.locator('#recent [href="/experiments/7c.2b/"]').click();
     expect((await page.locator('[data-view="7c.2b"]').innerText()).includes("3,503 samples"),"admission evidence");
     await widthOK();
@@ -77,7 +77,14 @@ async page => {
           (await page.locator("#laneLoss").innerText()).includes("1,723") &&
           (await page.locator("#laneGain").innerText()).includes("70.93%"),"losses and service");
         await widthOK();
-        await page.locator('[data-view="7d.8"] [href="/experiments/7d.7/"]').click();
+        await page.locator('[data-view="7d.8"] [href="/experiments/7d.8b/"]').click();
+        const results=await page.locator("#readerLoss").innerText();
+        expect(results.includes("8,569") && results.includes("7,745") &&
+          (await page.locator("#burstCounts").innerText()).includes("1,223"),"reader confirmation");
+        await page.selectOption("#burstAt",{index:4});
+        expect(await page.locator("#burstCounts progress").last().getAttribute("value")==="410","burst timeline");
+        await widthOK();
+        await page.locator('[data-view="7d.8b"] [href="/experiments/7d.7/"]').click();
         const summary=await page.locator("#stageSummary").innerText();
         expect(summary.includes("764 / 3600") && summary.includes("54 refused") && summary.includes("Drain excluded (1 s)"),"failed stage");
         expect((await page.locator("#minuteDetail").innerText()).includes("Minute 13 (44 seconds)"),"partial minute");

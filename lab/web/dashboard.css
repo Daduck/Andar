@@ -177,3 +177,9 @@ nav [aria-current]{color:#bcf29d;text-decoration:underline;text-underline-offset
 .minute{display:flex;align-items:center;gap:14px;font-weight:600;margin:18px 0 4px}
 .minute input{flex:1;min-width:0;accent-color:var(--green)}
 #stageSummary,#minuteDetail{font-variant-numeric:tabular-nums}
+
+#burstCounts{margin:12px 0}
+#burstCounts div{display:grid;grid-template-columns:6em minmax(0,1fr) 4em;align-items:center;gap:8px;margin:6px 0}
+#burstCounts progress{width:100%;height:13px;accent-color:var(--green)}
+#burstCounts div:last-child progress{accent-color:#a23a20}
+#burstCounts b{text-align:right;font-variant-numeric:tabular-nums}

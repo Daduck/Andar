@@ -121,6 +121,7 @@ function machines(data, current, tasks, observations) {
   }));
 }
 const recent = [
+  ["7d.8b","Can one reader cover for another?","8,569 misses fell to zero · Simultaneous restarts still overflow"],
   ["7d.8","Why the queue fills","One delayed producer fixed offline · Reader stalls still lose pages"],
   ["7d.7","Continuous load","2/3 stages passed · The pool filled in second 764 of the hour trial"],
   ["7d.7b","Transaction decisions","Two expected commits · No live bytes"],
@@ -361,7 +362,30 @@ function enduranceView() {
   render(true);
 }
 
+function readerResults() {
+  table("readerLoss",["Pause","Private lanes","With help"],[
+    ["None","0","0"],["One producer","0","0"],["One reader","8,569","0"],["All producers","6,158","7,745"]]);
+  $("readerChange").replaceChildren(metric("p99 latency",[-1.32,-0.15,2.88]),
+    metric("Pages/s",[0.023,0.024,0.064]));
+  const counts=[[624,484,155,0],[1223,866,438,75],[1376,994,858,184],
+    [1420,1003,1003,252],[1437,1022,1022,410]];
+  const draw=()=>{
+    const values=counts[$("burstAt").selectedIndex];
+    $("burstCounts").replaceChildren(...["Issued","Published","Released","Refused"].map((label,i)=>{
+      const row=el("div"), bar=el("progress");
+      bar.max=1500;
+      bar.value=values[i];
+      bar.setAttribute("aria-label",label+" pages");
+      row.append(el("small",label),bar,el("b",values[i].toLocaleString("en-US")));
+      return row;
+    }));
+  };
+  $("burstAt").onchange=draw;
+  draw();
+}
+
 function localResults() {
+  if (studyPath==="experiments/7d.8b/") readerResults();
   if (studyPath==="experiments/7d.8/") {
     $("laneGain").replaceChildren(metric("1 producer",[66.24,66.26,66.77]),
       metric("16 producers",[70.62,70.93,71.11]));
