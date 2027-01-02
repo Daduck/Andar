@@ -35,6 +35,10 @@ Follow the [operator guide](docs/private-dashboard.md) and
 - [x] Confirm the encrypted writer handoff and a supervised restart.
       Verify the [exact public introduction](docs/private-dashboard.md#permanent-edition)
       and all 52 private challenges after removing proxy injection.
+
+### E8.1 · Operational checks
+
+- [ ] Deploy bounded job evidence. Check waiting, interruption and recovery.
 - [ ] Observe unattended restart after a real logon or task failure.
 - [ ] Check a denied signed-in identity.
 - [ ] Verify a full controller outage, recovery and rollback from another host.
@@ -323,9 +327,10 @@ and diagnosis. The performance target remains unresolved across depths.
 - [x] 7c.2 · [Run the registered stock control](experiments/restart-study.md#physical-stop)
       through its stop condition. The shared audit retained both refused
       attempts. No choice or stability verdict.
-- [ ] Identify competing work by category and reserve a quiet window.
-      Verify the entire expected boot duration before a new registration.
-      Re-establish cold stability on independent holdouts.
+- [x] Observe competing work by category and independently verify the
+      [full admission window](experiments/quiet-window.md#admission-result).
+- [ ] 7c.2b · [Calibrate four fresh boots](experiments/quiet-window.md#7c2b-registration)
+      and check cold stability on two locked holdouts.
 - [ ] 7c.3 · Only after validation, register four new physical units.
       Recount all eight comparisons on the controller and ARM64.
       Retain the [unchanged thresholds](docs/decisions/0016-range-observer.md#after-the-stock-stop).

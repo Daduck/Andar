@@ -79,13 +79,15 @@ and next check here when evidence changes.
 | Storage | 7c | Open | Metadata forwarding implemented. Two interrupted trials excluded |
 | Storage | 7c.1 | Blocked | All 288 receipts verified. 7/8 SQL comparisons passed. Investigate stock drift |
 | Storage | 7c.2 | Blocked | One of four calibration slots complete. Two refusals stopped the study |
+| Storage | 7c.2b | Active | Full admission window passed. Calibrate stock schedules before two locked holdouts |
 | Storage | 7c.3 | Blocked | No validated schedule. A fresh matrix must pass all eight comparisons |
 | Storage | 7d–e | Blocked | Offline faults verified. No live bytes or read substitution |
 | Platform | E1–3 | Verified | Local recovery and private pool |
 | Platform | E4–5 | Verified | Bounded search and replication |
 | Platform | E6 | Verified | Sustained campaigns |
 | Platform | E7 | Verified | Three physical machines |
-| Platform | E8 | Active | Verify private hosting, status and recovery |
+| Platform | E8 | Active | Permanent overview, protected archive and three-host reporting |
+| Platform | E8.1 | Active | Check recovery, rollback, access denial and live job evidence |
 
 ## Storage research
 

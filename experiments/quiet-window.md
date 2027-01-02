@@ -75,3 +75,49 @@ Use `--idle-minutes 10` on `lab.restart_matrix` for every observed
 matrix, including stopped calibration and locked validation. Require
 a new clean window after a refusal. Legacy runs cannot supply observed
 boots. A missing or malformed sidecar stops the study.
+
+## Admission result
+
+On 2027-01-02 at 00:27 UTC the supervised window on the dedicated
+x86 host passed at revision `97780a6`. Across 3,503 samples in
+600.097 seconds the largest gap was 182 ms, peak interval CPU was
+10.723% and minimum available RAM was 18,803 MiB. Observer CPU was
+40.375 seconds (6.73% of one core). All host disk rates were unknown.
+There were 222 observed process starts and 217 exits. None triggered
+a refusal. This establishes eligibility for this reservation only.
+The supervisor exited successfully. The controller and ARM64 verifier
+produced identical canonical audits of window SHA-256
+`8abcecaebb14387c8bff5334d61d62cb61639cdcd883698e20976144f6bc1401`.
+
+## 7c.2b registration
+
+After independent replay of the full window, use measurement revision
+`0651989` on all six fresh boots. Use one uninterrupted host reservation
+for the study. Recheck household inactivity, jobs, RAM, CPU and disk
+before every launch. Defer on uncertainty. Repeat the full preflight
+after a refusal or a break in the reservation. Preserve each attempt,
+including external counters, guest logs and shutdown status.
+
+Repeat the [7c.2 protocol](restart-study.md#registration) unchanged
+apart from the registered Windows observations and admission checks.
+The hypothesis is that a two-second pause reduces carryover. Compare
+only the stock A and B schedules. Use the same fixed image, data,
+split masks, 16 MiB, concurrency 16, sync-8, warmup and all 32 timed
+queries per member. No forwarding. Stream then cold, six pairs each,
+24 members, 72 receipts and 768 timed queries per boot. Record CPU,
+queueing, worker births and scans 1–8 separately from 9–32. Preserve
+the original time, memory, CPU and output budgets per container.
+Require two identical guest replays, SQL and scheduler recounts and
+matching complete controller and ARM64 results.
+
+Calibrate in A B B A order. Choose B only for a strictly smaller
+worst cold first-pair drift and no increase in failed cold pairs.
+Otherwise retain A. Freeze the four report hashes and choice before
+two independent holdouts. Require each holdout's first stream pair
+and every cold pair within 5%. Report every stream result. Never
+replace a completed measurement. Allow one replacement per slot
+only after a documented external refusal. Stop on repeated refusal,
+evidence failure, budget violation or unstable validation. No old
+result contributes. A pass permits separate registration of a
+complete 7c.3 under [0016](../docs/decisions/0016-range-observer.md#after-the-stock-stop).
+Live 7d remains blocked.
