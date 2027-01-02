@@ -87,12 +87,17 @@ def synthetic(seed, depth, skew):
     return widths, owners
 
 
-def validate(screen_file):
+def read_screen(screen_file):
     raw = screen_file.read_bytes().replace(b"\r\n", b"\n")
     e.require(hashlib.sha256(raw).hexdigest() ==
               "a245e4107871412e025fe5a55a6f13901a033a2c25a3cf8a5139332508411d3e", "screen")
     result = json.loads(raw)
     e.require(result["choice"] == select(result["rows"]) == dict(lost=0, policy="exact", pages=512))
+    return result
+
+
+def validate(screen_file):
+    read_screen(screen_file)
     rows = []
     for depth in (1, 4, 16):
         for skew in (False, True):
