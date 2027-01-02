@@ -31,7 +31,7 @@ def schedule():
         yield "stress", 16, 2, 50, 901, mode, "exact"
 
 
-def replay(case, text, rss):
+def replay(case, text, rss, *, shared=False):
     _, d, lanes, gap, seed, mode, strategy = case
     fixed = strategy == "fixed"
     cap = 32 if fixed else 512
@@ -45,7 +45,7 @@ def replay(case, text, rss):
         return list(map(int, fields[1:]))
 
     peak, meta, slots = row("pool")
-    e.require(0 < peak <= cap and 0 < meta <= 128*cap and 0 < slots <= cap*lanes*256)
+    e.require(0 < peak <= cap and 0 < meta <= 128*cap and 0 < slots <= (524288 if shared else cap*lanes*256))
     workload = [request(i, d, gap, seed, mode) for i in range(COUNT)]
     last_due = workload[-1][1]*1000
     offered, service = [0]*d, [0]*d
@@ -168,6 +168,10 @@ def study(path, record):
 def decision(rows):
     """Only runs from a complete replay can qualify the declared synthetic workload."""
     e.require([tuple(r["case"]) for r in rows] == list(schedule()), "schedule")
+    return paired(rows, "check", "exact", len(SEEDS))
+
+
+def paired(rows, policy, target, repeats):
     result = []
     for depth in DEPTHS:
         def group(kind, policy):
@@ -177,7 +181,9 @@ def decision(rows):
 
         aa = group("aa", "exact")
         reference = group("pair", "exact")
-        candidate = group("pair", "check")
+        candidate = group("pair", policy)
+        scored = group("pair", target)
+        e.require(len(aa) == 2 and len(reference) == len(candidate) == len(scored) == repeats)
         valid = all(r["within"] for r in aa+reference+candidate)
         metrics = {}
         for key in ("pages_s", "scheduled_ns"):
@@ -201,10 +207,10 @@ def decision(rows):
         if any(abs(m["drift"]) > 5 for m in metrics.values()):
             for m in metrics.values():
                 m["verdict"] = "inconclusive"
-        result.append(dict(depth=depth, passed=sum(r["within"] for r in reference),
-                           offered=sum(sum(r["offered"]) for r in reference),
-                           matched=sum(sum(r["service"]) for r in reference), metrics=metrics))
-    return dict(normal=all(row["passed"] == len(SEEDS) for row in result), results=result)
+        result.append(dict(depth=depth, passed=sum(r["within"] for r in scored),
+                           offered=sum(sum(r["offered"]) for r in scored),
+                           matched=sum(sum(r["service"]) for r in scored), metrics=metrics))
+    return dict(normal=all(row["passed"] == repeats for row in result), results=result)
 
 
 if __name__ == "__main__":
