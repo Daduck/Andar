@@ -126,9 +126,12 @@ The VM shut down after each attempt. The probes did not count.
 | 2 | B | 1 | 69 | 22 | Busy at end of cold member 11, 50% host CPU |
 | 2 | B | 2 | 32 | 10 | Busy before stream member 11, competing process |
 
-The first refusal crossed the 40% end threshold. The second was a
-begin refusal at 32% CPU. The watcher flags competing work at this
-boundary without naming it. Neither had a completion receipt. Preserve
+Both refusals reported competing processes. The first coincided with
+50% host CPU and the second with 32%. The 40% end rule in the captured
+watcher applied only in controller mode. The remote invocation used
+the activity script instead and even recorded a clear end at 86% in
+the first refused attempt. CPU is a correlate, not the recorded cause.
+Neither had a completion receipt. Preserve
 both, exclude both, never combine fragments. No later calibration,
 selection, holdout, [7c.3](forward-units.md) or live byte run.
 
