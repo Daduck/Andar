@@ -41,7 +41,10 @@ at 20,000 ranges/s covered 261,120 synthetic pages without loss.
 The [PostgreSQL probe](experiments/scheduled-shadow.md#verification-window)
 located the verification window. With [separate processes](experiments/process-shadow.md),
 all normal pages matched but only 10 of 15 runs met the timing bounds.
-[Live copies remain on hold](docs/decisions/0023-process-admission.md).
+[Fresh paced arrivals](experiments/transaction-seal.md) passed 15/15
+and sustained 20,000 ranges/s for 5 and 15 minutes. The hour trial
+filled its 4 MiB pool in second 764 and missed 468 synthetic pages.
+[Live copies remain on hold](docs/decisions/0024-endurance-admission.md).
 
 [Shared file guards](experiments/handle-contention.md#results) reduced
 observed lock waits without meeting the two-host tail and throughput

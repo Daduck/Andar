@@ -207,3 +207,70 @@ The Rust reader still inspects every word. Window storage is allocated
 before the first deadline. Private samples exclude the external supervisor.
 Compare the largest in-flight private sample in each boundary minute.
 Include final formatting in the peak budget.
+
+## Endurance result
+
+**Two stages passed. The hour trial failed in second 764.** Use
+`fe91162` for the timed binary and `7a0ddec` for final offline review.
+All three roles reconciled the worker journals. The controller and
+ARM64 independently regenerated identical summaries and failure
+details, including the two earlier passes. Each staged job exited
+normally and passed its activity check. No failed stage was repeated.
+
+At 20,000 ranges/s each complete second offered 170,000 synthetic
+pages. Include the first failure and exclude the subsequent drain.
+Each pair below gives the mean and worst one-second value. Occupancy
+is the maximum sampled at reservation. The atomic peak agreed in all
+three jobs. Delay measures completion after the last scheduled offer
+of the second. Pending counts requests finishing after its boundary.
+
+| Target | Seconds counted | Pages matched / offered | Starts over 1 ms | Occupied slots | Finish delay (us) | Pending |
+|---|---:|---:|---:|---:|---:|---:|
+| 5 min | 300 | 51,000,000 / 51,000,000 | 0.81 / 24 | 108.76 / 347 | 110.26 / 586.4 | 1.61 / 7 |
+| 15 min | 900 | 153,000,000 / 153,000,000 | 0.53 / 24 | 101.07 / 369 | 113.18 / 476.4 | 1.74 / 8 |
+| 60 min | 764 | 129,879,532 / 129,880,000 | 0.77 / 100 | 103.13 / 512 | 117.85 / 436.1 | 1.73 / 8 |
+
+| Target | Private change (bytes) | Peak commit bound (bytes) | Producer / reader CPU seconds | Pending mean, first / last 60 s |
+|---|---:|---:|---:|---:|
+| 5 min | -110,592 | 12,837,888 | 431.05 / 596.91 | 1.83 / 1.60 |
+| 15 min | -86,016 | 19,252,224 | 1,208.66 / 1,791.58 | 2.25 / 1.53 |
+| 60 min | -45,056 | 31,757,312 | 1,055.94 / 1,524.73 | 1.75 / 1.95 |
+
+CPU totals sum thread time including spin, setup and any drain. The
+memory series also includes drain. Each passing window finished before
+the following window's end. Small boundary counts represent overlap.
+The larger commit bound includes preallocated reporting space for the
+requested duration. The incomplete trial says nothing about hour-long
+memory growth.
+
+### First failure
+
+Run `python -m lab.continuous JOURNAL --summary` for the minute maxima
+and `python -m lab.continuous JOURNAL --failure` for the first failed
+second by actor. The latter returns null if every window passed. Check
+the full verdict separately for overall memory and saturation limits.
+Both views validate the full record, including the drain. The later
+audit checks each lane's completion counts at all latency cutoffs
+against the writers' issue and reservation counts and the readers'
+service times. A reader cannot finish before publication. This is a
+necessary aggregate check. It cannot reconstruct individual events.
+
+Second 764 reached capacity. The two lanes reported 29 and 25 refusals
+covering 242 and 226 pages. All 468 misses were accounted for. The
+window ended 42.2 us after the last deadline with no pending reads.
+Second 765 matched 170,000 pages and was excluded as drain. A late
+reader or subsequent recovery cannot turn a refusal into a match.
+
+There were 100 starts over 1 ms (limit 200), including 19 over 5 ms
+across all 16 producers. Of the 106 completions over 1 ms, 21 exceeded
+5 ms from the scheduled arrival. The 5 ms gate concerns completion
+relative to the **last** deadline of the window. All reservation
+times were at most 50 us. Only one reader service interval exceeded
+50 us. The `secondary_over_50us` counter measures reservation for
+writers and service after receipt for readers.
+
+Delayed producers catching up together could explain the saturation.
+The one-second histograms do not order the delays, occupancy and
+refusals. They cannot establish a scheduler pause, a slow reader or
+a capacity requirement. Retain the 4 MiB limit for the next diagnostic.
+See [0024](../docs/decisions/0024-endurance-admission.md).

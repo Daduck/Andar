@@ -298,7 +298,9 @@ includes collecting and merging records but excludes CSV output and replay.
   A [frozen heap changed under SHARE](scheduled-shadow.md#source-challenges).
 - [7d.6](process-shadow.md) reproduces shared cleanup, prefix and source-loss
   checks. Five normal runs missed the issue deadline. Endurance did not start.
-  [7d.5](../docs/decisions/0023-process-admission.md) is not authorized.
+- [7d.7](transaction-seal.md) qualifies fresh arrivals and tests transaction
+  identity. Two stages passed before [saturation](transaction-seal.md#first-failure).
+  [7d.5](../docs/decisions/0024-endurance-admission.md) remains closed.
 - [6a.2](handle-contention.md#results) compares shared guards at fixed caps.
 - [6b.1](adaptive-tiers.md#simulation-result) scores online admission in a
   fixed model. [Sharded files](adaptive-files.md#results) check logical
