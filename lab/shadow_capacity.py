@@ -87,9 +87,32 @@ def synthetic(seed, depth, skew):
     return widths, owners
 
 
+def validate(screen_file):
+    raw = screen_file.read_bytes().replace(b"\r\n", b"\n")
+    e.require(hashlib.sha256(raw).hexdigest() ==
+              "a245e4107871412e025fe5a55a6f13901a033a2c25a3cf8a5139332508411d3e", "screen")
+    result = json.loads(raw)
+    e.require(result["choice"] == select(result["rows"]) == dict(lost=0, policy="exact", pages=512))
+    rows = []
+    for depth in (1, 4, 16):
+        for skew in (False, True):
+            for seed in range(701, 706):
+                widths, owners = synthetic(seed, depth, skew)
+                for horizon in (8, 64, 128):
+                    for policy, pages in (("fixed", 32), ("exact", 512), ("split", 512), ("exact", 2048)):
+                        split = policy == "split"
+                        row = simulate([(widths, owners if split else None)], pages, horizon, policy,
+                                       partitions=depth if split else 1)
+                        rows.append(dict(row, depth=depth, skew=skew, seed=seed))
+    return rows
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("report", type=Path)
-    cli.add_argument("matrix", type=Path)
+    cli.add_argument("matrix", nargs="?", type=Path)
+    cli.add_argument("--validate", action="store_true", help="use the frozen screen as the report")
     args = cli.parse_args()
-    print(e.encode(screen(args.report, args.matrix)))
+    if args.validate != (args.matrix is None):
+        cli.error("provide a confirmation and matrix, or --validate and a screen")
+    print(e.encode(validate(args.report) if args.validate else screen(args.report, args.matrix)))

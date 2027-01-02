@@ -19,6 +19,23 @@ class CapacityTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 model.simulate([(bad, None)], 32, 8, "fixed")
 
+    def test_mixed_traffic_against_explicit_expiry(self):
+        for depth in (1, 4, 16):
+            widths, owners = model.synthetic(701, depth, True)
+            for horizon in (8, 64, 128):
+                row = model.simulate([(widths, owners)], 512, horizon, "split", partitions=depth)
+                active = []
+                lost = refused = area = 0
+                for pos, (width, owner) in enumerate(zip(widths, owners, strict=True)):
+                    active = [item for item in active if item[0] > pos]
+                    if width + sum(n for _, n, who in active if who == owner) > 512//depth:
+                        lost += width
+                        refused += 1
+                    else:
+                        active.append((pos+horizon, width, owner))
+                    area += sum(n for _, n, _ in active)
+                self.assertEqual((row["refused"], row["lost"], row["area"]), (refused, lost, area))
+
     def test_selection_and_tie_breaks(self):
         rows = [model.simulate([(bytes([1]), None)], p, h, k)
                 for p in model.CAPS for h in (8, 64) for k in ("fixed", "exact")]
