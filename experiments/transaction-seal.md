@@ -89,3 +89,17 @@ On success review the entire journal before launching another stage.
 Use native Windows for timing. Keep the Mac for independent replay.
 Do not reset deadlines, drop failed windows or mix the fixture with
 SQL. A qualified synthetic window grants no authority to copy live data.
+
+## Owner boundary amendment
+
+The first stock run at `4908dfa` admitted a provisional owner result
+despite a rolled-back tuple lock that changed the stopped page. It did
+not commit that result. Keep this negative observation. Under the same
+source budget repeat with a separate dedicated login required at both
+entry points. Check the original session identity even inside a definer
+function. Refuse an owner acting through a role switch. The privileged
+owner remains a trusted administrator and is outside the proposed
+application boundary. Remove unconsumed requests on transaction end
+and verify zero retained requests. Test refusal on a stale transaction
+before checking a bad locator in the offline reviewer. Neither control
+can police a superuser or replace a byte oracle.
