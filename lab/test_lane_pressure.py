@@ -16,15 +16,16 @@ class LanePressureTests(unittest.TestCase):
                 self.assertEqual({x[-1], y[-1]}, {"pace", "rotate"})
                 self.assertEqual(lp.hooks(x)[0], lp.hooks(y)[0])
 
-    def test_grouped(self):
-        cases = list(lp.grouped())
-        self.assertEqual(len(cases), 116)
-        for tag, rows in zip(("eight", "sixteen"), (cases[:58], cases[58:])):
-            self.assertEqual({r[-1] for r in rows}, {"rotate", tag})
-            for case in rows:
-                writer, reader = lp.hooks(case)
-                self.assertEqual(reader, case[-1]+("-hold" if case[0]=="reader" else ""))
-                self.assertTrue(writer.startswith("pace"))
+    def test_confirmation(self):
+        cases = list(lp.confirmation())
+        self.assertEqual(len(cases), 322)
+        for depth in (1, 16):
+            for seed in range(1101, 1106):
+                rows = [r for r in cases if r[1] == depth and r[4] == seed and r[0].startswith("block-")]
+                self.assertEqual(len(set(rows)), 24)
+                self.assertEqual(sum(r[-1] == "rotate" for r in rows[::2]), 6)
+                for case in rows:
+                    self.assertEqual(lp.hooks(case), ("pace", case[-1]))
 
     def test_cut_and_delivery(self):
         case = ("one", 16, 2, 50, 1101, "steady", "rotate")

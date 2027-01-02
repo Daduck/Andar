@@ -27,11 +27,20 @@ def schedule():
                     yield kind, depth, 2, 50, seed, "steady", policy
 
 
-def grouped():
-    for other in ("eight", "sixteen"):
-        for case in schedule():
-            if case[0] != "observer":
-                yield (*case[:-1], "rotate" if case[-1] == "pace" else other)
+def confirmation():
+    for depth in (1, 16):
+        for policy in ("rotate", "sixteen"):
+            yield "warm", depth, 2, 50, 900, "steady", policy
+        for seed in (900, *range(1101, 1106)):
+            for repeat in range(12):
+                pair = ("rotate", "rotate" if seed == 900 else "sixteen")
+                if (seed + repeat)%2 == 0:
+                    pair = pair[::-1]
+                for pos, policy in enumerate(pair):
+                    yield f"block-{repeat}-{pos}", depth, 2, 50, seed, "steady", policy
+    for case in schedule():
+        if case[0] in ("one", "all", "reader"):
+            yield (*case[:-1], "rotate" if case[-1] == "pace" else "sixteen")
 
 
 def hooks(case):
@@ -76,11 +85,11 @@ def trace(case, text):
                 service_total=sum(done-got for got, done in reads.values()))
 
 
-def study(path, capture=False, *, groups=False):
+def study(path, capture=False, *, confirm=False):
     e.require(not capture or os.name == "nt")
     rows = []
     with gzip.open(path, "xt" if capture else "rt", encoding="ascii") as journal:
-        for case in grouped() if groups else schedule():
+        for case in confirmation() if confirm else schedule():
             if capture:
                 text, memory = handoff.capture(case, hooks=hooks(case))
                 journal.write(e.encode([case, text, memory])+"\n")
@@ -100,6 +109,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("journal", type=Path)
     cli.add_argument("--capture", action="store_true")
-    cli.add_argument("--groups", action="store_true")
+    cli.add_argument("--confirm", action="store_true")
     args = cli.parse_args()
-    print(e.encode(study(args.journal, args.capture, groups=args.groups)))
+    print(e.encode(study(args.journal, args.capture, confirm=args.confirm)))

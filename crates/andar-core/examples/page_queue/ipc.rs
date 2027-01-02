@@ -57,7 +57,8 @@ const _: () = assert!(META <= 1 << 20 && size_of::<A>() == 8);
 
 // The ticket stays owned until every comparison has completed. Each
 // accumulator is monotone: no mismatching bit can be cancelled later.
-fn different<const N: usize>(page: &[A; WORDS], header: u64, fill: u64) -> bool {
+fn different(page: &[A; WORDS], header: u64, fill: u64) -> bool {
+    const N: usize = 16;
     let mut diff = [0u64; N];
     diff[0] = page[0].load(Relaxed) ^ header;
     diff[1] = page[1].load(Relaxed) ^ fill;
@@ -322,7 +323,7 @@ impl Run<'_> {
             self.wait(|| m.finished.0.load(Acquire) == self.depth as u64);
         }
         let policy = self.fault.strip_suffix("-hold").unwrap_or(self.fault);
-        let rotate = matches!(policy, "rotate" | "eight" | "sixteen") && self.depth > 1;
+        let rotate = matches!(policy, "rotate" | "sixteen") && self.depth > 1;
         let mut heads: [usize; 8] = std::array::from_fn(|j| lane + 2 * j);
         let mut cursor = 0;
         for ordinal in (lane..self.count).step_by(self.lanes) {
@@ -379,15 +380,8 @@ impl Run<'_> {
                 assert_eq!(m.owners[p].load(Relaxed), i as u64 + 1);
                 *slot = p;
                 let fill = u64::from_le_bytes([(j + 17 * id + i) as u8; 8]);
-                if matches!(policy, "eight" | "sixteen") {
-                    let page = &m.data[p];
-                    let header = (i * 256 + id) as u64;
-                    let mismatch = if policy == "eight" {
-                        different::<8>(page, header, fill)
-                    } else {
-                        different::<16>(page, header, fill)
-                    };
-                    if mismatch {
+                if policy == "sixteen" {
+                    if different(&m.data[p], (i * 256 + id) as u64, fill) {
                         std::process::exit(77)
                     }
                     continue;
@@ -579,8 +573,6 @@ pub(super) fn run(args: &[String]) {
                     | "hold"
                     | "pace-one"
                     | "pace-all"
-                    | "eight"
-                    | "eight-hold"
                     | "sixteen"
                     | "sixteen-hold"
             ) {
@@ -631,13 +623,11 @@ mod tests {
     fn checks_every_word_including_tail_and_header() {
         let page: [A; WORDS] = std::array::from_fn(|_| A::new(73));
         page[0].store(42, Relaxed);
-        for check in [different::<8>, different::<16>] {
-            assert!(!check(&page, 42, 73));
-            for word in &page {
-                word.fetch_xor(1 << 63, Relaxed);
-                assert!(check(&page, 42, 73));
-                word.fetch_xor(1 << 63, Relaxed);
-            }
+        assert!(!different(&page, 42, 73));
+        for word in &page {
+            word.fetch_xor(1 << 63, Relaxed);
+            assert!(different(&page, 42, 73));
+            word.fetch_xor(1 << 63, Relaxed);
         }
     }
 }

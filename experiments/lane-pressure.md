@@ -71,3 +71,23 @@ service drift within 5%, no ordinary misses or new single-producer
 misses. Keep failed observations. Report scheduled p99, throughput and
 the simultaneous-release controls separately. Any qualification claim
 still requires the full continuous protocol.
+
+## Confirmation protocol
+
+Both grouped readers at `557b545` had a large apparent service saving.
+Neither cleared the 5% service A/A rule at depth 16. Keep that outcome.
+Select sixteen words for one independent confirmation because it had
+the larger median saving at depth 16 and fewer total misses during
+simultaneous release. Remove the eight-word path. Keep both historical
+journals at their original revision. No change to the original gates.
+
+At each normal depth warm both, then use twelve fresh two-run A/A
+pairs (seed 900) and twelve repetitions of each of the five seed
+pairs, alternating order within each seed. Compare the medians of
+each group of twelve. Count one paired delta per seed. Also run the
+same five pairs per fault at depth 16. Apply the registered service
+rule at both depths, reporting all other outcomes including deadline
+failures. Only equal verified bytes can establish service savings.
+Measure service from the first observed publication through final
+acknowledgement per accepted range. Include checks and release. Keep
+the original 20 minute job budget. No extension after this series.
