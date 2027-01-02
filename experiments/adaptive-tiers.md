@@ -118,3 +118,28 @@ last pass can pay almost the full write cost without a future hit.
 Misdeclared points also cost 33 MiB of extra source reads in this
 example. These results reject this permission rule for the fixed
 mix. They do not establish device costs or a universal winner.
+
+## Why the rule failed
+
+Run `python -m lab.adaptive --losses samples.csv` on either original
+full CSV. Keep each mixed reference fixed across its four workloads.
+Bypass won 21 of the 32 split and price combinations and LRU won 11.
+All 32 missed the median target. Twenty exceeded the maximum allowed
+loss and 13 increased point misses for some tenant. These counts
+overlap. The two price sensitivities reuse the same requests.
+
+| Workload | Higher total cost | Any loss over 5% | More source reads | More terminal fills |
+|---|---:|---:|---:|---:|
+| Single pass | 6 | 0 | 7 | 0 |
+| Repeated | 2 | 2 | 1 | 1 |
+| Rotation | 32 | 20 | 27 | 26 |
+| Competition | 3 | 1 | 1 | 4 |
+
+Each column except the limit aggregates the five holdout seeds
+before counting comparisons. Rotation alone trips the loss limit in
+all 20 affected comparisons. Short-term group reuse cannot ensure
+another use after a change of direction. More terminal fills in 26
+comparisons and more writes in 17 support this explanation. These
+aggregates cannot attribute every lost point hit to a specific fill.
+Keep existing defaults. Test reducing speculative fills on rotation
+with fresh seeds before considering another admission rule.

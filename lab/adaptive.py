@@ -172,6 +172,29 @@ def score(data, m, d, price):
                 passed=gain >= 5 and not hotter and worst <= 5)
 
 
+def losses(data):
+    """Diagnose the original mix against its fixed winner, never reselect per case."""
+    rows = [score(data, m, d, price) for m, d in dict.fromkeys(BUDGETS) for price in (1, 4)]
+    cases = {}
+    for case in CASES:
+        more = Counter()
+        for row in rows:
+            pairs = []
+            for seed in range(55, 60):
+                key = row["mib"], row["ssd"], case, seed
+                pairs.append((data[key+(row["fixed"],)], data[key+("Adaptive",)]))
+            prices = [(cost(a, row["price"]), cost(b, row["price"])) for a, b in pairs]
+            more["cost"] += sum(b-a for a, b in prices) > 0
+            more["over_limit"] += any(100*b > 105*a for a, b in prices)
+            for name in ("source", "point_source", "writes", "unused"):
+                more[name] += sum(b[name]-a[name] for a, b in pairs) > 0
+        cases[case] = dict(more)
+    return dict(comparisons=len(rows), reference=dict(Counter(r["fixed"] for r in rows)),
+                missed_gain=sum(r["gain"] < 5 for r in rows),
+                over_limit=sum(r["worst"] > 5 for r in rows),
+                point_veto=sum(r["more_point_misses"] > 0 for r in rows), cases=cases)
+
+
 def audit(lines, small=False):
     data = parse(lines, small)
     if small:
@@ -185,7 +208,9 @@ def audit(lines, small=False):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("samples", type=Path)
-    cli.add_argument("--tiny", action="store_true")
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--tiny", action="store_true")
+    mode.add_argument("--losses", action="store_true", help="diagnose the full model")
     args = cli.parse_args()
     with args.samples.open(encoding="ascii") as lines:
-        print(e.encode(audit(lines, args.tiny)))
+        print(e.encode(losses(parse(lines)) if args.losses else audit(lines, args.tiny)))

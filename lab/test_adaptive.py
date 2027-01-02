@@ -32,6 +32,30 @@ class AdaptiveTests(unittest.TestCase):
             self.assertEqual(row["Bypass"]["writes"], 32*64)
             self.assertEqual(sum(r["writes"] for r in row.values()), 448*128)
 
+    def test_losses_preserve_the_mixed_reference_and_distinct_budgets(self):
+        # Bypass wins rotation only. LRU wins overall. Exact 5% is allowed.
+        data = {}
+        for m, d in a.BUDGETS:
+            for case in a.CASES:
+                for seed in range(55, 60):
+                    for rule in a.RULES:
+                        source = 100
+                        if rule == "Bypass":
+                            source = 90 if case == "rotate" else 110
+                        if rule == "Adaptive" and case == "rotate":
+                            source = 105 if seed != 59 else 106
+                        data[m, d, case, seed, rule] = dict(source=source, writes=0, reads=0,
+                            unused=0, point_source=0, tenants=[dict(point_source=0)])
+        result = a.losses(data)
+        self.assertEqual(result["reference"], {"Lru":32})
+        self.assertEqual(result["cases"]["rotate"]["over_limit"], 32)
+        self.assertEqual(result["cases"]["once"]["cost"], 0)
+        self.assertEqual(result["point_veto"], 0)
+        for key, row in data.items():
+            if key[-1] == "Adaptive" and key[2] == "rotate":
+                row["source"] = 105
+        self.assertEqual(a.losses(data)["over_limit"], 0)
+
     def test_cost_order(self):
         row = dict(source=2, reads=4, writes=2)
         self.assertEqual(a.cost(row, 1), 4)
