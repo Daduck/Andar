@@ -19,7 +19,7 @@ impl Trial {
             panic!("trial")
         };
         assert!(
-            policy <= 6
+            policy <= 7
                 && (policy != 4 || (depth, lanes) == (16, 2))
                 && writers <= depth
                 && readers <= lanes
@@ -105,9 +105,10 @@ impl Run<'_> {
             // DONE is released only after all pages are returned. Each reader
             // advances its own private cursor. The first unfinished ordinal
             // of a stream is the only one eligible for a claim.
+            let local_first = matches!(trial.policy, 2 | 7);
             for pass in 0..if legacy {
                 0
-            } else if trial.policy == 2 {
+            } else if local_first {
                 2
             } else {
                 1
@@ -115,7 +116,7 @@ impl Run<'_> {
                 for off in 0..stride {
                     let k = (cursor + off) % stride;
                     let local = k % self.lanes == reader;
-                    if trial.policy == 0 && !local || trial.policy == 2 && local != (pass == 0) {
+                    if trial.policy == 0 && !local || local_first && local != (pass == 0) {
                         continue;
                     }
                     let head = &mut heads[k];
@@ -131,6 +132,15 @@ impl Run<'_> {
                         scans += 1;
                     }
                     if matches!(state, READY | FULL) && selected.is_none_or(|(i, _)| *head < i) {
+                        // A second publication is only a selection hint.
+                        // The CAS below still decides the exact owner.
+                        if trial.policy == 7
+                            && !local
+                            && (*head + stride >= COUNT
+                                || m.entries[*head + stride].state.load(Relaxed) == 0)
+                        {
+                            continue;
+                        }
                         selected = Some((*head, state));
                         if trial.policy != 1 {
                             break;

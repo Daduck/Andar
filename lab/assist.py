@@ -9,7 +9,7 @@ from . import evidence as e, handoff as h
 
 COUNT = 2048
 POLICIES = ("fixed", "earliest", "local", "rotate")
-VARIANTS = (*POLICIES, "legacy", "precheck", "blocked")
+VARIANTS = (*POLICIES, "legacy", "precheck", "blocked", "backlog")
 MS = 10**6
 
 
@@ -192,6 +192,16 @@ def screen():
                 yield ("reduced",16,2,50,seed,"fixed",0,0,0,True)
 
 
+def contention():
+    variants = ("legacy","rotate","backlog")
+    for policy in (*variants,"legacy","legacy"):
+        yield ("prepare",16,2,50,1201,policy,0,0,0,False)
+    for name,w,r in (("normal",0,0),("one",1,0),("all",16,0),("reader",0,1)):
+        for seed in range(1201,1206):
+            for policy in variants if seed%2 else reversed(variants):
+                yield (name,16,2,50,seed,policy,w,r,8 if w+r else 0,False)
+
+
 def diagnostics():
     variants = ("legacy","fixed","rotate","precheck","blocked")
     for policy in (*variants,"legacy","legacy"):
@@ -236,7 +246,9 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("journal", type=Path)
     cli.add_argument("--capture", action="store_true")
-    cli.add_argument("--diagnostics",action="store_true")
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--diagnostics",dest="series",action="store_const",const=diagnostics)
+    mode.add_argument("--contention",dest="series",action="store_const",const=contention)
+    cli.set_defaults(series=screen)
     args = cli.parse_args()
-    cases = diagnostics() if args.diagnostics else screen()
-    print(e.encode(study(args.journal,cases,args.capture)))
+    print(e.encode(study(args.journal,args.series(),args.capture)))

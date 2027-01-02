@@ -91,3 +91,26 @@ diagnostic only. Keep the original job budgets and exclusion rules.
 Replay each Windows series on both other hosts. Exercise forced claim
 competition, stale ownership, invalid references, death and retirement
 in separate, untimed runs before interpreting results.
+
+## Diagnostics and last development comparison
+
+At `b947885` the primary five simultaneous releases lost 629 legacy,
+687 fixed, 694 rotating, 1,835 prechecked and 1,530 with the blocked
+comparison. Do not select either inner loop change. In rotating seed
+1204, during the first 200 us after resumption, producers issued
+1,342 pages and readers finished 406. In ordinary rotation at
+`348763d` the median reader pair also lost 1,048 claim races to each
+other per 2,048 offers. Test whether helping only a backlogged stream
+cuts these redundant operations without worsening recovery. Check
+local work first. Help only if a later head in the same stream has
+also been published. Never wait for a future publication on a local
+stream or transfer a claim. This tests a scheduling cost, not a way
+to ensure both readers survive a process crash.
+
+Use five alternating development inputs, normal and the same three
+8 ms faults, legacy, rotate and backlog, warm each then legacy A/A.
+Switch from rotating only if backlog has zero normal, one-reader and
+one-producer losses, fewer races on every normal pair, fewer simultaneous
+losses in aggregate and no >5% normal median p99 or throughput harm.
+Keep this last screen distinct from fresh qualification. No additional
+selection using holdouts. Same budgets as above.
