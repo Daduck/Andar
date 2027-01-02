@@ -1,4 +1,6 @@
 //! Offline only. No relation files or database handles.
+#[path = "page_queue/load.rs"]
+mod load;
 #[path = "page_queue/pool.rs"]
 mod pool;
 use andar_core::{PAGE, segments::Address};
@@ -209,12 +211,13 @@ fn faults() {
 fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("faults") => faults(),
+        Some("load") => load::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("crash") => {
             let p = Pool::new(32, false);
             let _lease = p.reserve(key(0, 1, 16)).unwrap();
             assert_eq!(p.used(), 16);
             std::process::exit(73)
         }
-        _ => panic!("expected faults or crash"),
+        _ => panic!("expected faults, crash or load"),
     }
 }
