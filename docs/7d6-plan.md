@@ -6,6 +6,11 @@ pilot. Only a new affirmative decision can open it. PostgreSQL retains
 authority over every read, SQL answer, write, transaction, WAL record and
 recovery operation. Serving pages belongs to a later 7e decision.
 
+**Outcome** · [The completed review](../experiments/process-shadow.md)
+rejected normal timing at depth 16. The endurance branch did not open.
+[Decision 0023](decisions/0023-process-admission.md) keeps 7d.5 closed.
+Remaining prerequisites are in the [backlog](../BACKLOG.md).
+
 ## Starting evidence and operating rules
 
 Read [AGENTS](../AGENTS.md), the [roadmap](../PLAN.md), [backlog](../BACKLOG.md)

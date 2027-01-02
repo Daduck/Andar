@@ -406,11 +406,12 @@ Any replacement still needs the [4g qualification criteria](experiments/scale-la
       Check coverage by width and reader. Require equal completed work before timing.
 - [x] 7d.4c–d · [Probe verified offsets and challenge source isolation](experiments/scheduled-shadow.md#postgresql-result).
       Reject SHARE after a tuple lock changed a frozen page.
-- [ ] [7d.6c](docs/7d6-plan.md) · Bind the publication epoch to an EXCLUSIVE holder. Abort pending
-      replies before release, backend death, hint writes or recovery.
-- [ ] 7d.6a–b · Prove synthetic interprocess lease cleanup on crash and peer loss.
-- [ ] 7d.6d–f · Reconcile integrated replay, qualify load and stability, then decide on 7d.5.
-- [ ] 7d.5 · Require a new approval under [0022](docs/decisions/0022-scheduled-admission.md)
+- [x] 7d.6a–b · [Reap suspended and failed peers](experiments/process-shadow.md#fault-result) and retire their mappings.
+- [x] 7d.6c · [Challenge source lifetime](experiments/process-shadow.md#postgresql-result) through rollback, termination and crash.
+- [x] 7d.6d–f · Reproduce [offline prefixes](experiments/process-shadow.md#integrated-result), reject the 10/15 load and close review.
+- [ ] Bind final admission to a top-level database transaction. Prove protection against hint writes and lost ownership.
+- [ ] Freeze a new arrival protocol. Qualify 15/15 before continuous reuse and the 5/15/60 minute stages.
+- [ ] 7d.5 · Require a new approval under [0023](docs/decisions/0023-process-admission.md)
       before any isolated live comparison.
 - [ ] 7e · Review the evidence for a frozen subset. Keep PostgreSQL authoritative
       unless a separate decision changes that boundary.
