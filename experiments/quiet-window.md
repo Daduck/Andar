@@ -121,3 +121,29 @@ evidence failure, budget violation or unstable validation. No old
 result contributes. A pass permits separate registration of a
 complete 7c.3 under [0016](../docs/decisions/0016-range-observer.md#after-the-stock-stop).
 Live 7d remains blocked.
+
+## Calibration and lock
+
+Four fresh boots at `0651989` completed all 96 members and 288
+receipts. Before the fourth launch an SSH activity inspection timed
+out. No VM started and no measured trial was replaced. The new
+600.118 s window passed with 3,504 samples, 188 ms maximum gap and
+10.303% peak interval CPU. Both reviewers agreed on its digest
+`6d9b31adc6c40681bf2c4f6e06749e5fd64821a8a314a48273f126111afca22a`.
+The original staged inputs were retained separately.
+
+| Boot | Schedule | Cold first pair drift | Cold maximum | Stream maximum | Cold first pair delta ms, scans 1–8 / 9–32 |
+|---|---|---:|---:|---:|---:|
+| 1 | A | 0.860% | 2.411% | 1.414% | +3.464 / +10.320 |
+| 2 | B | 0.485% | 1.629% | 1.781% | −5.977 / −1.964 |
+| 3 | B | 0.306% | 1.647% | 2.918% | +1.993 / −7.029 |
+| 4 | A | 2.268% | 3.199% | 4.599% | +6.692 / +29.888 |
+
+Deltas use the second member minus the first. All SQL checks passed.
+No cold pair failed in either arm. The registered worst first cold
+pair favors B, so freeze the two-second pause before validation.
+This selection cannot establish a causal mechanism or stability.
+The controller and ARM64 reproduced the canonical report SHA-256
+`76803e1f54a449650d612acc4e826b211076a9f19540084a7f3b7e2b71b9f09f`.
+The independent choice file binding all four reports has SHA-256
+`c9129b061383cdece6431a1101deb0821d323699704c9f847347b1fa18770989`.
