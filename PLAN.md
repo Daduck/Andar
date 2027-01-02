@@ -178,8 +178,11 @@ page across processes but missed the issue deadline at 16 producers.
 [7d.7](experiments/transaction-seal.md) passed 15 fresh short cells
 and two endurance stages. The hour trial filled the pool after 764 seconds.
 [7d.8](experiments/lane-pressure.md) isolated head-of-line blocking and
-reduced finite page verification time. Sustained coverage remains open.
-[Live admission](docs/decisions/0024-endurance-admission.md) still requires
+reduced finite page verification time.
+[7d.8b](experiments/reader-help.md#confirmation-result) covered a single
+reader pause but failed simultaneous release. The next offline study
+should distinguish scheduling gaps from reader service before a new design.
+[Live admission](docs/decisions/0025-reader-assistance.md) still requires
 database-owned protection of actual verified bytes and sustained coverage.
 Keep the [dashboard](docs/progress-website.md#research-dashboard)
 on one address and review its milestone text after each decision.

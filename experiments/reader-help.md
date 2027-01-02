@@ -146,3 +146,276 @@ context independently. Unresolved saturation blocks continuous use
 even on a statistical gain. Report both roles' cost separately. Retain
 the [remaining gates](../docs/7d8b-plan.md#6-qualification). No extension
 for noise and no second look at the holdouts.
+
+## Native references
+
+At `8f70b64` every role ran the [reference protocol](#local-reference-registration).
+Read each row only as local context. Rates below are median logical GB/s
+for 8 KiB / 64 MiB buffers. A comparison reads two equal buffers. A copy
+also writes its destination. Neither counts actual bus traffic. The queue
+instead constructs expected words while verifying a single atomic page.
+
+| Role | Sum | Fill | Contiguous copy | Page copy | Verify | Streaming verify Q1–Q3 |
+|---|---|---|---|---|---|---|
+| Controller | 95.36 / 39.54 | 117.23 / 43.30 | 212.00 / 22.85 | 221.26 / 24.78 | 120.12 / 29.87 | 29.65–33.42 |
+| Primary | 81.21 / 21.14 | 77.36 / 14.68 | 84.62 / 14.91 | 84.49 / 11.73 | 38.08 / 11.14 | 11.09–11.33 |
+| ARM64 | 169.04 / 56.13 | 96.35 / 78.86 | 123.48 / 66.58 | 122.02 / 64.47 | 57.38 / 56.92 | 56.66–57.16 |
+
+| Local role | Separate counters 1/2/4 (ns/op) | Shared 1/2/4 (ns/op) | Thread / process round trip (ns) | Calling thread cycles per round trip |
+|---|---|---|---|---|
+| Controller | 5.05 / 2.83 / 1.64 | 4.91 / 6.86 / 6.37 | 39.05 / 37.45 | 183 / 176 |
+| Primary | 4.82 / 2.52 / 2.33 | 4.45 / 12.05 / 14.79 | 90.59 / 86.70 | 362 / 347 |
+| ARM64 | 1.84 / 0.91 / 0.47 | 1.69 / 5.51 / 5.81 | 101.19 / 102.72 | Unavailable |
+
+Atomic times divide elapsed time by aggregate increments. Only the
+thread and process ping side and memory loops collect cycles on Windows.
+Streaming sum, fill, copy, page copy and verification consumed respectively
+0.119, 0.108, 0.205, 0.188 and 0.155 cycles/byte on the controller and
+0.189, 0.272, 0.268, 0.341 and 0.359 on the primary. No clock-rate
+conversion or ranking. Counter contention is measurable. Adjacent packed
+tickets may also share cache lines. These controls do not isolate that
+effect or establish a cause for any individual refusal.
+
+## Ownership and interruption
+
+Use the [original mapping](process-shadow.md) with no extra slots,
+no new unsafe code and the same trusted supervisor, handles and
+homogeneous ABI. Each finite descriptor has one publication in an
+unreused private generation. A fresh epoch, the configured profile
+and a start barrier bind the two roles. The legacy reference uses the
+existing rotating private heads and grouped check, with common event
+accounting and explicit refusal completion. The other paths compete
+for the exact READY or FULL value. Only a successful acquire/release
+CAS to the reader's claim tag permits progress. A losing reader skips
+the range. Acquire the producer's release before accessing any words.
+Check the descriptor identity, width and page tickets, then every
+byte, before any accepted range is returned. Return each exact owner
+ticket with release semantics. Roll back partial reservations before
+publishing FULL. Acknowledge even a refusal. Only the owner completes
+a claim with a release CAS to DONE. The next reader must observe DONE
+with acquire ordering before advancing its private stream head.
+
+Use one head per producer or per logical lane when there are more lanes.
+This preserves the existing split of a single producer over two lanes.
+There is no global completion order. Private, disjoint heads need no
+claim CAS on the legacy path. The observation after reservation is a
+sample. A ticket can be in transition between its ownership CAS and
+counter update. A 512-slot scan can fail without 512 simultaneous owners.
+No timestamp or counter grants permission to access a page.
+
+The supervisor parks ordinal zero at five producer and four reader
+boundaries. It kills the role or retires the generation before waking
+it. Identical and stale attachments, a missing acknowledgement, mixed
+profiles, last-word corruption, an out-of-range reference and late
+completion cannot produce a seal. Four simultaneous claimants have one
+winner for READY and FULL. Wrong, repeated and stale transitions fail.
+Private failure mappings are discarded only after reaping both roles.
+These tests passed on Windows and ARM64, including a forced collision
+on the original wrapped queue. The original process fault suite also
+ran on the primary. A helper may complete other streams, never a
+claimed range. Claim tags overlap numeric states in later laps of
+the original continuous protocol. They are confined to single-use
+descriptors. No claim about safe continuous reuse follows from these
+tests. A port would require separate lap and claimant identity.
+
+## Scale and pauses
+
+At `b947885` the rotating control completed all 17,408 pages and met
+arrival bounds at 100,000 ranges/s with four producers and each of
+1/2/4 readers. At 16 producers and two readers the highest tested
+passing rate was 20,000 ranges/s. At 100,000 all pages matched but
+p99 issue delay reached 1.246 ms. At 500,000 the same layout lost
+3,596 pages. Four producers and four readers lost none at 500,000
+but achieved 2.159 million pages/s against 4.25 million requested,
+with p99 lag of 3.862 ms. That is late work. None of these short
+observations establishes a sustainable maximum.
+
+The table reports pages refused with fixed claims / rotating help.
+Each cell covers a single development pair. The last columns refer
+to the helper at 8 ms. Recovery measures time from planned resumption
+until every range due before resumption has a completion or refusal.
+A low recovery value can coexist with large losses.
+
+| Paused writers / readers | 1 ms | 2 ms | 4 ms | 8 ms | Peak pages | Recovery µs |
+|---|---|---|---|---|---:|---:|
+| 1 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 99 | 134.4 |
+| 4 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 81 | 227.0 |
+| 16 / 0 | 0 / 0 | 0 / 0 | 0 / 9 | 260 / 362 | 512 | 372.1 |
+| 0 / 1 | 0 / 0 | 0 / 0 | 0 / 0 | 337 / 0 | 92 | 82.6 |
+| 0 / 2 | 0 / 0 | 0 / 0 | 192 / 150 | 831 / 871 | 512 | 197.6 |
+| 4 / 1 | 0 / 0 | 0 / 0 | 0 / 0 | 23 / 0 | 80 | 136.5 |
+| 16 / 2 | 0 / 0 | 0 / 0 | 60 / 0 | 604 / 494 | 512 | 661.3 |
+
+With zero releases 512 pages cover about 3.01 ms at the average
+170,000 pages/s. Seed 1201 schedules 166, 332, 680 and 1,360 pages
+in the four intervals. At 4 and 8 ms the pool cannot accept all on
+time if both readers are unavailable throughout. Pauses use absolute
+deadlines. Actual arrivals can be late, readers can finish current
+work and releases can overlap. Do not equate this calculation with
+observed losses. When only producers pause, the demand arrives later
+in a wave. There is no proof loss was physically inevitable.
+
+## Confirmation result
+
+At `c1ffb31` all 248 observations reconciled. A single functional
+smoke pair on the controller had one timing failure before the primary
+job. It was never a timing input. Two primary admission probes timed
+out before launch. The same inventory checks ran from verified copies
+of the probe scripts before the one qualifying job. No retries of
+measurements. Each arm offered 435,200 pages per holdout condition.
+
+| Condition | Legacy loss | Assisted loss | Assisted matches | Assisted peak | Trials with loss, assisted |
+|---|---:|---:|---:|---:|---:|
+| Normal | 0 | 0 | 435,200 | 140 | 0/25 |
+| One producer | 0 | 0 | 435,200 | 107 | 0/25 |
+| One reader | 8,569 | 0 | 435,200 | 105 | 0/25 |
+| All producers | 6,158 | 7,745 | 427,455 | 512 | 24/25 |
+
+Normal, single-producer and single-reader candidate gates passed.
+All 25 paused-reader controls lost pages. Recorded reader pauses
+lasted at least 7.754 ms. The two helpers matched 219,554 and
+215,646 pages normally and 190,228 and 244,972 during reader stalls.
+Each completed at least 41% in each such trial. This is observed
+balance, with no scheduler fairness guarantee. With all producers
+paused, 763 candidate requests were refused versus 612 in the control.
+
+| Signed improvement | A/A Q1 / median / Q3 | Five paired seed values | Q1 / median / Q3 |
+|---|---|---|---|
+| Normal p99 % | 1.22 / 2.02 / 4.35 | -1.32, 5.53, 2.88, -0.15, -3.56 | -1.32 / -0.15 / 2.88 |
+| Normal pages/s % | -0.058 / -0.043 / -0.024 | 0.023, 0.024, 0.064, 0.079, -0.024 | 0.023 / 0.024 / 0.064 |
+| Simultaneous pages saved per trial | -100 / -39 / 132 | 71.6, 47.6, -305, -12.8, -118.8 | -118.8 / -12.8 / 47.6 |
+
+Absolute total loss increased by 1,587 pages. The interval spans zero
+and fails the 132-page control band. The direction is inconclusive,
+and the capacity failure is decisive. Neither normal guardrail
+demonstrates a win. One normal p99 A/A swing reached 17.91%.
+No endurance port, fresh 15-cell campaign or 5/15/60 minute run.
+Keep the [original failure](transaction-seal.md#endurance-result)
+and [7d.5 block](../docs/decisions/0025-reader-assistance.md).
+
+### Cost and backlog
+
+Median within-trial quantiles in µs for the 25 normal helper observations
+include waiting between scheduled arrival and acknowledgement.
+
+| Interval | p50 | p95 | p99 | p99.9 |
+|---|---:|---:|---:|---:|
+| Issue lag | 19.3 | 268.0 | 311.8 | 334.8 |
+| Reservation | 0.2 | 1.9 | 2.5 | 3.1 |
+| Publication to claim | 0.2 | 1.0 | 3.8 | 27.1 |
+| Verification | 3.7 | 7.0 | 16.9 | 32.3 |
+| Release | 0.1 | 0.2 | 0.3 | 0.5 |
+| Scheduled completion | 41.6 | 285.4 | 330.4 | 368.9 |
+
+The normal median was 169,821 pages/s versus 169,769 in the control.
+One 2,048-range trial moved 142,606,336 payload bytes. Demand of
+1.393 GB/s is 12.5% of the primary streaming compare reference and
+3.7% of the hot reference. Verification intervals sum to a median
+8.081 ms per 102.4 ms schedule, about 0.079 core equivalents,
+including interruptions. This corresponds to 17.65 logical GB/s
+during these checks, about 46% of the hot 8 KiB reference. Mapping
+and verification have different locality and instructions. The
+corresponding release intervals total 0.257 ms. Producers fill scratch,
+read it back and store shared payload. The reader loads it once.
+This implies at least four logical byte touches, not a DRAM measurement.
+
+Windows producer and reader thread CPU medians were 343.75 and
+218.75 ms versus 375 and 218.75 ms. The counters include setup,
+spinning and the start barrier, with coarse timer resolution. They
+are not utilization fractions within the scheduled interval. Measured
+cycles per matched byte were 9.44 and 6.38 versus 9.34 and 6.38.
+The helper visited a median 23,104,139 heads and lost 873 CAS races.
+Normal arrival lag dominated the tail. The screen's reduced timestamp
+control also removed scan counting. Median paired p99 overhead was
+0.89%, with individual swings in both directions. No claim of zero
+overhead. Peak process-private commit plus one mapping was 10,335,232
+bytes on the primary confirmation. No ARM64 memory or cycle samples
+were inferred.
+
+For the simultaneous holdouts, 160 ranges covering 1,360 pages
+were due in the planned pause. The medians below use independent
+event timestamps relative to planned restart. Count a refusal only
+at the publication sample after partial rollback. The original
+dashboard briefly counted eventual failures at issue time. Offline
+reconstruction corrected 75 to 62 and 252 to 243. The decision uses
+full trials and is unchanged.
+
+| Elapsed µs | Issued | Published | Released | Refused |
+|---:|---:|---:|---:|---:|
+| 100 | 624 | 484 | 155 | 0 |
+| 200 | 1,223 | 866 | 438 | 62 |
+| 300 | 1,376 | 994 | 858 | 184 |
+| 400 | 1,420 | 1,003 | 1,003 | 243 |
+| 500 | 1,437 | 1,022 | 1,022 | 410 |
+
+Medians need not add. Ranges may still be copying or checking.
+At 200 µs median release demand to accept all issues by then from
+empty would be at least 711 pages, about 29.1 GB/s of payload.
+The observed 438 correspond to 17.94 GB/s across both readers.
+A request can still be mid-reservation, so the gap cannot be
+interpreted as a count of lost pages. Recovery including losses
+took a median 361 µs versus 357.2 µs. Treat the two workloads as
+unequal. The ledger brackets publication before the release store,
+claim after the successful CAS and completion after ticket return
+but before DONE. Preserve the full journal and up to eight neighbors
+either side of the first observed high occupancy and first failed
+issue. Overlapping intervals reveal no total order. No scheduler
+trace establishes whether a gap was preemption, spin or cache cost.
+
+## Reproduction and audit
+
+Use a clean detached tree and a fresh private destination for each
+capture. Run under the [host admission and serialization rules](../AGENTS.md).
+The approved primary captures and two-architecture controls used locked
+release examples, process isolation and managed household admission.
+The controller replayed both sets. ARM64 independently reproduced all
+579 primary observations and the holdout verdict. The 331 ARM64 trials
+are separate diagnostics. No raw timing comparison across workers.
+Transfers checked the pinned source, full SHA-256 and successful exit.
+The following prefixes identify private compressed journals, in order
+of capture. They are identifiers only. Verify full hashes before replay.
+
+| Revision | Series | Primary observations / prefix | ARM64 observations / prefix |
+|---|---|---|---|
+| `348763d` | Screen | 91 / `4c8a78f42be19749` | 91 / `67022f408310035a` |
+| `b947885` | Diagnostics | 185 / `b7e552d09a265428` | 185 / `afbdcfa2c222655c` |
+| `25c77f4` | Contention | 65 / `d0ffeabab0ebd2d0` | 65 / `351ab59b95e77723` |
+| `c1ffb31` | Confirmation | 248 / `fc654afdd247aa54` | Replay only |
+
+For exact historical capture use each listed revision, including
+`8f70b64` for the native references. The current reviewer also replays
+all series. The following commands show a new synthetic run with the
+current example. Run only the authorized series per role, one at a time.
+Do not place a private worker on CI. Do not mix capture with other tests.
+
+```sh
+cargo build --locked --release --example page_queue
+cargo test --locked --release --example page_queue
+python -m lab.handoff
+python -m lab.assist_fault
+python -m lab.local_reference runs/reference.gz --capture
+python -m lab.assist runs/screen.gz --capture
+python -m lab.assist runs/diagnostics.gz --diagnostics --capture
+python -m lab.assist runs/contention.gz --contention --capture
+python -m lab.assist runs/confirmation.gz --confirm --capture
+```
+
+For offline review omit all capture flags. A zero exit on a completed
+replay validates the ledger. Read the actual gates before deciding.
+The timeline command at `1af8e8b` adds an offline calculation only.
+ARM64 reproduced the corrected timeline and unchanged decision.
+
+```sh
+python -m lab.local_reference runs/reference.gz
+python -m lab.assist runs/screen.gz
+python -m lab.assist runs/diagnostics.gz --diagnostics
+python -m lab.assist runs/contention.gz --contention
+python -m lab.assist runs/confirmation.gz --confirm
+python -m lab.assist_result runs/confirmation.gz
+python -m lab.assist_result runs/confirmation.gz --timeline
+```
+
+Quarantine missing, incomplete or malformed files. Keep originals
+and record exclusions separately. Do not retry failed measurements.
+The review reports no hardware counter for disk or physical RAM.
+No database was attached.
