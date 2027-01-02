@@ -61,6 +61,18 @@ def routes(root):
         }:
             for step in d.ENDURANCE:
                 sections.remove(f"experiments/{step}/index.html")
+        elif shell in {
+            "07a94c82f9c4d240e32e11700997baf4b5b67ef22c40e30121666f58dd9cd615",
+            "6e381436fa77aac41e342bf11171e6ee5eb54517dadd6e6d4a8c232214a78d8e",
+            "70d9b958d9808218e4c44fe0834e8bdc07499217059393f5de8ab0a4d3ee4f4b",
+            "837fa368c0e374dfc9be4a77e809844ef6011f0945daddedb547e787a1f8d166",
+            "ec97d0fc071cdfeef17ea3fd9fc050365b4b1e3814049ef3aa4d938b347c6e79",
+            "eeb9ed441eff91f2aa2a56d18634e5492e299dfb8ecdb1db509e9bac92ac57f3",
+            "efdec1766a06ba4c57b14c691345dfa6cbbf845d8808d24059ed199342ca6534",
+            "f11cffcb02ba1ad7cf41d933d74719d1402d48a9b1f0edbfdb3d76c95bfba13b",
+        }:
+            # Reviewed endurance editions predate the finite pause controls.
+            sections.remove("experiments/7d.8/index.html")
         allowed.update(sections)
     allowed = {prefix+name for name in allowed} | {"index.html", "_headers"}
     for source in root.rglob("*"):
