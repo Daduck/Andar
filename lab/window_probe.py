@@ -10,21 +10,25 @@ from . import evidence as e, handoff, isolated, pressure, slot
 SCRIPT = e.ROOT/"bench/observer/window.sh"
 
 
-METHODS = ("sync", "worker", "lock", "rowlock", "lifetime", "overlap")
+METHODS = ("sync", "worker", "lock", "rowlock", "lifetime", "overlap", "seal")
 
 
 def capture(root, build, method):
     e.require(method in METHODS)
     script = SCRIPT if method in ("sync", "worker") else SCRIPT.with_name("window_lock.sh")
     program = script.read_text()
-    if method in ("lifetime", "overlap"):
+    if method in ("lifetime", "overlap", "seal"):
         prefix, marker, _ = program.partition('tests="plain frozen"')
         e.require(marker)
-        program = prefix + SCRIPT.with_name("lifetime.sh").read_text()
+        name = "transaction_seal.sh" if method == "seal" else "lifetime.sh"
+        program = prefix + SCRIPT.with_name(name).read_text()
     with slot.exclusive():
         isolated.prepare(root)
         e.require(0 < build.stat().st_size <= 256 << 20)
         payload = build.read_bytes()
+        if method == "seal":
+            e.require(hashlib.sha256(payload).hexdigest() ==
+                      "f1f0476af015a3a937a7afc3ae8acb7b82be660080d9cc2fa0f280635f1f4475", "stock build")
         (root/"build.sha256").write_text(hashlib.sha256(payload).hexdigest())
         program = "method="+method+"\n"+program
         if method == "overlap":
