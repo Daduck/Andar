@@ -398,8 +398,8 @@ Any replacement still needs the [4g qualification criteria](experiments/scale-la
       and record the [live decision](docs/decisions/0020-shadow-admission.md).
 - [x] 7d · [Replay preallocated page copies](experiments/forwarding.md#independent-release-result)
       and terminal outcomes offline. Test ordering, loss, stalls and rollback.
-- [ ] 7d · Check concurrent ownership and cancellation offline. Bound
-      pending metadata separately and reject silent loss under load.
+- [ ] 7d.1 · [Verify concurrent ownership](experiments/concurrent-shadow.md) and cancellation offline.
+- [ ] 7d.2 · Bound pending metadata, freeze the capacity choice and check loss under load.
 - [ ] 7d · Demonstrate verified copy points and enforceable publication
       boundaries. Review before any isolated [live comparison](experiments/forwarding.md).
 - [ ] 7e · Review the evidence for a frozen subset. Keep PostgreSQL authoritative

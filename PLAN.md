@@ -82,7 +82,8 @@ and next check here when evidence changes.
 | Storage | 7c.2b | Verified | Both holdouts passed. Worst required drift was 3.502% |
 | Storage | 7c.3 | Verified | All eight SQL cost checks passed. Six medians showed extra cost |
 | Storage | 7d offline | Verified | Independent release passed a single-owner replay. Live coverage is unknown |
-| Storage | 7d concurrency | Planned | Replay overlapping completions and cancellation under the same payload cap offline |
+| Storage | 7d.1 | Active | Check ownership, cancellation and reuse under overlap offline |
+| Storage | 7d.2 | Planned | Measure queue capacity, coverage and service with independent release |
 | Storage | 7d live / 7e | Blocked | No verified live copy and generation boundary. PostgreSQL supplies all answers |
 | Platform | E1–3 | Verified | Local recovery and private pool |
 | Platform | E4–5 | Verified | Bounded search and replication |
