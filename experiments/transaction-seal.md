@@ -1,0 +1,59 @@
+# 7d.7 - Arrival qualification and transaction-owned decisions
+
+## Registration
+
+Start at `a05bce3` after [0023](../docs/decisions/0023-process-admission.md).
+The [earlier diagnostic](process-shadow.md#pacing-diagnostic) does not
+qualify the new driver. No live page transfer, read substitution, pilot
+guest or production database. Use the same three approved roles and
+preserve activity checks, private evidence and the existing dashboard.
+
+### Fresh arrivals
+
+Test whether one sleep ending 300 us before each deadline when possible
+can meet the [original normal bounds](process-shadow.md#bounded-measurement).
+Keep absolute deadlines, 4 MiB payload, two processes, two reader lanes,
+20,000 ranges/s, 2,048 offers per cell, 1/4/16 producers. At each depth
+warm both variants, run two identical spinning controls (seed 900), then
+five alternating pairs against spinning IPC, reference first on odd
+seeds 1101 through 1105. No tuning after capture. The old width formula
+repeats every 16 seeds. Use Gray order for the 16 groups in each 256
+offer block and rotate by the block number for the new seeds only.
+Check independence against all prior orders and balance by producer
+and width. Every cell must still offer 17,408 pages.
+
+The paced candidate must pass all 15 cells, with no losses, issue p99
+at most 1 ms and all work complete within 5 ms after the last scheduled
+arrival. Separate reserve and reader delay from issue. Keep reference
+failures. Only compare matched work under the original A/A and paired
+rules, using achieved rate and scheduled p99. Qualification is distinct
+from a speed claim. Keep the 60 second child, 20 minute job, 256 MiB
+journal and 512 MiB commit limits. Replay independently on the controller
+and ARM64. Do not compare raw timing across machines.
+
+### Source control
+
+Test a one-page, frozen, synthetic heap on the pinned stock PostgreSQL
+19.0 build from [7d.6](process-shadow.md#reproduction). Use the same
+network-disabled disposable container, two CPUs, 512 MiB and 900 seconds.
+Compare a queued reader and writer under ACCESS EXCLUSIVE with the
+prior EXCLUSIVE observations. Move the final metadata decision inside
+the transaction. Bind an issued identity to a specific transaction,
+backend, relation, physical locator, boot and publication. Require a
+complete verified prefix and a matching terminal outcome. Only a
+committed receipt can survive. Test lock loss, aborted and committed
+subtransactions, stale replay, changed sources, malformed results,
+cancellation, hard exit, recovery and duplicates. Include an
+owner-side mutation challenge. Any unguarded mutation, ambiguous
+reply or stale admission blocks live use. Test SQL metadata only.
+
+### Reuse and endurance
+
+Require normal qualification and separately tested bounded continuous
+reuse before starting a five-minute stage. Advance through 15 and 60
+minutes only on success. Keep the [registered endurance limits](process-shadow.md#bounded-measurement)
+including continuous deadlines, per-window checks and memory growth.
+Stop on the first failure. Never restart a failed stage to replace its
+result. A short proof of wrapping cannot qualify endurance.
+Publish a new decision with remaining prerequisites and update the
+[roadmap](../PLAN.md), [backlog](../BACKLOG.md) and permanent dashboard.
