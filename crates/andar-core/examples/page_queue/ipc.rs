@@ -55,6 +55,25 @@ struct Arena {
 const META: usize = size_of::<Arena>() - SIZE * PAGE;
 const _: () = assert!(META <= 1 << 20 && size_of::<A>() == 8);
 
+// The ticket stays owned until every comparison has completed. Each
+// accumulator is monotone: no mismatching bit can be cancelled later.
+fn different<const N: usize>(page: &[A; WORDS], header: u64, fill: u64) -> bool {
+    let mut diff = [0u64; N];
+    diff[0] = page[0].load(Relaxed) ^ header;
+    diff[1] = page[1].load(Relaxed) ^ fill;
+    let (groups, tail) = page[2..].as_chunks::<N>();
+    for group in groups {
+        for k in 0..N {
+            diff[k] |= group[k].load(Relaxed) ^ fill;
+        }
+    }
+    let mut bits = diff.into_iter().fold(0, |a, b| a | b);
+    for word in tail {
+        bits |= word.load(Relaxed) ^ fill;
+    }
+    bits != 0
+}
+
 struct Run<'a> {
     mem: &'a Arena,
     epoch: u64,
@@ -302,11 +321,12 @@ impl Run<'_> {
         if self.mode == "stalled" {
             self.wait(|| m.finished.0.load(Acquire) == self.depth as u64);
         }
-        let rotate = matches!(self.fault, "rotate" | "rotate-hold") && self.depth > 1;
+        let policy = self.fault.strip_suffix("-hold").unwrap_or(self.fault);
+        let rotate = matches!(policy, "rotate" | "eight" | "sixteen") && self.depth > 1;
         let mut heads: [usize; 8] = std::array::from_fn(|j| lane + 2 * j);
         let mut cursor = 0;
         for ordinal in (lane..self.count).step_by(self.lanes) {
-            if ordinal == CUT && matches!(self.fault, "hold" | "rotate-hold") {
+            if ordinal == CUT && (self.fault == "hold" || self.fault.ends_with("-hold")) {
                 self.wait(|| now() >= RESUME);
             }
             let i = if rotate {
@@ -359,6 +379,19 @@ impl Run<'_> {
                 assert_eq!(m.owners[p].load(Relaxed), i as u64 + 1);
                 *slot = p;
                 let fill = u64::from_le_bytes([(j + 17 * id + i) as u8; 8]);
+                if matches!(policy, "eight" | "sixteen") {
+                    let page = &m.data[p];
+                    let header = (i * 256 + id) as u64;
+                    let mismatch = if policy == "eight" {
+                        different::<8>(page, header, fill)
+                    } else {
+                        different::<16>(page, header, fill)
+                    };
+                    if mismatch {
+                        std::process::exit(77)
+                    }
+                    continue;
+                }
                 for (k, word) in m.data[p].iter().enumerate() {
                     let want = match k {
                         0 => (i * 256 + id) as u64,
@@ -541,7 +574,15 @@ pub(super) fn run(args: &[String]) {
             }
             if matches!(
                 rest[0].as_str(),
-                "rotate" | "rotate-hold" | "hold" | "pace-one" | "pace-all"
+                "rotate"
+                    | "rotate-hold"
+                    | "hold"
+                    | "pace-one"
+                    | "pace-all"
+                    | "eight"
+                    | "eight-hold"
+                    | "sixteen"
+                    | "sixteen-hold"
             ) {
                 assert!(
                     records == 0 && lanes == 2 && matches!(depth, 1 | 16) && gap == 50 && mode == 0
@@ -579,5 +620,24 @@ pub(super) fn run(args: &[String]) {
             load::sample_rss();
         }
         _ => refuse(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checks_every_word_including_tail_and_header() {
+        let page: [A; WORDS] = std::array::from_fn(|_| A::new(73));
+        page[0].store(42, Relaxed);
+        for check in [different::<8>, different::<16>] {
+            assert!(!check(&page, 42, 73));
+            for word in &page {
+                word.fetch_xor(1 << 63, Relaxed);
+                assert!(check(&page, 42, 73));
+                word.fetch_xor(1 << 63, Relaxed);
+            }
+        }
     }
 }

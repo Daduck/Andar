@@ -27,12 +27,19 @@ def schedule():
                     yield kind, depth, 2, 50, seed, "steady", policy
 
 
+def grouped():
+    for other in ("eight", "sixteen"):
+        for case in schedule():
+            if case[0] != "observer":
+                yield (*case[:-1], "rotate" if case[-1] == "pace" else other)
+
+
 def hooks(case):
     kind, *_, policy = case
     writer = {"one": "pace-one", "all": "pace-all"}.get(kind, "pace")
     if kind == "reader":
-        return writer, "rotate-hold" if policy == "rotate" else "hold"
-    return writer, "rotate" if policy == "rotate" else "pace"
+        return writer, "hold" if policy == "pace" else policy+"-hold"
+    return writer, "pace" if policy == "light" else policy
 
 
 def trace(case, text):
@@ -54,7 +61,7 @@ def trace(case, text):
     even = [i for i in reads if i%2 == 0]
     if kind == "reader":
         e.require(len(even) > CUT//2 and reads[even[CUT//2]][0] >= RESUME, "early reader")
-    if policy != "rotate":
+    if policy in ("pace", "light"):
         e.require(even == sorted(even) and
                   (odd := [i for i in reads if i%2]) == sorted(odd), "reordered reference")
     # sent precedes release publication. got follows acquire. Across this
@@ -69,11 +76,11 @@ def trace(case, text):
                 service_total=sum(done-got for got, done in reads.values()))
 
 
-def study(path, capture=False):
+def study(path, capture=False, *, groups=False):
     e.require(not capture or os.name == "nt")
     rows = []
     with gzip.open(path, "xt" if capture else "rt", encoding="ascii") as journal:
-        for case in schedule():
+        for case in grouped() if groups else schedule():
             if capture:
                 text, memory = handoff.capture(case, hooks=hooks(case))
                 journal.write(e.encode([case, text, memory])+"\n")
@@ -93,5 +100,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("journal", type=Path)
     cli.add_argument("--capture", action="store_true")
+    cli.add_argument("--groups", action="store_true")
     args = cli.parse_args()
-    print(e.encode(study(args.journal, args.capture)))
+    print(e.encode(study(args.journal, args.capture, groups=args.groups)))

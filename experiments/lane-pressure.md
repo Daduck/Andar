@@ -46,3 +46,28 @@ short job budgets as [7d.7](transaction-seal.md#fresh-arrivals).
 A second diagnostic may refine selection using the same paired design.
 Keep measurements separate. Do not change the continuous path or
 promote the diagnostic without fresh qualification.
+
+## First control and next hypothesis
+
+At `a42ec0a` rotating eliminated the one-producer misses, but every
+simultaneous release still filled the pool. At depth 16 on ordinary
+arrivals the median effective rate during reader service was 5.875 GB/s
+for rotation. This sums individual reader service intervals, excluding
+waiting. A reader must handle about 0.696 GB/s on average. A simultaneous
+8 ms gap can leave 160 scheduled arrivals (1,360 pages on average).
+Even if all slots are free, readers must release about 848 pages before
+all of that work can enter. Speed during the burst matters.
+
+Keep the writer unchanged. Compare the rotating reader with the same
+reader checking a page in groups of eight or sixteen words. Test both
+against the original word loop. Preserve atomic loads and exact equality
+by OR-ing every differing bit, including both header words. Check
+deliberate corruption. No sampling or checksum shortcut. Use the same
+depths, seed order, budgets, two identical reference controls, warmups,
+normal and three pause workloads. Pair each implementation separately
+against rotation. Rank by total reader service time for equal verified
+bytes at both normal depths. Require inclusive paired Q1 above 5%, A/A
+service drift within 5%, no ordinary misses or new single-producer
+misses. Keep failed observations. Report scheduled p99, throughput and
+the simultaneous-release controls separately. Any qualification claim
+still requires the full continuous protocol.
