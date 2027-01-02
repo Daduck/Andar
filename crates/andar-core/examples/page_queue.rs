@@ -1,4 +1,7 @@
 //! Offline only. No relation files or database handles.
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+#[path = "page_queue/ipc.rs"]
+mod ipc;
 #[path = "page_queue/load.rs"]
 mod load;
 #[path = "page_queue/pool.rs"]
@@ -213,6 +216,8 @@ fn faults() {
 fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("faults") => faults(),
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+        Some("ipc") => ipc::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("scheduled") => scheduled::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("load") => load::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("crash") => {

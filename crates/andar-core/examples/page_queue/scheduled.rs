@@ -12,7 +12,7 @@ use std::{
 
 const COUNT: usize = 2048;
 
-fn owner(i: usize, depth: usize, mode: &str) -> usize {
+pub(super) fn owner(i: usize, depth: usize, mode: &str) -> usize {
     if mode == "skew" {
         if i.is_multiple_of(4) {
             (i / 4) % depth
@@ -33,7 +33,7 @@ pub(super) fn run(args: &[String]) {
     let gap = gap.parse::<u64>().unwrap();
     let seed = seed.parse::<usize>().unwrap();
     assert!(matches!(depth, 1 | 4 | 16) && matches!(lanes, 1 | 2 | 4));
-    assert!(matches!(gap, 2 | 10 | 50 | 200) && (900..=905).contains(&seed));
+    assert!(matches!(gap, 2 | 10 | 50 | 200) && matches!(seed,900..=905|1001..=1005));
     assert!(matches!(
         mode.as_str(),
         "steady" | "burst" | "skew" | "slow" | "periodic" | "stalled"

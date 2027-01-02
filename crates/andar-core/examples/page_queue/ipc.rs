@@ -1,0 +1,387 @@
+//! Offline process experiment only. Each run has exactly two role processes.
+//! An independent supervisor owns their handles and decides whether to seal.
+#[path = "map.rs"]
+mod map;
+use super::{load, scheduled::owner};
+use andar_core::PAGE;
+use std::{
+    fs::OpenOptions,
+    io::Write,
+    sync::atomic::{AtomicU64 as A, Ordering::*},
+    thread,
+    time::Duration,
+};
+
+const COUNT: usize = 2048;
+const SIZE: usize = 512;
+const WORDS: usize = PAGE / 8;
+const READY: u64 = 1;
+const FULL: u64 = 2;
+const DONE: u64 = 3;
+const CLOSED: u64 = 1 << 63;
+const SEALED: u64 = 1 << 62;
+#[repr(C, align(128))]
+struct Line(A);
+#[repr(C, align(128))]
+struct Offer {
+    state: A,
+    epoch: A,
+    seq: A,
+    writer: A,
+    width: A,
+    pages: [A; 16],
+}
+#[repr(C)]
+struct Arena {
+    epoch: Line,
+    gate: Line,
+    arrivals: Line,
+    start: Line,
+    finished: Line,
+    used: Line,
+    peak: Line,
+    config: [A; 6],
+    owners: [A; SIZE],
+    entries: [Offer; COUNT],
+    data: [[A; WORDS]; SIZE],
+}
+const META: usize = size_of::<Arena>() - SIZE * PAGE;
+const _: () = assert!(META <= 1 << 20 && size_of::<A>() == 8);
+
+struct Run<'a> {
+    mem: &'a Arena,
+    epoch: u64,
+    depth: usize,
+    lanes: usize,
+    gap: u64,
+    seed: usize,
+    mode: &'a str,
+    light: bool,
+    fault: &'a str,
+}
+impl Run<'_> {
+    fn wait(&self, ready: impl Fn() -> bool) {
+        while !ready() {
+            if self.mem.gate.0.load(Acquire) & CLOSED != 0 {
+                std::process::exit(76)
+            }
+            std::hint::spin_loop();
+        }
+    }
+    fn start(&self) -> impl Fn() -> u64 + use<> {
+        let m = self.mem;
+        if m.arrivals.0.fetch_add(1, AcqRel) + 1 == (self.depth + self.lanes) as u64 {
+            m.start.0.store(map::now() + 10_000_000, Release);
+        }
+        self.wait(|| m.start.0.load(Acquire) != 0);
+        let at = m.start.0.load(Acquire);
+        self.wait(|| map::now() >= at);
+        move || map::now() - at
+    }
+    fn width(&self, i: usize) -> usize {
+        1 + (i * 5 + (i / 16) * (2 * self.seed + 1) + self.seed) % 16
+    }
+    fn pause(&self, i: usize, phase: &str) {
+        if i == 0 && self.fault == phase {
+            // Fault runs only. The supervisor kills us or resumes a delayed peer.
+            println!("park {phase}");
+            std::io::stdout().flush().unwrap();
+            let mut line = String::new();
+            if std::io::stdin().read_line(&mut line).unwrap() == 0
+                || self.mem.gate.0.load(Acquire) & CLOSED != 0
+            {
+                std::process::exit(76)
+            }
+        }
+    }
+    fn release(&self, i: usize, pages: &[usize]) {
+        for &p in pages {
+            // Decrement before making this page visible to a new claimant.
+            assert!(self.mem.used.0.fetch_sub(1, Relaxed) > 0);
+            self.mem.owners[p]
+                .compare_exchange(i as u64 + 1, 0, Release, Relaxed)
+                .unwrap();
+        }
+    }
+    fn produce(&self, id: usize) -> String {
+        let m = self.mem;
+        let mut src = vec![0; 16 * PAGE];
+        let schedule: Vec<_> = (0..COUNT)
+            .filter(|&i| owner(i, self.depth, self.mode) == id)
+            .map(|i| {
+                let slot = if self.mode == "burst" { i - i % 32 } else { i };
+                (i, slot as u64 * self.gap * 1000, self.width(i))
+            })
+            .collect();
+        let mut rows = Vec::with_capacity(schedule.len());
+        let now = self.start();
+        for (i, due, n) in schedule {
+            let bytes = &mut src[..n * PAGE];
+            load::pattern(bytes, id, i);
+            self.wait(|| now() >= due);
+            self.pause(i, "before");
+            let issue = now();
+            let mut pages = [0; 16];
+            let (mut got, mut seen) = (0, 0);
+            let e = &m.entries[i];
+            assert_eq!(e.state.load(Relaxed), 0);
+            while got < n && seen < SIZE {
+                let p = (i * 17 + seen) % SIZE;
+                seen += 1;
+                if m.owners[p]
+                    .compare_exchange(0, i as u64 + 1, Acquire, Relaxed)
+                    .is_ok()
+                {
+                    pages[got] = p;
+                    got += 1;
+                    let current = m.used.0.fetch_add(1, Relaxed) + 1;
+                    m.peak.0.fetch_max(current, Relaxed);
+                }
+            }
+            let held = if self.light { 0 } else { now() };
+            let used = m.used.0.load(Relaxed);
+            let ok = got == n;
+            if ok {
+                self.pause(i, "reserved");
+                e.epoch.store(self.epoch, Relaxed);
+                e.seq.store(i as u64, Relaxed);
+                e.writer.store(id as u64, Relaxed);
+                e.width.store(n as u64, Relaxed);
+                for (j, &p) in pages[..n].iter().enumerate() {
+                    e.pages[j].store(p as u64, Relaxed);
+                    for (k, chunk) in bytes[j * PAGE..(j + 1) * PAGE]
+                        .as_chunks::<8>()
+                        .0
+                        .iter()
+                        .enumerate()
+                    {
+                        m.data[p][k].store(u64::from_le_bytes(*chunk), Relaxed);
+                        if j == 0 && k == WORDS / 2 {
+                            self.pause(i, "copy")
+                        }
+                    }
+                }
+                if i == 0 && self.fault == "corrupt" {
+                    m.data[pages[0]][WORDS - 1].fetch_xor(1, Relaxed);
+                }
+                self.pause(i, "copied");
+            } else {
+                self.release(i, &pages[..got]);
+            }
+            let sent = now();
+            e.state.store(if ok { READY } else { FULL }, Release);
+            self.pause(i, "published");
+            rows.push((
+                i,
+                due,
+                n,
+                issue,
+                held,
+                sent,
+                ok as u8,
+                used,
+                seen,
+                seen - got,
+            ));
+        }
+        let finish = now();
+        m.finished.0.fetch_add(1, AcqRel);
+        let (cpu, cycles) = load::cpu_ticks();
+        let mut out = format!("producer {id} {finish} {cpu} {cycles}\n");
+        for (i, due, n, issue, held, sent, ok, used, seen, failed) in rows {
+            use std::fmt::Write;
+            writeln!(
+                out,
+                "offer {i} {due} {n} {issue} {held} {sent} {ok} {used} {seen} {failed} 0"
+            )
+            .unwrap();
+        }
+        out
+    }
+    fn consume(&self, lane: usize) -> String {
+        let m = self.mem;
+        let mut rows = Vec::with_capacity(COUNT / self.lanes);
+        let now = self.start();
+        if self.mode == "stalled" {
+            self.wait(|| m.finished.0.load(Acquire) == self.depth as u64);
+        }
+        for i in (lane..COUNT).step_by(self.lanes) {
+            let e = &m.entries[i];
+            self.wait(|| e.state.load(Acquire) != 0);
+            if e.state.load(Acquire) == FULL {
+                continue;
+            }
+            let got = now();
+            self.pause(i, "reading");
+            if self.mode == "slow" {
+                thread::sleep(Duration::from_micros(100));
+            }
+            if self.mode == "periodic" && (i / self.lanes + 1).is_multiple_of(128) {
+                thread::sleep(Duration::from_millis(2));
+            }
+            let id = owner(i, self.depth, self.mode);
+            let n = self.width(i);
+            assert_eq!(e.epoch.load(Relaxed), self.epoch);
+            assert_eq!(e.seq.load(Relaxed), i as u64);
+            assert_eq!(e.writer.load(Relaxed), id as u64);
+            assert_eq!(e.width.load(Relaxed), n as u64);
+            let mut pages = [0; 16];
+            for (j, slot) in pages[..n].iter_mut().enumerate() {
+                let p = e.pages[j].load(Relaxed) as usize;
+                assert_eq!(m.owners[p].load(Relaxed), i as u64 + 1);
+                *slot = p;
+                let fill = u64::from_le_bytes([(j + 17 * id + i) as u8; 8]);
+                for (k, word) in m.data[p].iter().enumerate() {
+                    let want = if k == 0 { (i * 256 + id) as u64 } else { fill };
+                    if word.load(Relaxed) != want {
+                        std::process::exit(77)
+                    }
+                    if j == 0 && k == WORDS / 2 {
+                        self.pause(i, "compare")
+                    }
+                }
+            }
+            self.pause(i, "release");
+            self.release(i, &pages[..n]);
+            e.state
+                .compare_exchange(READY, DONE, Release, Relaxed)
+                .unwrap();
+            rows.push((i, got, now()));
+        }
+        let (cpu, cycles) = load::cpu_ticks();
+        let mut out = format!("consumer {lane} {cpu} {cycles}\n");
+        for (i, got, done) in rows {
+            use std::fmt::Write;
+            writeln!(out, "match {i} {got} {done}").unwrap();
+        }
+        out
+    }
+}
+
+fn refuse() -> ! {
+    std::process::exit(76)
+}
+pub(super) fn run(args: &[String]) {
+    let [path, epoch, action, rest @ ..] = args else {
+        panic!("mapping epoch action")
+    };
+    let epoch = epoch.parse::<u64>().unwrap();
+    assert!(epoch > 0);
+    let init = action == "init";
+    let Ok(file) = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(init)
+        .open(path)
+    else {
+        refuse()
+    };
+    if init {
+        file.set_len(size_of::<Arena>() as u64).unwrap();
+    }
+    let m = map::open(&file);
+    if init {
+        assert_eq!(rest.len(), 6);
+        for (slot, value) in m.config.iter().zip(rest) {
+            slot.store(value.parse().unwrap(), Relaxed);
+        }
+        // Populate before children start. No application I/O during copy.
+        for page in &m.data {
+            for word in page {
+                word.store(0, Relaxed);
+            }
+        }
+        m.epoch.0.store(epoch, Release);
+        println!("{}", size_of::<Arena>());
+        return;
+    }
+    if m.epoch.0.load(Acquire) != epoch {
+        refuse()
+    }
+    let gate = &m.gate.0;
+    match action.as_str() {
+        "retire" => {
+            if gate.fetch_or(CLOSED, AcqRel) & SEALED != 0 {
+                refuse()
+            }
+            let held = m.owners.iter().filter(|v| v.load(Acquire) != 0).count();
+            let ready = m
+                .entries
+                .iter()
+                .filter(|e| e.state.load(Acquire) == READY)
+                .count();
+            println!("{held} {ready}");
+        }
+        "seal" | "park-seal" => {
+            if action == "park-seal" {
+                println!("park coordinator");
+                std::io::stdout().flush().unwrap();
+                thread::park();
+                refuse();
+            }
+            if gate.load(Acquire) != 15
+                || m.used.0.load(Acquire) != 0
+                || m.owners.iter().any(|o| o.load(Acquire) != 0)
+                || m.entries
+                    .iter()
+                    .any(|e| !matches!(e.state.load(Acquire), DONE | FULL))
+                || gate.compare_exchange(15, SEALED, AcqRel, Acquire).is_err()
+            {
+                refuse()
+            }
+            println!(
+                "pool {} {} {}",
+                m.peak.0.load(Acquire),
+                META - size_of::<[Offer; COUNT]>(),
+                size_of::<[Offer; COUNT]>()
+            );
+        }
+        "writer" | "reader" => {
+            let writing = action == "writer";
+            let bit = if writing { 1 } else { 2 };
+            if gate
+                .try_update(AcqRel, Acquire, |v| {
+                    (v & (SEALED | CLOSED | bit) == 0).then_some(v | bit)
+                })
+                .is_err()
+            {
+                refuse()
+            }
+            let [depth, lanes, gap, seed, mode, light] =
+                std::array::from_fn(|i| m.config[i].load(Relaxed) as usize);
+            assert!(
+                matches!(depth, 1 | 4 | 16)
+                    && matches!(lanes, 1 | 2 | 4)
+                    && matches!(gap, 2 | 10 | 50 | 200)
+            );
+            assert!(matches!(seed,900..=905|1001..=1005) && light <= 1);
+            let r = Run {
+                mem: m,
+                epoch,
+                depth,
+                lanes,
+                gap: gap as u64,
+                seed,
+                mode: ["steady", "burst", "skew", "slow", "periodic", "stalled"][mode],
+                light: light == 1,
+                fault: &rest[0],
+            };
+            thread::scope(|s| {
+                let jobs: Vec<_> = (0..if writing { depth } else { lanes })
+                    .map(|i| {
+                        let r = &r;
+                        s.spawn(move || if writing { r.produce(i) } else { r.consume(i) })
+                    })
+                    .collect();
+                for job in jobs {
+                    print!("{}", job.join().unwrap());
+                }
+            });
+            if gate.fetch_or(bit << 2, AcqRel) & CLOSED != 0 {
+                refuse()
+            }
+            load::sample_rss();
+        }
+        _ => refuse(),
+    }
+}
