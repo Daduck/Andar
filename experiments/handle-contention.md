@@ -111,3 +111,31 @@ registration above. One sweep per host, 180 seconds maximum each,
 only in spare capacity. Stop on lost supervision, timeout or mismatch.
 Record process CPU separately from request times. This diagnostic
 cannot change the default.
+
+## Assignment result
+
+At `480da91`, build the same example as above. Replace
+`--contention` with `--schedule` on the binary, or use
+`python -m lab.contention runs/assignment --schedule --capture`
+and repeat without `--capture` for offline verification. Use a fresh
+directory for each host. Both sweeps replayed exactly. The Windows
+run used below-normal priority on the controller. No cross-host
+comparison of absolute timing or CPU cost.
+
+| Host | A/A p50 | p50 | p95 | p99 | p99 Q1 to Q3 | Throughput | Sweep CPU s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Windows | -4.47 | -5.40 | -17.68 | -10.19 | -43.04 to +15.48 | -3.23 | 9.188 |
+| ARM64 macOS | +0.79 | -0.16 | -4.17 | -19.15 | -23.17 to -16.53 | -0.73 | 7.304 |
+
+Timing changes are percent. Positive favors chunks. The Windows
+primary interval crossed zero. The ARM64 primary interval was wholly
+negative. Both failed the p99 loss veto. Retain the striped reference
+and unchanged handle defaults. The new windows cannot isolate the
+effect of length relative to an earlier run.
+
+Raw SHA-256, Windows then ARM64
+
+```text
+04b215f35f20dd5e4a465a4fadca5b05025921b9747cec72de1210d307ee0c00
+101c1ee05c9c67ddbc9b8f348691fc61db72beb7f4f4374dc33796752b970d38
+```
