@@ -46,7 +46,9 @@ Follow the [operator guide](docs/private-dashboard.md) and
       with a separate identity on 2027-01-02.
 - [x] Exercise a full collector and writer outage, recovery and static rollback.
       Check anonymous access independently from another host.
-- [ ] Reconcile the stale archive receipt from an authenticated second device.
+- [x] Reconcile the [stale archive receipt](docs/private-dashboard.md#owner-outage-verification)
+      from an authenticated second device.
+- [ ] Match two consecutive fresh owner receipts after the interrupted watch.
 
 ## Verified locally
 

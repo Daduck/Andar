@@ -45,7 +45,7 @@ diagnosis. E3 added a separate ARM64 worker.
 | E5 · Sustained experiments | Compare fixed, random and adaptive choices at equal effort on one host. | Calibrate duration, run independent searches with recovery, track costs, uncertainty, negative results and progress over time in the monitor. |
 | E6 · Sustained two-host experiments | Distribute distinct work and reproduce the same controls independently. | Measure a matched solo control and at least six hours of [two-host availability](experiments/protection-study.md), including recovery tests outside the window. |
 | E7 · Physical scaling | Measure the marginal return on a third worker. | [Verified three six-hour windows](experiments/scale-results.md) and six matched orders. Use three workers for a long queue and two for these fixed short batches. |
-| E8 · Research dashboard | Can the results outlive the controller? | [Private editions](docs/decisions/0017-private-dashboard.md), independent history and verified fleet signals. |
+| E8 · Research dashboard | Can the results outlive the controller? | [Private editions](docs/decisions/0017-private-dashboard.md) preserved [authenticated archive access](docs/private-dashboard.md#owner-outage-verification) while both collection and publication were stopped. |
 
 [E4 and 4c](experiments/local-results.md) run on a single physical
 computer. A deterministic sweep and a bounded adaptive search selected
@@ -87,8 +87,8 @@ and next check here when evidence changes.
 | Platform | E4–5 | Verified | Bounded search and replication |
 | Platform | E6 | Verified | Sustained campaigns |
 | Platform | E7 | Verified | Three physical machines |
-| Platform | E8 | Active | Permanent overview, protected archive and three-host reporting |
-| Platform | E8.1 | Active | Recovery and rollback verified. Check signed-in archive during outage |
+| Platform | E8 | Verified | Permanent overview, protected archive and three-host reporting |
+| Platform | E8.1 | Active | Archive verified during outage. Match two signed-in recovery samples |
 
 ## Storage research
 
@@ -111,7 +111,7 @@ and next check here when evidence changes.
 | 6b.1 · Online admission | Can recent history avoid last-pass writes? | [The fixed mix](experiments/adaptive-tiers.md#simulation-result) rejected the rule. [Five file budgets](experiments/adaptive-files.md#results) verified the extra writes. |
 | 7a · Frozen pages | Can v1 preserve an exported subset? | [Verified two synthetic fixtures](experiments/frozen-results.md). Keep PostgreSQL authoritative. |
 | 7b · Observed reads | Can the lab account for every relevant block? | [Complete on the fixture](experiments/observer-results.md). Replayed 22,320 page completions. [Larger scans](experiments/observer-widths.md) passed coverage with 16 MiB. The [guest stock control](experiments/observer-guest-results.md) failed timing qualification. |
-| 7c–e · PostgreSQL integration | Can a bounded subset be observed and served correctly? | The [local rehearsal](experiments/forward-units.md#rehearsal-result) and [offline segment check](experiments/forwarding.md#offline-segment-result) passed. After [two interrupted trials](experiments/observer-forward.md#decision-after-the-replacement), the [physical matrix](experiments/forward-units.md#physical-result) failed to qualify. The [first calibration](experiments/restart-study.md#physical-stop) stopped. The [new calibration](experiments/quiet-window.md#calibration-and-lock) selected B for validation. [Offline faults](experiments/forwarding.md#offline-fault-result) cannot qualify live reads. Complete the remaining [integration checks](docs/decisions/0003-tiered-roadmap.md#postgresql-integration) and record a separate go/no-go decision. |
+| 7c–e · PostgreSQL integration | Can a bounded subset be observed and served correctly? | The [local rehearsal](experiments/forward-units.md#rehearsal-result) and [offline segment check](experiments/forwarding.md#offline-segment-result) passed. After [two interrupted trials](experiments/observer-forward.md#decision-after-the-replacement), the [physical matrix](experiments/forward-units.md#physical-result) failed to qualify. The [first calibration](experiments/restart-study.md#physical-stop) stopped. [Both holdouts](experiments/quiet-window.md#validation) qualified the pause and [all eight comparisons](experiments/forward-confirmation.md#physical-result) passed for metadata. The [live review](docs/decisions/0020-shadow-admission.md) rejected batch retention. Verify independent release offline before another review. |
 
 Schedule one study at a time per physical host. The
 [duration study](experiments/precision-results.md) found substantial

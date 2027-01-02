@@ -18,7 +18,7 @@ pages and a separate PostgreSQL control.
 | Bounded campaigns | Offline runner and [private worker pool](docs/private-pool.md). [Windows and macOS pilot verified](experiments/physical-pilot.md) |
 | Progress website across runs | [Read-only dashboard](docs/progress-website.md#research-dashboard), saved studies and separate live monitors |
 | Private research timeline | [Rebuild and preview E8](docs/private-dashboard.md) with signed changes, reviewed snapshots and three independent machine signals |
-| Presentation and dashboard | [Split deployment](docs/private-dashboard.md#split-deployment) with a static introduction and an owner-only research area |
+| Presentation and dashboard | [Split deployment](docs/private-dashboard.md#split-deployment) with a static introduction and an owner-only research area. [Archive access verified during a controller outage](docs/private-dashboard.md#owner-outage-verification) |
 
 The [7c.1 rehearsal](experiments/forward-units.md#rehearsal-result)
 verified capture and recovery with simulated admission. The

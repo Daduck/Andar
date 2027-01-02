@@ -1,7 +1,7 @@
 # E8 · Private dashboard operator guide
 
 [Decision](decisions/0017-private-dashboard.md) · [Publication boundary](progress-website.md#publication-boundary)
-· [Milestones](../PLAN.md#dashboard-milestones) · [Open checks](../BACKLOG.md#e8--private-dashboard)
+· [Milestones](../PLAN.md#dashboard-milestones) · [Checklist](../BACKLOG.md#e8--private-dashboard)
 
 ## Permanent edition
 
@@ -27,8 +27,8 @@ Independent R2 reads matched the two inputs (762 and 763 bytes).
 All three machines reported contact.
 
 The controlled stop and start exercised a manual
-restart of the scheduled task. Unattended restart and a full controller
-outage remain separate checks.
+restart of the scheduled task. Later exercises verified [unattended restart](#recovery-exercise-on-2027-01-02)
+and [archive access during a controller outage](#owner-outage-verification).
 
 ## Private activation evidence
 
@@ -78,8 +78,8 @@ All three physical hosts independently verified the Access login
 redirect on the overview, 7b and status during the interruption. The
 Mac's Python installation could not validate the certificate chain.
 The system curl client verified it with default TLS checks. These were
-anonymous requests. Only the controller had a signed-in reader. A full
-controller outage and recovery from another host remain unverified.
+anonymous requests. Only the controller had a signed-in reader during
+this first exercise.
 
 ## Split deployment
 
@@ -610,8 +610,30 @@ study, history and status. Two consecutive object reads matched
 the controller. The loopback roadmap and history matched the release.
 
 The local browser rejected a stale status receipt and verified all
-52 static files with status excluded. A real authenticated archive
-receipt during a controller interruption remains outstanding. The
-earlier two 53-file owner receipts include live status and cannot
-replace that evidence. Keep the release and the time of each exercise
-together when comparing hashes.
+52 static files with status excluded. This rehearsal and the two earlier
+53-file live receipts left the independent outage check open.
+
+### Owner outage verification
+
+On 2027-01-02 a second device with an independent owner session read
+the split release at `a88af93`. The collector and writer were stopped
+from at least 1798876763 through 1798876976 (Unix seconds). The
+status sample stayed at 1798876687. An independent object read at
+age 189 seconds confirmed the exact bytes. The controller verified
+the public introduction and 53 login challenges. The ARM64 host
+independently verified the introduction and five challenges.
+
+The owner read all 52 static files from 1798876896 to 1798876899,
+209–212 seconds after the last sample. The browser checked the same
+expired status before and after the read. The archive digest matched
+the pinned edition offline, SHA-256
+`7e692df561f265e2b64410d455828268a992a064e7c0a4bff79394ce136d1da1`.
+This digest excludes status and applies only to that edition.
+
+The foreground watch stopped before the first recovery receipt.
+Preserve that partial result. The operator resumed the task at
+1798876977. One collector restarted. The writer rejected the old
+sample, then published at 1798877038, 1798877097 and 1798877157.
+Independent R2 reads matched the three successive samples
+1798876992, 1798877041 and 1798877102. This was a controlled restart.
+The earlier lock collision tested unattended recovery separately.
