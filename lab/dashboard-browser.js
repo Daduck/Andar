@@ -70,10 +70,15 @@ async page => {
         await widthOK();
       }
       if (phase==="7d.7") {
+        await page.selectOption("#stage","1");
+        expect((await page.locator("#stageSummary").innerText()).includes("153,000,000"),"second stage");
+        expect(await page.locator("#trend rect").count()===15,"quarter hour");
+        expect((await page.locator("#windowStats").innerText()).includes("Mean 0.53 · Worst 24"),"window totals");
         await page.selectOption("#stage","0");
         expect((await page.locator("#stageSummary").innerText()).includes("51,000,000"),"first stage");
         expect(await page.locator("#trend rect").count()===5,"minute bars");
         await page.selectOption("#measure","2");
+        expect((await page.locator("#windowStats").innerText()).includes("Worst 0.5864 ms"),"finish delay");
         await page.locator("#trend rect").nth(1).click();
         expect((await page.locator("#minuteDetail").innerText()).includes("Minute 2"),"chart selection");
         await page.locator("#inspectMinute").press("Home");

@@ -41,7 +41,7 @@
   <section data-view="overview">
     <div class="line"><h2>What happens next</h2><a href="/experiments/">See all experiments →</a></div>
     <div class="cards next">
-      <a href="/experiments/7d.7/"><small>7d.7 · 15 of 15 passed</small><b>Inspect continuous load</b>Fresh short runs passed. Check the worst second of each minute for late starts, capacity and pending reads.</a>
+      <a href="/experiments/7d.7/"><small id="stageCount">7d.7 · Continuous load</small><b>Inspect continuous load</b>Fresh short runs passed. Check the worst second of each minute for late starts, capacity and pending reads.</a>
       <a href="/experiments/7d.7b/"><small>Source protection · Open</small><b>Verify the page itself</b>PostgreSQL retained two expected decisions. Test flags still stand in for actual page verification.</a>
       <a href="/experiments/7d.5/"><small>7d.5 · Blocked</small><b>Review the live checklist</b>Review ownership, source protection and performance before comparing a live page.</a>
     </div>
@@ -237,6 +237,7 @@
         </select></label>
       </div>
       <p id="stageSummary" role="status"></p>
+      <p id="windowStats"></p>
       <div id="trend"></div>
       <div class="line"><small>Minute 1</small><small id="scale"></small><small id="endMinute"></small></div>
       <label class="minute">Inspect minute <input id="inspectMinute" type="range" min="1" value="1"></label>

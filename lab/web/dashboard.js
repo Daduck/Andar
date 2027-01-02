@@ -297,7 +297,7 @@ function scheduledLoad(processes=false) {
   ]);
 }
 // Only reviewed aggregate projections from lab.continuous --summary.
-const endurance = [{"commit_bound":12837888,"drain":0,"failure":null,"global_peak":347,"matched":51000000,"means":[0.8067,108.7633,110261.3333,1.61],"measured":300,"minutes":[[24,319,351300,7],[21,347,337100,6],[19,328,301100,5],[17,329,322300,6],[18,325,586400,6]],"offered":51000000,"passed":true,"private_growth":-110592,"refused":0,"target":300,"worst":[24,347,586400,7]}];
+const endurance = [{"commit_bound":12837888,"drain":0,"failure":null,"global_peak":347,"matched":51000000,"means":[0.8067,108.7633,110261.3333,1.61],"measured":300,"minutes":[[24,319,351300,7],[21,347,337100,6],[19,328,301100,5],[17,329,322300,6],[18,325,586400,6]],"offered":51000000,"passed":true,"private_growth":-110592,"refused":0,"target":300,"worst":[24,347,586400,7]},{"commit_bound":19252224,"drain":0,"failure":null,"global_peak":369,"matched":153000000,"means":[0.53,101.0733,113176.3333,1.7367],"measured":900,"minutes":[[16,317,446500,7],[16,315,321300,6],[15,309,318200,8],[16,332,287200,7],[11,304,321600,7],[17,369,348400,6],[17,363,342600,6],[17,343,309600,5],[19,353,344600,6],[20,338,354900,6],[18,310,312200,6],[18,347,316700,6],[18,338,306400,6],[24,289,386000,6],[18,362,476400,5]],"offered":153000000,"passed":true,"private_growth":-86016,"refused":0,"target":900,"worst":[24,369,476400,8]}];
 
 function enduranceView() {
   const stage=$("stage"), measure=$("measure"), slider=$("inspectMinute");
@@ -317,14 +317,18 @@ function enduranceView() {
     const number=n=>metric===2?ms(n):comma(n);
     const unit=[" late starts"," occupied slots"," finish delay"," pending"][metric];
     $("stageSummary").textContent=(row.passed?"Passed":"Stopped")+" · "+row.measured+" / "+row.target+
-      " seconds · "+comma(row.matched)+" of "+comma(row.offered)+" pages matched · "+comma(row.refused)+" refused requests";
+      " seconds · "+comma(row.matched)+" of "+comma(row.offered)+" pages matched · "+comma(row.refused)+" refused requests"+
+      (row.failure?" · First failure in second "+row.failure+" · "+row.drain+" drain seconds excluded":"");
+    $("windowStats").textContent=measure.selectedOptions[0].textContent+" per second · Mean "+
+      number(row.means[metric])+" · Worst "+number(row.worst[metric]);
     $("stageBudget").textContent="Peak "+row.global_peak+" / 512 slots · Commit bound "+
       (row.commit_bound/1048576).toFixed(2)+" MiB including the mapping · "+
       (row.private_growth===null?"Growth unmeasured":"Private change "+(row.private_growth/1048576).toFixed(2)+" MiB");
     $("scale").textContent="Scale 0–"+number(max)+(limit?" · "+(metric===1?"Capacity ":"Limit ")+number(limit):"");
     $("endMinute").textContent="Minute "+minutes.length;
+    const observed=Math.min(60,row.measured-pos*60);
     const [late,peak,tail,pending]=minutes[pos];
-    $("minuteDetail").textContent="Minute "+(pos+1)+" · "+late+" late starts · "+peak+
+    $("minuteDetail").textContent="Minute "+(pos+1)+(observed<60?" ("+observed+" seconds)":"")+" · "+late+" late starts · "+peak+
       " slots · "+ms(tail)+" finish delay · "+pending+" pending";
     const graphic=document.createElementNS("http://www.w3.org/2000/svg","svg");
     graphic.setAttribute("viewBox","0 0 600 120");
@@ -357,6 +361,7 @@ function enduranceView() {
 function localResults() {
   const passed=endurance.filter(r=>r.passed).length;
   if (studyPath==="experiments/7d.7/") enduranceView();
+  $("stageCount").textContent=passed+" of 3 endurance stages passed";
   $("durabilityGate").textContent=passed+"/3 endurance stages passed · Synthetic process queue";
   if (studyPath==="experiments/7d.4/") scheduledLoad();
   if (studyPath==="experiments/7d.6/") scheduledLoad(true);
