@@ -741,3 +741,24 @@ with all three machines reachable. ARM64 checked the public page and
 eight challenges including both phase pages and the live decision.
 Loopback matched 37 milestones and 25 historical findings. No signed-in
 outage or second-identity test was repeated for this release.
+
+### Finite queue controls release
+
+The 2027-01-02 edition built at `ef7d184` added the protected
+[7d.8 comparison](../experiments/lane-pressure.md). The preflight
+stopped before upload when the new route was required on the preceding
+edition. After `053ac3a` all 47 previously readable local editions
+returned identical route maps. The new route remains mandatory on
+current shells. Mobile and desktop checks covered the two loss
+mechanisms, reader savings, the endurance counter and navigation.
+The preview, simulated recovery and controller agreed on 64 static
+files excluding status (SHA-256
+`d136b9096b9567746938c96c71b2e53b45dbfab1d8cc018ef50f2efa853ea98a`).
+
+All 65 files including headers matched the deployment build. The new
+version received all traffic. The public page and historical projections
+were unchanged. The controller verified the public page, 65 anonymous
+challenges and two consecutive R2 samples with three reachable machines.
+ARM64 verified the public page and nine challenges including 7d.8.
+Loopback matched 38 milestones and 25 historical findings. No signed-in
+outage or second-identity test was repeated for this release.
