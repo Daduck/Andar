@@ -89,3 +89,6 @@ including stock drift at most 5%, median saving at least -5% and
 lower quartile at least -10%. Stop on a gap, changed response,
 unverified byte, unknown mutation or budget violation. No fallback
 to a larger pool or weaker timing threshold.
+
+[Decision 0022](0022-scheduled-admission.md) records bounded coverage,
+the observed callback order and the unresolved source and ownership gates.

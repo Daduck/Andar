@@ -36,7 +36,10 @@ within 256 KiB. [Two reserved slots](experiments/forwarding.md#independent-relea
 released copies independently in an offline replay.
 [Concurrent copies](experiments/concurrent-shadow.md#native-result) passed
 offline ownership checks but missed 119,688 of 174,080 pages with 16
-producers at 4 MiB. [Live page checks remain on hold](docs/decisions/0021-live-shadow-review.md).
+producers at 4 MiB. [Fixed arrivals](experiments/scheduled-shadow.md#normal-coverage)
+at 20,000 ranges/s covered 261,120 synthetic pages without loss.
+The [PostgreSQL probe](experiments/scheduled-shadow.md#verification-window)
+located the verification window. [Live copies remain on hold](docs/decisions/0022-scheduled-admission.md).
 
 [Shared file guards](experiments/handle-contention.md#results) reduced
 observed lock waits without meeting the two-host tail and throughput

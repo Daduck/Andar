@@ -402,10 +402,15 @@ Any replacement still needs the [4g qualification criteria](experiments/scale-la
 - [x] 7d.2 · [Freeze the capacity choice](experiments/concurrent-shadow.md#selection-before-holdout) and test wider synthetic ranges.
 - [x] 7d.2 · Bound pending metadata and [reconcile native loss](experiments/concurrent-shadow.md#native-result).
 - [x] 7d.3 · [Review live eligibility](docs/decisions/0021-live-shadow-review.md). No live trial qualified.
-- [ ] 7d.4a–b · [Replay fixed arrivals](experiments/scheduled-shadow.md) with independent service delays.
+- [x] 7d.4a–b · [Replay fixed arrivals](experiments/scheduled-shadow.md) with independent service delays.
       Check coverage by width and reader. Require equal completed work before timing.
-- [ ] 7d.4c–d · Demonstrate verified copy points and enforceable publication
-      boundaries. Review before any isolated [live comparison](experiments/forwarding.md).
+- [x] 7d.4c–d · [Probe verified offsets and challenge source isolation](experiments/scheduled-shadow.md#postgresql-result).
+      Reject SHARE after a tuple lock changed a frozen page.
+- [ ] Bind the publication epoch to an EXCLUSIVE holder. Abort pending
+      replies before release, backend death, hint writes or recovery.
+- [ ] Prove synthetic interprocess lease cleanup on crash and peer loss.
+- [ ] 7d.5 · Require a new approval under [0022](docs/decisions/0022-scheduled-admission.md)
+      before any isolated live comparison.
 - [ ] 7e · Review the evidence for a frozen subset. Keep PostgreSQL authoritative
       unless a separate decision changes that boundary.
 

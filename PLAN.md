@@ -85,8 +85,9 @@ and next check here when evidence changes.
 | Storage | 7d.1 | Verified | Concurrent ownership and cancellation passed offline on two architectures |
 | Storage | 7d.2 | Verified | Coverage failed at 4 MiB. Timing inconclusive. All 54 runs reconciled |
 | Storage | 7d.3 | Blocked | Live observation needs a safe copy, enforceable source identity and coverage |
-| Storage | 7d.4 | Active | Test fixed arrivals, queue fairness, verified copy points and source identity |
-| Storage | 7d.5 | Blocked | Require a new affirmative decision for a disposable live comparison |
+| Storage | 7d.4 | Verified | 15 scheduled checks passed. The PostgreSQL window was observed. SHARE failed |
+| Storage | 7d.4 follow-up | Planned | Invalidate pending replies on lock loss and test shared process cleanup offline |
+| Storage | 7d.5 | Blocked | Require enforced source identity and safe shared handoff before live copies |
 | Storage | 7e | Blocked | PostgreSQL supplies all answers |
 | Platform | E1–3 | Verified | Local recovery and private pool |
 | Platform | E4–5 | Verified | Bounded search and replication |
@@ -116,7 +117,7 @@ and next check here when evidence changes.
 | 6b.1 · Online admission | Can recent history avoid last-pass writes? | [The fixed mix](experiments/adaptive-tiers.md#simulation-result) rejected the rule. [Five file budgets](experiments/adaptive-files.md#results) verified the extra writes. |
 | 7a · Frozen pages | Can v1 preserve an exported subset? | [Verified two synthetic fixtures](experiments/frozen-results.md). Keep PostgreSQL authoritative. |
 | 7b · Observed reads | Can the lab account for every relevant block? | [Complete on the fixture](experiments/observer-results.md). Replayed 22,320 page completions. [Larger scans](experiments/observer-widths.md) passed coverage with 16 MiB. The [guest stock control](experiments/observer-guest-results.md) failed timing qualification. |
-| 7c–e · PostgreSQL integration | Can a bounded subset be observed and served correctly? | The [local rehearsal](experiments/forward-units.md#rehearsal-result) and [offline segment check](experiments/forwarding.md#offline-segment-result) passed. After [two interrupted trials](experiments/observer-forward.md#decision-after-the-replacement), the [physical matrix](experiments/forward-units.md#physical-result) failed to qualify. The [first calibration](experiments/restart-study.md#physical-stop) stopped. [Both holdouts](experiments/quiet-window.md#validation) qualified the pause and [all eight comparisons](experiments/forward-confirmation.md#physical-result) passed for metadata. The [live review](docs/decisions/0020-shadow-admission.md) rejected batch retention. [Single-owner replay](experiments/forwarding.md#independent-release-result) passed. [Concurrent ownership](experiments/concurrent-shadow.md#ownership-checks) passed offline. [Coverage failed](experiments/concurrent-shadow.md#coverage). The [second live review](docs/decisions/0021-live-shadow-review.md) kept observation blocked. |
+| 7c–e · PostgreSQL integration | Can a bounded subset be observed and served correctly? | The [local rehearsal](experiments/forward-units.md#rehearsal-result) and [offline segment check](experiments/forwarding.md#offline-segment-result) passed. After [two interrupted trials](experiments/observer-forward.md#decision-after-the-replacement), the [physical matrix](experiments/forward-units.md#physical-result) failed to qualify. The [first calibration](experiments/restart-study.md#physical-stop) stopped. [Both holdouts](experiments/quiet-window.md#validation) qualified the pause and [all eight comparisons](experiments/forward-confirmation.md#physical-result) passed for metadata. The [live review](docs/decisions/0020-shadow-admission.md) rejected batch retention. [Single-owner replay](experiments/forwarding.md#independent-release-result) passed. [Concurrent ownership](experiments/concurrent-shadow.md#ownership-checks) passed offline. [Closed-loop coverage failed](experiments/concurrent-shadow.md#coverage). [Scheduled coverage](experiments/scheduled-shadow.md#normal-coverage) passed on bounded arrivals. [Source challenges](docs/decisions/0022-scheduled-admission.md) still block live copies. |
 
 Schedule one study at a time per physical host. The
 [duration study](experiments/precision-results.md) found substantial
@@ -166,8 +167,9 @@ metadata forwarding. The [closed export exercise](experiments/observer-publicati
 covered known changes only. [The live review](docs/decisions/0020-shadow-admission.md)
 rejected retention until metadata acknowledgement. [Two reserved slots](experiments/forwarding.md#independent-release-result)
 allowed independent release offline. [Concurrent exercises](experiments/concurrent-shadow.md#native-result) exposed loss under load.
-Separate arrival rate from consumer service and prove source invalidation
-before another [live review](docs/decisions/0021-live-shadow-review.md).
+[7d.4](experiments/scheduled-shadow.md#native-result) qualified one scheduled
+load. Prove source invalidation and interprocess ownership before
+[reconsidering live copies](docs/decisions/0022-scheduled-admission.md).
 Keep the [dashboard](docs/progress-website.md#research-dashboard)
 on one address and review its milestone text after each decision.
 Keep [tier accounting](experiments/tier-study.md) separate from SQL
