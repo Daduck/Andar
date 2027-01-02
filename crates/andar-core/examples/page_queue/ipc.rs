@@ -40,7 +40,7 @@ struct Arena {
     finished: Line,
     used: Line,
     peak: Line,
-    config: [A; 6],
+    config: [A; 7],
     owners: [A; SIZE],
     entries: [Offer; COUNT],
     data: [[A; WORDS]; SIZE],
@@ -58,6 +58,8 @@ struct Run<'a> {
     mode: &'a str,
     light: bool,
     fault: &'a str,
+    fixture: Vec<(usize, u64)>,
+    count: usize,
 }
 impl Run<'_> {
     fn wait(&self, ready: impl Fn() -> bool) {
@@ -79,6 +81,9 @@ impl Run<'_> {
         move || map::now() - at
     }
     fn width(&self, i: usize) -> usize {
+        if let Some((n, _)) = self.fixture.get(i) {
+            return *n;
+        }
         1 + (i * 5 + (i / 16) * (2 * self.seed + 1) + self.seed) % 16
     }
     fn pause(&self, i: usize, phase: &str) {
@@ -106,7 +111,7 @@ impl Run<'_> {
     fn produce(&self, id: usize) -> String {
         let m = self.mem;
         let mut src = vec![0; 16 * PAGE];
-        let schedule: Vec<_> = (0..COUNT)
+        let schedule: Vec<_> = (0..self.count)
             .filter(|&i| owner(i, self.depth, self.mode) == id)
             .map(|i| {
                 let slot = if self.mode == "burst" { i - i % 32 } else { i };
@@ -118,6 +123,11 @@ impl Run<'_> {
         for (i, due, n) in schedule {
             let bytes = &mut src[..n * PAGE];
             load::pattern(bytes, id, i);
+            if let Some((_, token)) = self.fixture.get(i) {
+                for page in bytes.as_chunks_mut::<PAGE>().0 {
+                    page[8..16].copy_from_slice(&token.to_le_bytes());
+                }
+            }
             self.wait(|| now() >= due);
             self.pause(i, "before");
             let issue = now();
@@ -200,12 +210,12 @@ impl Run<'_> {
     }
     fn consume(&self, lane: usize) -> String {
         let m = self.mem;
-        let mut rows = Vec::with_capacity(COUNT / self.lanes);
+        let mut rows = Vec::with_capacity(self.count.div_ceil(self.lanes));
         let now = self.start();
         if self.mode == "stalled" {
             self.wait(|| m.finished.0.load(Acquire) == self.depth as u64);
         }
-        for i in (lane..COUNT).step_by(self.lanes) {
+        for i in (lane..self.count).step_by(self.lanes) {
             let e = &m.entries[i];
             self.wait(|| e.state.load(Acquire) != 0);
             if e.state.load(Acquire) == FULL {
@@ -221,6 +231,7 @@ impl Run<'_> {
             }
             let id = owner(i, self.depth, self.mode);
             let n = self.width(i);
+            let token = self.fixture.get(i).map(|item| item.1);
             assert_eq!(e.epoch.load(Relaxed), self.epoch);
             assert_eq!(e.seq.load(Relaxed), i as u64);
             assert_eq!(e.writer.load(Relaxed), id as u64);
@@ -232,7 +243,11 @@ impl Run<'_> {
                 *slot = p;
                 let fill = u64::from_le_bytes([(j + 17 * id + i) as u8; 8]);
                 for (k, word) in m.data[p].iter().enumerate() {
-                    let want = if k == 0 { (i * 256 + id) as u64 } else { fill };
+                    let want = match k {
+                        0 => (i * 256 + id) as u64,
+                        1 => token.unwrap_or(fill),
+                        _ => fill,
+                    };
                     if word.load(Relaxed) != want {
                         std::process::exit(77)
                     }
@@ -281,7 +296,7 @@ pub(super) fn run(args: &[String]) {
     }
     let m = map::open(&file);
     if init {
-        assert_eq!(rest.len(), 6);
+        assert!(matches!(rest.len(), 6 | 7));
         for (slot, value) in m.config.iter().zip(rest) {
             slot.store(value.parse().unwrap(), Relaxed);
         }
@@ -298,6 +313,9 @@ pub(super) fn run(args: &[String]) {
     if m.epoch.0.load(Acquire) != epoch {
         refuse()
     }
+    let records = m.config[6].load(Relaxed) as usize;
+    assert!(records <= COUNT);
+    let count = if records == 0 { COUNT } else { records };
     let gate = &m.gate.0;
     match action.as_str() {
         "retire" => {
@@ -322,7 +340,7 @@ pub(super) fn run(args: &[String]) {
             if gate.load(Acquire) != 15
                 || m.used.0.load(Acquire) != 0
                 || m.owners.iter().any(|o| o.load(Acquire) != 0)
-                || m.entries
+                || m.entries[..count]
                     .iter()
                     .any(|e| !matches!(e.state.load(Acquire), DONE | FULL))
                 || gate.compare_exchange(15, SEALED, AcqRel, Acquire).is_err()
@@ -355,7 +373,22 @@ pub(super) fn run(args: &[String]) {
                     && matches!(gap, 2 | 10 | 50 | 200)
             );
             assert!(matches!(seed,900..=905|1001..=1005) && light <= 1);
+            let mut fixture = Vec::new();
+            if records > 0 {
+                // Both inputs are immutable private fixtures read before pacing.
+                let bytes = std::fs::read(&rest[1]).unwrap();
+                assert_eq!(bytes.len(), 9 * count);
+                for row in bytes.as_chunks::<9>().0 {
+                    assert!((1..=16).contains(&row[0]));
+                    fixture.push((
+                        row[0] as usize,
+                        u64::from_le_bytes(row[1..].try_into().unwrap()),
+                    ));
+                }
+            }
             let r = Run {
+                fixture,
+                count,
                 mem: m,
                 epoch,
                 depth,

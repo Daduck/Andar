@@ -46,13 +46,13 @@ def remove(path, unlink=Path.unlink):
 
 
 class Session:
-    def __init__(self, path, case, seconds):
+    def __init__(self, path, case, seconds, records):
         self.path = path
         self.epoch = secrets.randbits(63)+1
         self.children = {}
         self.deadline = time.monotonic()+seconds
         _, d, lanes, gap, seed, mode, strategy = case
-        args = [d, lanes, gap, seed, MODES.index(mode), int(strategy == "light")]
+        args = [d, lanes, gap, seed, MODES.index(mode), int(strategy == "light"), records]
         e.require(int(self.control("init", *args)) == MAPPING == path.stat().st_size)
 
     def left(self):
@@ -73,14 +73,14 @@ class Session:
     def log(self, role):
         return self.path.with_name(role)
 
-    def start(self, role, fault="-", sample=False):
+    def start(self, role, fault="-", sample=False, fixture=None):
         e.require(role not in self.children)
         with self.log(role).open("xb") as out:
             env = dict(os.environ)
             env.pop("ANDAR_SAMPLE_RSS", None)
             if sample:
                 env["ANDAR_SAMPLE_RSS"] = "1"
-            self.children[role] = sp.Popen(self.command(role, fault), stdin=sp.PIPE,
+            self.children[role] = sp.Popen(self.command(role, fault, fixture), stdin=sp.PIPE,
                                            stdout=out, env=env)
 
     def marker(self, role, line):
@@ -112,10 +112,10 @@ class Session:
 
 
 @contextlib.contextmanager
-def session(case, seconds):
+def session(case, seconds, records=0):
     # No automatic recursive deletion on an uncertain wait or failed removal.
     root = Path(tempfile.mkdtemp(prefix="andar-private-"))
-    s = Session(root/"arena", case, seconds)
+    s = Session(root/"arena", case, seconds, records)
     try:
         yield s
     finally:

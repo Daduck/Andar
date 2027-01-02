@@ -83,3 +83,18 @@ termination, hard exit, maintenance and address reuse. Include forced
 hint activity, a commit, a savepoint, recovery and an autovacuum challenge.
 Inspect files only after stop. A single unguarded write or unproven
 release order blocks 7d.5. Require a separate ADR even on success.
+
+### Integrated offline control
+
+At the frozen short result `238eb55`, test whether a separate process can
+validate the **eligible prefixes** from both 7d.4 mappings and reject a
+changed reference. Revalidate complete inputs, then take the first 2,048
+ordered widths of each of the 40 audited 7c.3 members. Those widths have
+no per-page identities. Assign synthetic ones and never infer their
+original arrival times. Use four producers, two consumers and a 200 us
+gap, per-generation limits as above, one pass. Repeat on ARM64. Compare
+logical outcomes, excluding clocks. Account for all rejected pages.
+Use unique synthetic reference tags per range and verify every byte.
+Challenge both reply orders, missing or duplicate events, stale owner,
+changed completer, changed address, retry, checksum failure, crash and
+invalidation before sealing. Neither prior study contains live page bytes.

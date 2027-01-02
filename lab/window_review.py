@@ -17,7 +17,7 @@ LIMIT = 4096
 WORD = struct.Struct("<16I")
 
 
-def events(raw, method, name, address):
+def events(raw, method, name, address, *, prefixes=None):
     e.require(len(raw) == LIMIT*WORD.size, "mapping size")
     n, fault, *padding = WORD.unpack_from(raw)
     e.require(n < LIMIT and not any(padding) and fault == int(name in ("partial", "error"))
@@ -67,6 +67,8 @@ def events(raw, method, name, address):
         else:
             e.require(status == 4 and ((name == "error" and not done) or
                       (name == "corrupt" and done == width == 1 and block == 0)))
+        if prefixes is not None and status in (1, 2):
+            prefixes.append((name, *address, begin[1], end[2], *begin[3:8], status, done))
         cursor = 0
         for offset in range(width):
             failure = offset >= done or status == 4
@@ -136,7 +138,7 @@ def locks(lines, rowlock):
     return result
 
 
-def review(root, lock=None):
+def review(root, lock=None, *, prefixes=None):
     meta = pressure.read(root/"build.json")
     path = root/"output"
     e.require(meta["image"] == pressure.IMAGE and path.stat().st_size <= 8 << 20)
@@ -164,7 +166,7 @@ def review(root, lock=None):
     checks = {}
     for name, answer in ANSWERS.items():
         e.require(files[name+".answer"].decode().strip() == answer, name)
-        checks[name] = events(files[name+".bin"], method, name, address)
+        checks[name] = events(files[name+".bin"], method, name, address, prefixes=prefixes)
     permissions = files["permissions"].decode().strip()
     e.require(permissions in ("35350", "denied"))
     builds = files["builds"].decode().splitlines()
