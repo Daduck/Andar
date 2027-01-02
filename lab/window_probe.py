@@ -9,8 +9,8 @@ SCRIPT = e.ROOT/"bench/observer/window.sh"
 
 
 def capture(root, build, method):
-    e.require(method in ("sync", "worker", "lock"))
-    script = SCRIPT.with_name("window_lock.sh") if method == "lock" else SCRIPT
+    e.require(method in ("sync", "worker", "lock", "rowlock"))
+    script = SCRIPT.with_name("window_lock.sh") if method in ("lock", "rowlock") else SCRIPT
     with slot.exclusive():
         isolated.prepare(root)
         e.require(0 < build.stat().st_size <= 256 << 20)
@@ -26,6 +26,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("root", type=Path)
     cli.add_argument("build", type=Path, help="trusted private build tar")
-    cli.add_argument("method", choices=("sync", "worker", "lock"))
+    cli.add_argument("method", choices=("sync", "worker", "lock", "rowlock"))
     args = cli.parse_args()
     capture(args.root, args.build, args.method)

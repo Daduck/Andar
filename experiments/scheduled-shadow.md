@@ -173,3 +173,16 @@ Run on separate one-page relations with and without freeze. Compare
 only after clean stops. No client or maintenance writer may intervene
 during the protected read. An unchanged page in one run does not
 prove a general writer fence.
+
+## Lock follow-up registration
+
+The first SHARE exercise blocked all four operations on each table.
+The plain heap changed after the read and checkpoint, the frozen
+heap did not. Test a further independent challenge on two fresh
+frozen heaps. A concurrent row lock can change a tuple header
+without an UPDATE. Try SELECT FOR UPDATE in a separate writable
+session during SHARE and EXCLUSIVE table locks. Require either a
+lock timeout or a returned row followed by rollback. Retain the
+other four writer checks. Compare stopped snapshots and SQL sums
+separately. This tests a privileged second session and does not
+assume a read-only role can take row locks.
