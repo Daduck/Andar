@@ -86,7 +86,7 @@ and next check here when evidence changes.
 | Storage | 7d.2 | Verified | Coverage failed at 4 MiB. Timing inconclusive. All 54 runs reconciled |
 | Storage | 7d.3 | Blocked | Live observation needs a safe copy, enforceable source identity and coverage |
 | Storage | 7d.4 | Verified | 15 scheduled checks passed. The PostgreSQL window was observed. SHARE failed |
-| Storage | 7d.4 follow-up | Planned | Invalidate pending replies on lock loss and test shared process cleanup offline |
+| Storage | 7d.6 | Active | Invalidate pending replies on lock loss and test shared process cleanup offline |
 | Storage | 7d.5 | Blocked | Require enforced source identity and safe shared handoff before live copies |
 | Storage | 7e | Blocked | PostgreSQL supplies all answers |
 | Platform | E1–3 | Verified | Local recovery and private pool |
@@ -168,7 +168,7 @@ covered known changes only. [The live review](docs/decisions/0020-shadow-admissi
 rejected retention until metadata acknowledgement. [Two reserved slots](experiments/forwarding.md#independent-release-result)
 allowed independent release offline. [Concurrent exercises](experiments/concurrent-shadow.md#native-result) exposed loss under load.
 [7d.4](experiments/scheduled-shadow.md#native-result) qualified one scheduled
-load. Prove source invalidation and interprocess ownership before
+load. [7d.6](docs/7d6-plan.md) must prove source invalidation and interprocess ownership before
 [reconsidering live copies](docs/decisions/0022-scheduled-admission.md).
 Keep the [dashboard](docs/progress-website.md#research-dashboard)
 on one address and review its milestone text after each decision.
