@@ -181,3 +181,30 @@ This exercise uses bounded in-process channels, an explicit synthetic
 publisher and a reopened reader. It cannot certify PostgreSQL buffer
 lifetime, observe unannounced changes, measure live fallback rates or
 validate a database restart. PostgreSQL still supplies every answer.
+
+## Offline handoff registration
+
+Can an observer retain the verified prefix after its source buffer
+is reused, while bounding memory and refusing a stalled consumer?
+Compare an owned copy against the original deterministic page pattern
+and a deliberately overwritten input. This is a correctness and byte
+accounting exercise. It makes no latency claim.
+
+Use the same closed synthetic fixture and deadline as the fault
+exercise. Use a single producer and consumer with a two-entry queue,
+16 pages per entry at most. Try a full cross-segment completion and a
+partial completion of two out of four requested pages. Overwrite both
+sources immediately. Compare the unrelated retry separately. A full
+queue must reject another eligible completion without waiting. Reject
+advice, failed, discarded, zeroed, checksum-ignored and unverified
+input, invalid lengths, empty prefixes and ranges over 16 pages before
+copying. Test consumer loss and fresh use after reconnect. Account for
+attempted, copied, queued, rejected and matched pages separately.
+Include a deliberately stalled reply whose sender survives the deadline.
+Count no late reply as a success. Require equal disposition and byte
+counts across the controller and ARM64, keeping live traffic disabled.
+
+Bound queued payload to 256 KiB and one transient producer copy to
+128 KiB. Report those separately from in-flight consumer and reader
+payloads, allocator overhead and the original source. No network,
+extension, signal handler or PostgreSQL file is involved.

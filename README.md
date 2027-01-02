@@ -26,7 +26,9 @@ verified capture and recovery with simulated admission. The
 matched 3,660 pages after rollback. The [physical study](experiments/forward-units.md#physical-result)
 verified all 288 activity receipts. Seven of eight SQL comparisons met the
 budget. The decision requires all eight. The [stock calibration](experiments/restart-study.md#physical-stop)
-stopped on two activity refusals. [Offline fault checks](experiments/forwarding.md#offline-fault-result)
+stopped after two refusals. A [new calibration](experiments/quiet-window.md#7c2b-registration)
+uses a verified ten-minute admission window and per-member host observations.
+[Offline fault checks](experiments/forwarding.md#offline-fault-result)
 covered 268 synthetic pages. Live page checks remain blocked.
 
 [Shared file guards](experiments/handle-contention.md#results) reduced
