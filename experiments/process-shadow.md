@@ -98,3 +98,24 @@ Use unique synthetic reference tags per range and verify every byte.
 Challenge both reply orders, missing or duplicate events, stale owner,
 changed completer, changed address, retry, checksum failure, crash and
 invalidation before sealing. Neither prior study contains live page bytes.
+
+### Follow-up controls
+
+At `238eb55` all five 16-producer normal cells missed the 1 ms issue
+gate, including offers late throughout the schedule. Test the hypothesis
+that spinning for most of each producer's 800 us interval competes with
+its peers. Outside the reservation window only, sleep once until 300 us
+before the original deadline when possible. Keep absolute deadlines and
+every other rule. At depth 16 only, warm both, run two identical spinning
+A/A controls then five alternating pairs (spinning first on odd seeds
+1006 to 1010). Evaluate issue p99, CPU by role and unchanged normal
+bounds with the same noise and paired rules. This is diagnostic only.
+It cannot replace the registered series or authorize endurance.
+
+Repeat the lifetime probe with synthetic peers suspended at the first
+copy and first comparison throughout source loss. Park the two trials
+independently, cap the combined database control at 25 seconds, confirm
+both are still pending after the holder has gone, retire both and reject
+the delayed replies. Limit fault process lifetimes to 30 seconds. This
+tests a conservative rejection path under known loss. It cannot prove
+ordering between PostgreSQL and an external observer.
