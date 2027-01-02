@@ -1,5 +1,7 @@
 //! Offline process experiment only. Each run has exactly two role processes.
 //! An independent supervisor owns their handles and decides whether to seal.
+#[path = "assist.rs"]
+mod assist;
 #[path = "continuous.rs"]
 mod continuous;
 #[path = "map.rs"]
@@ -90,6 +92,7 @@ struct Run<'a> {
     fixture: Vec<(usize, u64)>,
     count: usize,
     late: Vec<A>,
+    trial: Option<assist::Trial>,
 }
 impl Run<'_> {
     fn wait(&self, ready: impl Fn() -> bool) {
@@ -124,6 +127,11 @@ impl Run<'_> {
         if (1101..=1105).contains(&self.seed) {
             let row = group % 16;
             group = (row ^ (row >> 1)) + i / 256;
+        }
+        if self.trial.is_some() {
+            let row = group % 16;
+            let step = if self.seed >= 1301 { 5 } else { 3 };
+            group = (row ^ (row >> 1)) + step * (i / 256) + self.seed;
         }
         1 + (i * 5 + group * (2 * self.seed + 1) + self.seed) % 16
     }
@@ -188,6 +196,12 @@ impl Run<'_> {
                 || ((CUT..CUT + self.depth).contains(&i) && self.fault == "pace-all")
             {
                 self.wait(|| now() >= RESUME);
+            }
+            if let Some(trial) = self.trial
+                && i == CUT + id
+                && trial.delay(id) > 0
+            {
+                self.wait(|| now() >= CUT as u64 * self.gap * 1000 + trial.delay(id));
             }
             self.pause(i, "before");
             let issue = now();
@@ -531,7 +545,7 @@ pub(super) fn run(args: &[String]) {
                     .any(|(i, e)| {
                         let state = e.state.load(Acquire);
                         if count <= COUNT {
-                            !matches!(state, DONE | FULL)
+                            state != DONE && (state != FULL || m.config[3].load(Relaxed) >= 1201)
                         } else {
                             let last = m.limit.load(Acquire) as usize - 1;
                             state != ((last - i) / COUNT) as u64 * 4 + DONE
@@ -566,7 +580,19 @@ pub(super) fn run(args: &[String]) {
                     && matches!(lanes, 1 | 2 | 4)
                     && matches!(gap, 2 | 10 | 50 | 200)
             );
-            assert!(matches!(seed, 900..=905 | 1001..=1010 | 1101..=1105) && light <= 1);
+            assert!(
+                matches!(seed, 900..=905 | 1001..=1010 | 1101..=1105 | 1201..=1205 | 1301..=1305)
+                    && light <= 1
+            );
+            let trial = (seed >= 1201).then(|| {
+                assert!(records == 0 && mode == 0);
+                let trial = assist::Trial::parse(&rest[1], depth, lanes);
+                println!(
+                    "{action} {epoch} {depth} {lanes} {gap} {seed} {light} {}",
+                    rest[1].replace('-', " ")
+                );
+                trial
+            });
             let mut fixture = Vec::new();
             if records > COUNT {
                 assert_eq!(
@@ -602,6 +628,7 @@ pub(super) fn run(args: &[String]) {
                 assert_eq!(writing, rest[0].starts_with("pace-"));
             }
             let r = Run {
+                trial,
                 fixture,
                 count,
                 mem: m,
@@ -619,7 +646,15 @@ pub(super) fn run(args: &[String]) {
                 let jobs: Vec<_> = (0..if writing { depth } else { lanes })
                     .map(|i| {
                         let r = &r;
-                        s.spawn(move || if writing { r.produce(i) } else { r.consume(i) })
+                        s.spawn(move || {
+                            if writing {
+                                r.produce(i)
+                            } else if let Some(t) = trial {
+                                r.assist(i, t)
+                            } else {
+                                r.consume(i)
+                            }
+                        })
                     })
                     .collect();
                 for job in jobs {
