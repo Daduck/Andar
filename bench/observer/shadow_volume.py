@@ -43,7 +43,7 @@ def describe(report):
     return [volume(cell, k) for cell in report["cells"] for k in ("stream", "cold")]
 
 
-def batches(trace, relay, row):
+def batches(trace, relay, row, *, widths=None):
     """Count only timed pages completed inside each transmitted batch."""
     from lab import forward, observer_events as ev
     require(forward.audit(relay, trace) == row["relay"], "changed relay")
@@ -71,12 +71,14 @@ def batches(trace, relay, row):
                         and 0 < done <= len(bins) and size == done*8192, "completed prefix")
                 bins[done-1] += 1
                 pages += done
+                if widths is not None:
+                    widths.append(done)
         yield pages
         begin = end
     require(step == 34 and counts == row["histograms"], "different timed completions")
 
 
-def retention(report, root):
+def retention(report, root, *, members=None):
     from lab import evidence, observer, range_cost
     result = describe(report)
     for i, (cell, attempts) in enumerate(zip(report["cells"], report["attempts"], strict=True)):
@@ -93,7 +95,10 @@ def retention(report, root):
                 key = f"{profile}-{n}-{n%2}"
                 trace = range_cost.expand(files[key+".events.gz"])
                 row = cell[profile]["pairs"][n][n%2]
-                sizes.extend(batches(trace, files[key+".relay"], row))
+                widths = bytearray() if members is not None else None
+                sizes.extend(batches(trace, files[key+".relay"], row, widths=widths))
+                if members is not None:
+                    members.append(bytes(widths))
             transport = report["transport"][2*i+j]
             require(sum(sizes) == summary["reads"] and len(sizes) == transport["batches"],
                     "batch totals")
