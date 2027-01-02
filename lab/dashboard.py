@@ -31,7 +31,7 @@ STUDIES = {"5b": "panels", "5a": "pressure", "4g": "native", "e7": "pools", "e6"
            "5c": "cells", "7a": "cells", "7b": "cells"}
 SCHEDULED = ("7d.4", "7d.4c", "7d.4d", "7d.5")
 PROCESS = ("7d.6", "7d.6c")
-ENDURANCE = ("7d.7", "7d.7b")
+ENDURANCE = ("7d.7", "7d.7b", "7d.8")
 SECTIONS = {"/roadmap/", "/machines/", "/experiments/"} | {
     f"/experiments/{step}/" for step in ("6a.1", "6a.2", "6b", "6b.1", "7c.1", "7c.2", "7c.2b", "7c.3",
                                          "7d", "7d.1", "7d.2", "7d.3", *SCHEDULED, *PROCESS, *ENDURANCE)

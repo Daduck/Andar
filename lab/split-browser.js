@@ -23,7 +23,8 @@ async page => {
   const snapshots = await page.locator("#timeline a[download]").evaluateAll(links => links.map(a => a.pathname));
   if (!snapshots.length || snapshots.some(p=>!p.startsWith("/dashboard/history/"))) throw Error("Snapshots");
   const latest = await page.locator("#recent .row").evaluateAll(links => links.map(a => a.pathname));
-  if (latest.length !== 20 || latest.some(p=>!p.startsWith("/dashboard/experiments/"))) throw Error("Research links");
+  if (latest.length !== 21 || !latest.includes("/dashboard/experiments/7d.8/") ||
+      latest.some(p=>!p.startsWith("/dashboard/experiments/"))) throw Error("Research links");
   for (const path of latest) {
     await page.goto(base+path);
     await page.waitForSelector("#back");

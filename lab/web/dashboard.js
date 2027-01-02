@@ -121,6 +121,7 @@ function machines(data, current, tasks, observations) {
   }));
 }
 const recent = [
+  ["7d.8","Why the queue fills","One delayed producer fixed offline · Reader stalls still lose pages"],
   ["7d.7","Continuous load","2/3 stages passed · The pool filled in second 764 of the hour trial"],
   ["7d.7b","Transaction decisions","Two expected commits · No live bytes"],
   ["7d.6","Process handoff","10/15 passed · Five runs missed the start deadline"],
@@ -361,9 +362,14 @@ function enduranceView() {
 }
 
 function localResults() {
+  if (studyPath==="experiments/7d.8/") {
+    $("laneGain").replaceChildren(metric("1 producer",[66.24,66.26,66.77]),
+      metric("16 producers",[70.62,70.93,71.11]));
+    table("laneLoss",["8 ms pause","Original check","Grouped check"],[
+      ["One producer","0","0"],["All producers","3,752","1,779"],["One reader","1,635","1,723"]]);
+  }
   const passed=endurance.filter(r=>r.passed).length;
   if (studyPath==="experiments/7d.7/") enduranceView();
-  $("stageCount").textContent=passed+" of 3 endurance stages passed";
   $("durabilityGate").classList.toggle("bad",passed<endurance.length);
   $("durabilityGate").textContent=passed+"/3 endurance stages passed · Synthetic process queue";
   if (studyPath==="experiments/7d.4/") scheduledLoad();
@@ -491,6 +497,7 @@ async function overview() {
     if (link.pathname===dashboardRoot+(detail?"experiments/":studyPath)) link.setAttribute("aria-current","page");
   $("back").hidden=!detail;
   $("home").hidden=false;
+  if (view==="overview") $("stageCount").textContent=endurance.filter(r=>r.passed).length+" of 3 endurance stages passed";
   if (detail || view==="roadmap") localResults();
   if (view==="experiments") links("recent",recent,dashboardRoot+"experiments/");
   let tasks, observations, latest=null, seen=0, busy=false, failures=0, timer;

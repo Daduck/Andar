@@ -11,12 +11,13 @@ async page => {
     await page.goto(base+"/");
     await page.getByText("Connected",{exact:true}).waitFor();
     expect(await page.locator(".machine").count()===3,"machine count");
+    expect((await page.locator("#stageCount").innerText()).includes("2 of 3"),"reviewed stages");
     expect(await page.locator(".journey li").count()===6 && !await page.locator("#matrix").isVisible(),"overview");
     await widthOK();
     await page.locator('nav [href="/roadmap/"]').click();
     await page.locator("#tracks .blocked").first().waitFor({timeout:5000});
     const plan = await page.locator("#tracks").innerText();
-    expect((await page.locator("#milestone").innerText()).includes("7d.8"),"next offline check");
+    expect((await page.locator("#milestone").innerText()).includes("7d.8b"),"next offline check");
     expect(plan.includes("7b.2") && !plan.includes("](experiments/"), "roadmap text");
     expect(plan.includes("7c.1") && (await page.locator("#plan > h2").innerText()).includes("on hold"),
       "physical observations cannot qualify 7d");
@@ -25,7 +26,7 @@ async page => {
     await widthOK();
     await page.locator('nav [href="/experiments/"]').click();
     await page.locator("#recent .row").first().waitFor();
-    expect(await page.locator("#list .row").count()===8 && await page.locator("#recent .row").count()===20,"study count");
+    expect(await page.locator("#list .row").count()===8 && await page.locator("#recent .row").count()===21,"study count");
     await page.locator('#recent [href="/experiments/7c.2b/"]').click();
     expect((await page.locator('[data-view="7c.2b"]').innerText()).includes("3,503 samples"),"admission evidence");
     await widthOK();
@@ -71,6 +72,12 @@ async page => {
         await widthOK();
       }
       if (phase==="7d.7") {
+        await page.locator('[data-view="7d.7"] [href="/experiments/7d.8/"]').click();
+        expect((await page.locator('[data-view="7d.8"]').innerText()).includes("1,265 missed pages") &&
+          (await page.locator("#laneLoss").innerText()).includes("1,723") &&
+          (await page.locator("#laneGain").innerText()).includes("70.93%"),"losses and service");
+        await widthOK();
+        await page.locator('[data-view="7d.8"] [href="/experiments/7d.7/"]').click();
         const summary=await page.locator("#stageSummary").innerText();
         expect(summary.includes("764 / 3600") && summary.includes("54 refused") && summary.includes("Drain excluded (1 s)"),"failed stage");
         expect((await page.locator("#minuteDetail").innerText()).includes("Minute 13 (44 seconds)"),"partial minute");

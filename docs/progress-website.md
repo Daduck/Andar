@@ -41,6 +41,7 @@ An offline test can be planned while the corresponding live test is blocked.
 | `/dashboard/experiments/7d.6c/` | Source lifetime, delayed replies and historical prefix replay |
 | `/dashboard/experiments/7d.7/` | Fresh arrivals and worst seconds by minute for reviewed stages |
 | `/dashboard/experiments/7d.7b/` | Transaction-owned synthetic receipts and owner boundary |
+| `/dashboard/experiments/7d.8/` | Finite stalls, full-page verification and remaining losses |
 | `/dashboard/experiments/7d.5/` | Live pilot decision and next checks |
 
 The loopback reader serves these same views without the `/dashboard`

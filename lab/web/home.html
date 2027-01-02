@@ -20,7 +20,7 @@
   <a id="back" href="/experiments/" hidden>← All experiments</a>
   <section id="plan" class="hero" data-view="overview roadmap">
     <div class="eyebrow">From storage engine to application</div>
-    <h2>Endurance stopped at 12 min 44 s. Live reads on hold.</h2>
+    <h2>One delayed producer no longer blocks offline checks. Live reads on hold.</h2>
     <p>AndarDB reads frozen test pages byte for byte. An app still connects to PostgreSQL, which answers every query and owns all writes.</p>
     <ol class="journey">
       <li><b>Storage engine</b>Prototype verified</li>
@@ -41,10 +41,11 @@
   <section data-view="overview">
     <div class="line"><h2>What happens next</h2><a href="/experiments/">See all experiments →</a></div>
     <div class="cards next">
+      <a href="/experiments/7d.8/"><small>7d.8 · Offline tests</small><b>Prevent a stalled reader from blocking others</b>Independent producers can now progress. The next test will pause one reader and measure what the other can safely finish.</a>
       <a href="/experiments/7d.7/"><small id="stageCount">7d.7 · Continuous load</small><b>Inspect continuous load</b>The 5 and 15 minute runs passed. The hour trial filled all 512 slots and missed 468 synthetic pages.</a>
       <a href="/experiments/7d.7b/"><small>Source protection · Open</small><b>Verify the page itself</b>PostgreSQL retained two expected decisions. Test flags still stand in for actual page verification.</a>
-      <a href="/experiments/7d.5/"><small>7d.5 · Blocked</small><b>Review the live checklist</b>Review ownership, source protection and performance before comparing a live page.</a>
     </div>
+    <p><a href="/experiments/7d.5/">Review the live checklist →</a></p>
   </section>
   <section id="matrix" aria-labelledby="matrixTitle" hidden>
     <div class="line"><h2 id="matrixTitle">7c.1 · Forwarding</h2><small id="matrixCount"></small></div>
@@ -249,7 +250,7 @@
     <article><b>Why the hour trial stopped</b>
       <p>In second 764, all 512 slots were occupied. The queue refused 54 requests covering 468 pages. The final drain window matched 170,000 more pages. It is excluded from the result.</p>
       <p>Each of the 16 producers started at least one request more than 5 ms late. The 100 starts over 1 ms were within the limit of 200. No reservation took over 50 µs in that second.</p>
-      <p>Next, test whether delayed producers catch up together and fill the pool. The recorded totals cannot establish event order.</p>
+      <p><a href="/experiments/7d.8/">Controlled pauses</a> reproduced saturation. The recorded totals cannot establish which event happened first during the hour trial.</p>
       <p><a href="/experiments/7d.7b/">Inspect the source contract</a> · <a href="/machines/">Current jobs and waits</a></p>
     </article>
   </section>
@@ -262,6 +263,23 @@
       <p>Originally the owner could change a page with a row lock and still get a provisional approval. Restricting issuance to a dedicated login blocked the owner and a role switch. The privileged administrator remains trusted.</p>
       <p>PostgreSQL received test flags. It still needs independent evidence for the actual bytes and the final outcome of each read. No live page was copied.</p>
       <p><a href="/experiments/7d.5/">Review the live decision</a> · <a href="/machines/">Current jobs</a></p>
+    </article>
+  </section>
+  <section class="sheet path" data-view="7d.8">
+    <article><b>One delayed producer · 1,265 missed pages reduced to zero</b>
+      <p>In five paired tests, one producer waited 8 ms. Its reader waited too, even when other producers had pages ready. Taking ready work in rotation preserved each producer’s order. The pool stayed at 4 MiB.</p>
+    </article>
+    <article><b>Less time checking the same bytes</b>
+      <p>With independent producers, readers checked 16 words together. Every bit still counted. The bars show median reader time saved and the middle half of five paired results.</p>
+      <div id="laneGain"></div>
+      <p>At 16 producers, end-to-end p99 fell from 350 to 328 µs. Both variants received 20,000 ranges per second. Throughput was essentially unchanged.</p>
+    </article>
+    <article><b>Missed pages across five trials per pause</b>
+      <p>Both readers used rotation in this comparison. Lower is better.</p>
+      <div class="scroll" id="laneLoss"></div>
+      <p class="bad">A paused reader still blocks its assigned work. A burst after all producers resume still fills the queue.</p>
+      <p>These are short offline controls. They cannot establish why <a href="/experiments/7d.7/">the hour trial</a> failed. Next, test whether another reader can safely take unclaimed work.</p>
+      <p><a href="/experiments/7d.5/">Review the live checklist</a> · <a href="/machines/">Machines</a></p>
     </article>
   </section>
   <section class="sheet path" data-view="7d.5">
