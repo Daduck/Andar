@@ -159,3 +159,17 @@ and restart. Inspect relation bytes only with the cluster stopped.
 Check SQL values separately. Test if file permissions alone allow
 a useful immutable source. Do not waive missing coverage, stale
 identity, critical section or source gates on a successful scan.
+
+## Additional source challenge
+
+File permissions denied the read on both engines. Before deciding
+on source isolation, test an alternative on the same stock build.
+Hold a table SHARE lock in a dedicated backend. Set a short lock
+timeout in a separate connection and challenge UPDATE, TRUNCATE,
+VACUUM and VACUUM FULL. Require lock timeouts, an unchanged SQL sum
+and a successful read-only transaction. Stop the holder by terminating
+its backend. Check that the lock disappears and an update can proceed.
+Run on separate one-page relations with and without freeze. Compare
+only after clean stops. No client or maintenance writer may intervene
+during the protected read. An unchanged page in one run does not
+prove a general writer fence.
