@@ -1,5 +1,5 @@
 // Shared by the signed-in overview and the independent Playwright reader.
-async function collectReceipt({origin, paths}) {
+async function readFiles({origin, paths}) {
   if (location.origin !== origin) throw Error("Unexpected reader origin");
   async function digest(bytes) {
     const hash = await crypto.subtle.digest("SHA-256", bytes);
@@ -25,7 +25,12 @@ async function collectReceipt({origin, paths}) {
     hashes[path] = await digest(bytes);
     if (path === "/status.json") checked = JSON.parse(new TextDecoder().decode(bytes)).checked;
   }
-  const age = Math.floor(Date.now()/1000) - checked;
-  if (!Number.isSafeInteger(checked) || age < 0 || age >= 180) throw Error("Sample outside freshness window");
   return {checked, hashes, digest:await digest(new TextEncoder().encode(JSON.stringify(hashes)))};
+}
+
+async function collectReceipt(spec) {
+  const receipt = await readFiles(spec);
+  const age = Math.floor(Date.now()/1000) - receipt.checked;
+  if (!Number.isSafeInteger(receipt.checked) || age < 0 || age >= 180) throw Error("Sample outside freshness window");
+  return receipt;
 }

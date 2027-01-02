@@ -40,7 +40,8 @@ Follow the [operator guide](docs/private-dashboard.md) and
 
 - [ ] Deploy bounded job evidence. Check waiting, interruption and recovery.
 - [ ] Observe unattended restart after a real logon or task failure.
-- [ ] Check a denied signed-in identity.
+- [x] Check a denied signed-in identity. The operator confirmed denial
+      with a separate identity on 2027-01-02.
 - [ ] Verify a full controller outage, recovery and rollback from another host.
 
 ## Verified locally

@@ -149,6 +149,10 @@ class AccessTests(unittest.TestCase):
         hashes = {p:edition.digest(data) for p, data in check.preview.routes(site).items()}
         for route in hashes:
             self.assertIn(edition.encode(route), split["dashboard/dashboard.js"])
+        archive = f"{len(hashes)} static files · status excluded · SHA-256 " + edition.digest(edition.encode(hashes))
+        self.assertEqual(check.archive_receipt(site), archive)
+        with self.assertRaises(ValueError):
+            check.archive_receipt(self.site)
         hashes["/status.json"] = edition.digest(edition.encode(sample))
         expected = f"{len(hashes)} files · sample 1 · SHA-256 " + edition.digest(edition.encode(hashes))
         self.assertEqual(check.receipt(site, path), expected)

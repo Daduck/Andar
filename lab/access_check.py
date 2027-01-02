@@ -45,6 +45,13 @@ def inventory(site, status, local=False):
                 expected={p:edition.digest(data) for p, data in paths.items()})
 
 
+def archive_receipt(site):
+    hashes = {path:edition.digest(data) for path, data in preview.routes(site).items()}
+    dashboard.require("/dashboard/" in hashes and "/status.json" not in hashes)
+    return (f"{len(hashes)} static files · status excluded · SHA-256 "
+            + edition.digest(edition.encode(hashes)))
+
+
 def receipt(site, status, local=False):
     spec = inventory(site, status, local)
     return (f"{len(spec['paths'])} files · sample {spec['checked']} · SHA-256 "
@@ -73,6 +80,7 @@ if __name__ == "__main__":
     public.add_argument("host")
     public.add_argument("team")
     public.add_argument("--public", action="store_true", help="Also verify the signed-out landing page")
+    modes.add_parser("archive", help="Compute the split archive receipt without live status")
     offline = modes.add_parser("receipt", help="Compute the expected browser receipt offline")
     offline.add_argument("status", type=Path)
     offline.add_argument("--preview", action="store_true", help="Use local preview status encoding")
@@ -88,6 +96,8 @@ if __name__ == "__main__":
         if args.public:
             public_page(args.site, args.host)
             print("Public page verified")
+    elif args.mode == "archive":
+        print(archive_receipt(args.site))
     elif args.mode == "receipt":
         print(receipt(args.site, args.status, args.preview))
     else:

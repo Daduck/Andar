@@ -44,6 +44,16 @@ async page => {
   const receipt = await output.innerText();
   if (!/^\d+ files · sample \d+ · SHA-256 [0-9a-f]{64}$/.test(receipt)) throw Error(receipt);
   if (await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)) throw Error("Receipt overflow");
+  await page.route(base+"/status.json", route=>route.fulfill({headers:{"Cache-Control":"no-store"},json:{checked:1}}));
+  await check.click();
+  await page.waitForFunction(()=>!document.querySelector("#check-edition button").disabled);
+  if (!(await output.innerText()).includes("Sample outside freshness window")) throw Error("Stale receipt");
+  await page.getByRole("button",{name:"Check archive only"}).click();
+  await page.waitForFunction(()=>!document.querySelector("#check-edition button").disabled);
+  const archive = await output.innerText();
+  if (!/^\d+ static files · status excluded · SHA-256 [0-9a-f]{64}$/.test(archive) ||
+      parseInt(archive)!==parseInt(receipt)-1) throw Error(archive);
+  await page.unroute(base+"/status.json");
   const target = base + snapshots[0];
   await page.route(target, route=>route.fulfill({status:200,body:"{}",contentType:"text/html"}));
   await check.click();
@@ -61,5 +71,5 @@ async page => {
   if (requests.some(u=>u!==base+"/" && u!==base+"/status.json" && !u.startsWith(base+"/dashboard/")))
     throw Error("Request escaped the dashboard");
   if (errors.length) throw Error(errors.join(", "));
-  return {studies:studies.length,snapshots:snapshots.length,receipt};
+  return {studies:studies.length,snapshots:snapshots.length,receipt,archive};
 }

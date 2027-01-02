@@ -445,6 +445,25 @@ for differences in JSON formatting.
 python -m lab.access_check "$site" receipt "$private/sample.json"
 ```
 
+### Archive checks during an outage
+
+On a second device, use a separate owner login. Never copy a session
+between machines. While collection and publication are both stopped,
+wait for stale status (at least 180 seconds). Reload the overview,
+the roadmap and a historical experiment. Under **Check this edition**
+select **Check archive only**. Compare the full result with the
+offline digest of the pinned split edition.
+
+```powershell
+python -m lab.access_check "$site" archive
+```
+
+This covers the public introduction and every static reader response.
+It excludes the separate status object and cannot prove freshness.
+**Check served files** must still reject an expired sample. Require
+two consecutive fresh receipts after recovery. Keep the last reviewed
+split release available during rollback, including its access controls.
+
 ### Independent reader
 
 In a separate owner browser session opened with Playwright CLI, sign in
