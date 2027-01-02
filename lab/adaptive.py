@@ -94,12 +94,12 @@ def tiny(case, seed, rule, ram, disk):
     return rows, len(set(memory) & set(storage))
 
 
-def parse(lines, small=False):
+def parse(lines, small=False, *, rotation=False):
     data = {}
     rd = csv.reader(lines)
     e.require(next(rd) == "case seed mib ssd ram disk rule copies tenant".split()+COUNTS, "schema")
     for case in CASES:
-        for seed in range(54, 60):
+        for seed in (range(60, 66) if rotation else range(54, 60)):
             for m, d in ([(5, 0), (5, 9)] if small else BUDGETS):
                 ram, disk = capacity(m, d)
                 for rule in RULES:
@@ -172,6 +172,23 @@ def score(data, m, d, price):
                 passed=gain >= 5 and not hotter and worst <= 5)
 
 
+def rotation_score(data, m, d, price):
+    savings, terminal, extra_points, worst = [], 0, 0, 0
+    for case in CASES:
+        for seed in range(61, 66):
+            a, b = (data[m, d, case, seed, r] for r in ("Adaptive", "Second"))
+            gain = 100*(cost(a, price)-cost(b, price))/cost(a, price)
+            worst = max(worst, -gain)
+            extra_points += sum(y["point_source"] > x["point_source"]
+                                for x, y in zip(a["tenants"], b["tenants"], strict=True))
+            if case == "rotate":
+                savings.append(gain)
+                terminal += b["unused"]-a["unused"]
+    return dict(mib=m, ssd=d, price=price, gain=median(savings), terminal_delta=terminal,
+                more_point_misses=extra_points, worst=worst,
+                supports=terminal < 0 and median(savings) > 0)
+
+
 def losses(data):
     """Diagnose the original mix against its fixed winner, never reselect per case."""
     rows = [score(data, m, d, price) for m, d in dict.fromkeys(BUDGETS) for price in (1, 4)]
@@ -211,6 +228,14 @@ if __name__ == "__main__":
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--tiny", action="store_true")
     mode.add_argument("--losses", action="store_true", help="diagnose the full model")
+    cli.add_argument("--rotation", action="store_true", help="use the new rotation diagnostic seeds")
     args = cli.parse_args()
+    if args.rotation and args.losses:
+        cli.error("--losses requires the original seeds")
     with args.samples.open(encoding="ascii") as lines:
-        print(e.encode(losses(parse(lines)) if args.losses else audit(lines, args.tiny)))
+        if args.rotation:
+            data = parse(lines, args.tiny, rotation=True)
+            print(e.encode(dict(oracle=len(data)) if args.tiny else [
+                rotation_score(data, m, d, p) for m, d in dict.fromkeys(BUDGETS) for p in (1, 4)]))
+        else:
+            print(e.encode(losses(parse(lines)) if args.losses else audit(lines, args.tiny)))

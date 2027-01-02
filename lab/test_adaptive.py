@@ -56,6 +56,20 @@ class AdaptiveTests(unittest.TestCase):
                 row["source"] = 105
         self.assertEqual(a.losses(data)["over_limit"], 0)
 
+    def test_rotation_keeps_point_and_other_case_vetoes(self):
+        data = {}
+        for case in a.CASES:
+            for seed in range(61, 66):
+                for rule in ("Adaptive", "Second"):
+                    shorter = case == "rotate" and rule == "Second"
+                    extra = case == "once" and rule == "Second"
+                    data[128, 0, case, seed, rule] = dict(source=90 if shorter else 110 if extra else 100,
+                        writes=0, reads=0, unused=0 if shorter else 1, tenants=[dict(point_source=int(extra))])
+        row = a.rotation_score(data, 128, 0, 4)
+        self.assertTrue(row["supports"])
+        self.assertEqual((row["terminal_delta"], row["gain"], row["worst"], row["more_point_misses"]),
+                         (-5, 10, 10, 5))
+
     def test_cost_order(self):
         row = dict(source=2, reads=4, writes=2)
         self.assertEqual(a.cost(row, 1), 4)

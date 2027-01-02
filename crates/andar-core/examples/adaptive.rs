@@ -124,11 +124,15 @@ fn simulate(
 
 fn main() {
     let deadline = Instant::now() + Duration::from_secs(900);
-    let tiny = match std::env::args().nth(1).as_deref() {
-        None => false,
-        Some("--tiny") => true,
-        _ => panic!("only --tiny"),
-    };
+    let mut tiny = false;
+    let mut first = 54;
+    for arg in std::env::args().skip(1) {
+        match arg.as_str() {
+            "--tiny" if !tiny => tiny = true,
+            "--rotation" if first == 54 => first = 60,
+            _ => panic!("expected --tiny and/or --rotation"),
+        }
+    }
     let (hot, scan) = if tiny { (16, 48) } else { (2048, 49152) };
     let mut budgets = Vec::new();
     if tiny {
@@ -144,7 +148,7 @@ fn main() {
     );
     for name in ["once", "repeat", "rotate", "competition"] {
         let tenants = if name == "competition" { 2 } else { 1 };
-        for seed in 54..=59 {
+        for seed in first..first + 6 {
             let offers = trace(name, seed, hot, scan);
             let mut seen = HashSet::new();
             let mut last = offers
