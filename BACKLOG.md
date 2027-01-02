@@ -332,7 +332,7 @@ and diagnosis. The performance target remains unresolved across depths.
       [full admission window](experiments/quiet-window.md#admission-result).
 - [ ] 7c.2b · [Calibrate four fresh boots](experiments/quiet-window.md#7c2b-registration)
       and check cold stability on two locked holdouts.
-- [ ] Exercise the [offline handoff](experiments/forwarding.md#offline-handoff-registration)
+- [x] Exercise the [offline handoff](experiments/forwarding.md#offline-handoff-result)
       under buffer reuse and backpressure. Keep live bytes disabled.
 - [ ] 7c.3 · Only after validation, register four new physical units.
       Recount all eight comparisons on the controller and ARM64.

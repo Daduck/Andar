@@ -208,3 +208,28 @@ Bound queued payload to 256 KiB and one transient producer copy to
 128 KiB. Report those separately from in-flight consumer and reader
 payloads, allocator overhead and the original source. No network,
 extension, signal handler or PostgreSQL file is involved.
+
+## Offline handoff result
+
+At `d0c04b4` append `--handoff` to the synthetic example command
+above, using a fresh directory. On Windows and ARM64 the standard
+output was unchanged without the flag. The extended runs agreed at
+SHA-256 `6baee643f561b3d7abf266b620444f7fe76f236a3686eeb2b6742d7fc41e096d`.
+
+All 12 invalid events were rejected before allocation. The five
+eligible submissions copied 24 pages (192 KiB). Only 20 were queued
+and compared (160 KiB), including the exact two-page prefix and the
+two-page retry on a new channel. Two pages each were copied before
+discovering a full queue and a closed receiver. Those four copies cost
+32 KiB without increasing coverage. Both overwritten sources stayed
+overwritten. The held sender outlived a 10 ms deadline and could not
+deliver to the expired receiver.
+
+The exercised queue peaked at 18 pages (144 KiB). A consumer can own
+another 128 KiB plus up to 128 KiB of reply bytes. With the queue and
+a producer this gives a 640 KiB payload ceiling for one such channel
+and one active consumer. This excludes fixture creation, reader
+internals, allocator overhead, scratch buffers and primary pages.
+A nonblocking enqueue can still pay for allocation and a full copy.
+A live design would need measured CPU, memory, drop rates and SQL
+impact. This fixture cannot establish any of them.
