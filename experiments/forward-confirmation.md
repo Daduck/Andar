@@ -46,3 +46,20 @@ In each case require stock drift at most 5%, median saving at least
 -5% and lower quartile at least -10%. Report all eight, including
 negative or inconclusive results. Only a separate architecture
 decision after all eight pass may authorize isolated live comparison.
+
+## Capture and replay
+
+Follow the [unit instructions](forward-units.md#capture-and-replay).
+Add `--window-sha256 "$digest"` to every `lab.range_cost` command,
+using the independently verified SHA-256 of the current window.
+Use the [observed VM procedure](quiet-window.md#capture-and-replay)
+with the current unit instead of sync-8. Preserve `probe.log`,
+`window.log`, `host.log.load` and `host.log.mhz` next to `host.log`
+in every attempt. Use the same independent checker. On each reviewer
+run the following from the pinned checkout with the frozen reader built.
+
+```sh
+python -m lab.forward_units runs/matrix --idle-minutes 10
+```
+
+Omitting the flag selects historical v1 evidence. A mixture fails.

@@ -54,10 +54,17 @@ def expand(raw):
     return out
 
 
-def launch(path, method, width, packet, nonce, relay=None):
+VALIDATION = "152db1315b1171f13b4d5c0327344bac0b837175ee0f5680220f528135863563"
+CONFIRMATION = "forward-units-v2"
+
+
+def launch(path, method, width, packet, nonce, relay=None, *, confirmation=False):
     prelude = ("exposure=mapped-cost\n"+(observer.HERE/"exposure.sh").read_text()+
                "\ncat >scheduler.sh <<'SAMPLE'\n"+(observer.HERE/"scheduler.sh").read_text()+
                f"\nSAMPLE\nnonce={nonce}\npacket_size={len(packet)}\n")
+    if confirmation:
+        e.require(relay is not None, "missing relay")
+        prelude += "confirmation_arm=B\n"
     if relay is not None:
         prelude += forward.prelude(packet, relay)
         packet += relay
@@ -65,11 +72,15 @@ def launch(path, method, width, packet, nonce, relay=None):
     observer.run_cell(path, method, width, True, False, True, prelude, packet, tickets)
 
 
-def cell(path, method, width, nonce, builds, reference, stock, *, forwarding=False):
+def cell(path, method, width, nonce, builds, reference, stock, *, forwarding=False, confirmation=False):
     data = observer.files(path)
     e.require(data.pop("stage") == b"mapped-cost\n" and data.pop("builds").decode().splitlines() == builds
               and data.pop("cell") == f"{method} {width} 1\n".encode() and
               not data.pop("setup.events"), "cost identity")
+    if confirmation:
+        from .restarts import intervention
+        pauses = data.pop("restarts").decode().splitlines()
+        e.require(forwarding and len(pauses) == 24, "pause schedule")
     receipts = data.pop("activity")
     audit = activity.audit(receipts, nonce, method, width, cost=True)
     with tempfile.TemporaryDirectory() as tmp:
@@ -111,6 +122,8 @@ def cell(path, method, width, nonce, builds, reference, stock, *, forwarding=Fal
                         if forwarding:
                             e.require(data.pop(name+".exit") == b"0\n", "relay failed")
                             row["relay"] = forward.audit(data.pop(name+".relay"), trace)
+                    if confirmation:
+                        row["delay_us"] = intervention(pauses.pop(0), name, "B")
                     row["mapped"] = mapped
                     pair.append(row)
                 members.append(pair)
@@ -126,10 +139,13 @@ def cell(path, method, width, nonce, builds, reference, stock, *, forwarding=Fal
         return result, receipts
 
 
-def unit_identity(name, attempt, previous=None):
+def unit_identity(name, attempt, previous=None, *, window_sha=None):
     """Pseudonymous identifiers for a private comparison on one Linux guest."""
     e.require(attempt in (1, 2), "unit attempt")
     study = "forward-units-v1"
+    if window_sha is not None:
+        e.require(re.fullmatch("[a-f0-9]{64}", window_sha), "window digest")
+        study = CONFIRMATION
     if previous is None:
         machine = Path("/etc/machine-id").read_text().strip()
         boot_id = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
@@ -140,21 +156,26 @@ def unit_identity(name, attempt, previous=None):
         e.require("guest" in previous and "boot" in previous, "missing guest or boot identity")
         guest, boot = previous["guest"], previous["boot"]
         e.require(all(re.fullmatch("[a-f0-9]{64}", s) for s in (guest, boot)), "private identity")
-    return dict(study=study, name=name, attempt=attempt, guest=guest, boot=boot)
+    identity = dict(study=study, name=name, attempt=attempt, guest=guest, boot=boot)
+    if window_sha is not None:
+        identity.update(window=window_sha, validation=VALIDATION, arm="B")
+    return identity
 
 
 def study(root, prior, *, archive=None, host=None, fixed=False, forwarding=False, relay=None,
-          unit=None, attempt=None, rehearsal=False):
+          unit=None, attempt=None, rehearsal=False, window_sha=None):
     e.require((archive is None) != (host is None), "capture or replay")
     selected = activity.schedule(forwarding, unit)
     e.require((unit is None) == (attempt is None), "unit and attempt required together")
+    confirmation = window_sha is not None
+    e.require(not confirmation or (fixed and forwarding and unit and not rehearsal), "confirmation scope")
     part = None
     if rehearsal:
         e.require(unit and attempt in (1, 2), "rehearsal scope")
         part = dict(name=unit, attempt=attempt, study="local-rehearsal")
     elif unit is not None:
         previous = None if archive else pressure.read(root/"request.json")["unit"]
-        part = unit_identity(unit, attempt, previous)
+        part = unit_identity(unit, attempt, previous, window_sha=window_sha)
     stock = qualify(prior, fixed=fixed, forwarding=forwarding)
     e.require((relay is not None) == (forwarding and archive is not None), "relay input")
     binary = relay.read_bytes() if relay else None
@@ -194,9 +215,10 @@ def study(root, prior, *, archive=None, host=None, fixed=False, forwarding=False
         i = observer.CELLS.index((method, width))
         path = root/f"{method}-{width}"
         if archive:
-            launch(path, method, width, packet, nonce, binary)
+            launch(path, method, width, packet, nonce, binary, confirmation=confirmation)
         row, log = cell(path, method, width, nonce, candidate["builds"],
-                        reference["cells"][i], stock["cells"][i], forwarding=forwarding)
+                        reference["cells"][i], stock["cells"][i], forwarding=forwarding,
+                        confirmation=confirmation)
         cells.append(row)
         logs.append(log)
     if host:
@@ -222,13 +244,15 @@ if __name__ == "__main__":
     cli.add_argument("--relay", type=Path, help="pinned peer executable for 7c capture only")
     cli.add_argument("--unit", help="registered forwarding configuration, requires --attempt")
     cli.add_argument("--attempt", type=int, choices=(1, 2))
+    cli.add_argument("--window-sha256", help="7c.3 only, digest of the approved host window")
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--run", type=Path)
     mode.add_argument("--host-log", type=Path)
     args = cli.parse_args()
     with slot.exclusive():
         result = study(args.root, args.prior, archive=args.run, host=args.host_log, fixed=args.fixed,
-                       forwarding=args.forward, relay=args.relay, unit=args.unit, attempt=args.attempt)
+                       forwarding=args.forward, relay=args.relay, unit=args.unit, attempt=args.attempt,
+                       window_sha=args.window_sha256)
         if args.run:
             pressure.save(args.root/"pending.json", result)
         else:

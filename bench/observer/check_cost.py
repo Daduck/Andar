@@ -5,6 +5,7 @@ import hashlib
 import gzip
 import json
 from pathlib import Path
+import re
 import tarfile
 
 from .check_stock import journal, masks, recount, require, scans
@@ -120,6 +121,14 @@ def member(archive, name, method, width, mapped, target, row, forwarding=False):
     return sample
 
 
+def pause(line, name, row):
+    key, label, start, end = line.split()
+    require(key == name and label == "B" and all(re.fullmatch(r"[0-9]{10}\.[0-9]{6}", v)
+                                                for v in (start, end)), "restart record")
+    us = int(end.replace(".", "")) - int(start.replace(".", ""))
+    require(2_000_000 <= us < 3_000_000 and us == row["delay_us"], "pause duration")
+
+
 def check(root, report, reference, host, *, rehearsal=False):
     request = json.loads((root/"request.json").read_bytes())
     nonce = request["nonce"]
@@ -136,9 +145,16 @@ def check(root, report, reference, host, *, rehearsal=False):
     order = [(m, w) for m in ("sync", "worker") for w in (8, 128)]
     refs = reference["cells"]
     require(len(refs) == 4 and ("unit" in request) == ("unit" in report), "scope")
+    confirmation = False
     if "unit" in request:
         unit = request["unit"]
         study = "local-rehearsal" if rehearsal else "forward-units-v1"
+        if not rehearsal and unit["study"] == "forward-units-v2":
+            study = unit["study"]
+            confirmation = True
+            require(unit["arm"] == "B" and re.fullmatch("[0-9a-f]{64}", unit["window"])
+                    and unit["validation"] == "152db1315b1171f13b4d5c0327344bac0b837175ee0f5680220f528135863563",
+                    "unqualified schedule")
         require(forwarding and unit == report["unit"] and unit["study"] == study
                 and unit["attempt"] in (1, 2) and nonce == report["nonce"]
                 and "passed" not in report, "unit identity")
@@ -149,6 +165,10 @@ def check(root, report, reference, host, *, rehearsal=False):
         require(all((r["method"], r["width"]) == (method, width) for r in (cell, ref)), "order")
         with tarfile.open(journal(root/f"{method}-{width}"), "r:") as archive:
             require(len(set(archive.getnames())) == len(archive.getnames()), "duplicate")
+            require(("restarts" in archive.getnames()) == confirmation, "unexpected schedule")
+            if confirmation:
+                pauses = archive.extractfile("restarts").read().decode().splitlines()
+                require(len(pauses) == 24, "pause count")
             records = iter(archive.extractfile("activity").read().decode().splitlines())
             for profile in ("stream", "cold"):
                 target = ref["buffers"]["16"][profile]["profile"]
@@ -164,6 +184,8 @@ def check(root, report, reference, host, *, rehearsal=False):
                                     and int(n) > 0 and 0 <= int(gap) <= min(500, int(elapsed))
                                     and int(elapsed) <= int(n)*int(gap) and 0 <= int(cpu) <= 100, "host")
                             lines.append(line)
+                        if confirmation:
+                            pause(pauses.pop(0), name, row)
                         observed = (i, j) in {(1, 1), (2, 0), (3, 1), (4, 0), (5, 1)}
                         samples[-1].append(member(archive, name, method, width, observed, target, row, forwarding))
                 result = assess(samples)

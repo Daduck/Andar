@@ -103,7 +103,11 @@ admit_member() {
 }
 
 run_profiles() {
-    local first=$width scan_concurrency=16
+    local first=$width scan_concurrency=16 pause=${restart_arm:-}
+    if [[ -n "${confirmation_arm:-}" ]]; then
+        test -z "$pause" && test "$stock_only" = 0 && test "$confirmation_arm" = B || exit 1
+        pause=B
+    fi
     if [[ "$exposure" = serial-* || "$exposure" = wait-check ]]; then scan_concurrency=1; fi
     local -a steps=(8 16 24 128)
     local -a limits=(24 128 24 24 128 128) modes=(n n n h n h)
@@ -136,10 +140,10 @@ run_profiles() {
                     if (((i+side)%2)); then width=$((136-first)); fi
                 fi
                 if test -n "${nonce:-}"; then admit_member open; fi
-                if [[ -n "${restart_arm:-}" ]]; then
+                if [[ -n "$pause" ]]; then
                     before=$EPOCHREALTIME
-                    if test "$restart_arm" = B; then sleep 2; fi
-                    echo "$profile-$i-$side $restart_arm $before $EPOCHREALTIME" >> results/restarts
+                    if test "$pause" = B; then sleep 2; fi
+                    echo "$profile-$i-$side $pause $before $EPOCHREALTIME" >> results/restarts
                 fi
                 if test "$exposure" = mapped || test "$exposure" = widths || test "$exposure" = million ||
                     test "$exposure" = read-widths || test "$exposure" = serial-widths; then

@@ -90,6 +90,24 @@ class UnitTests(unittest.TestCase):
         result = forward_units.combine(history, reports)
         self.assertTrue(result["passed"])
         self.assertEqual(len(result["transport"]), 8)
+        observed, current = deepcopy((history, reports))
+        for rows, report in zip(observed, current, strict=True):
+            row, = rows
+            unit = row["unit"]
+            unit.update(study=range_cost.CONFIRMATION, validation=range_cost.VALIDATION,
+                        window="c"*64, arm="B")
+            row.update(window=dict(sha256=unit["window"], passed=True), mhz=[None]*72,
+                       load=dict(refused=[]))
+        self.assertTrue(forward_units.combine(observed, current, confirmation=True)["passed"])
+        with self.assertRaises(ValueError):
+            forward_units.combine(observed, current)
+        for key, bad in [("validation", "0"*64), ("arm", "A"), ("window", "d"*64)]:
+            with patch.dict(observed[0][0]["unit"], {key:bad}), self.assertRaises(ValueError):
+                forward_units.combine(observed, current, confirmation=True)
+        with patch.dict(observed[0][0], {"mhz":[]}), self.assertRaises(ValueError):
+            forward_units.combine(observed, current, confirmation=True)
+        with patch.dict(observed[0][0], {"stop":"busy"}), self.assertRaisesRegex(ValueError, "refused"):
+            forward_units.combine(observed, current, confirmation=True)
         with self.assertRaises(ValueError):
             forward_units.combine(history, reports, rehearsal=True)
         simulated, copies = deepcopy((history, reports))
@@ -149,7 +167,22 @@ class UnitTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 forward_units.attempts(root, name)
 
+    def test_confirmation_scope_and_intervals(self):
+        for bad in ("", "f"*63, "g"*64):
+            with self.assertRaises(ValueError):
+                range_cost.unit_identity("sync-8", 1, part("sync-8", 0), window_sha=bad)
+        with self.assertRaisesRegex(ValueError, "confirmation scope"):
+            range_cost.study(None, None, fixed=True, forwarding=True, host=True, window_sha="1"*64)
+        for bad in ("A 1700000002.000000", "B 1700000001.999999", "B 1700000003.000000"):
+            arm, end = bad.split()
+            with self.assertRaises(ValueError):
+                check_cost.pause(f"x {arm} 1700000000.000000 {end}", "x", {"delay_us":2000000})
+
     def test_primary_and_independent_unit_journals(self):
+        self.journals(False)
+        self.journals(True)
+
+    def journals(self, confirmation):
         # Exercise both real journal parsers. Synthetic pages have no live cluster or reader.
         nonce = "f"*32
         target = [4425]*32
@@ -157,6 +190,10 @@ class UnitTests(unittest.TestCase):
                       activity.tickets(nonce, "sync", 128, cost=True)).encode()
         files = {"activity": log, "builds": b"test\n", "setup.events": b"", "export.tar": b"",
                  "stage": b"mapped-cost\n", "cell": b"sync 128 1\n"}
+        if confirmation:
+            files["restarts"] = "".join(
+                f"{profile}-{i}-{side} B 1700000000.000000 1700000002.000001\n"
+                for profile in ("stream", "cold") for i in range(6) for side in range(2)).encode()
         templates = [scan_files("x", target, mapped=mapped) for mapped in (False, True)]
         count = int.from_bytes(templates[1]["x.count"], "little")
         ends = [*range(128, count, 128), count]
@@ -189,9 +226,12 @@ class UnitTests(unittest.TestCase):
             with (patch.object(frozen, "unpack"), patch.object(frozen, "oracle"),
                   patch.object(frozen, "inspect", return_value=(meta, b"", b""))):
                 cell, receipts = range_cost.cell(path, "sync", 128, nonce, ["test"], reference,
-                                                 stock, forwarding=True)
+                                                 stock, forwarding=True, confirmation=confirmation)
             self.assertEqual(receipts, log)
             request = dict(nonce=nonce, unit=part("sync-128", 1), relay=forward.RELAY)
+            if confirmation:
+                request["unit"] = range_cost.unit_identity(
+                    "sync-128", 1, request["unit"], window_sha="b"*64)
             report = dict(request, cells=[cell], controls={})
             pressure.save(root/"request.json", dict(request, controls=evidence.digest({})))
             refs = dict(cells=[{}, reference, {}, {}])
@@ -199,6 +239,12 @@ class UnitTests(unittest.TestCase):
                 checked = check_cost.check(root, report, refs, host)
                 self.assertEqual((checked["scans"], checked["receipts"]), (768, 72))
                 self.assertNotIn("passed", checked)
+                if confirmation:
+                    for side in (0, 1):
+                        sample = cell["cold"]["pairs"][1][side]
+                        self.assertEqual(sample["delay_us"], 2000001)
+                        with patch.dict(sample, delay_us=2000002), self.assertRaisesRegex(ValueError, "pause"):
+                            check_cost.check(root, report, refs, host)
                 cell["cold"]["pairs"][1][1]["relay"]["records"] -= 1
                 with self.assertRaisesRegex(ValueError, "echoes"):
                     check_cost.check(root, report, refs, host)
