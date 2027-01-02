@@ -20,7 +20,7 @@
   <a id="back" href="/experiments/" hidden>← All experiments</a>
   <section id="plan" class="hero" data-view="overview roadmap">
     <div class="eyebrow">From storage engine to application</div>
-    <h2>All pages matched offline. Live reads on hold.</h2>
+    <h2>Endurance stopped at 12 min 44 s. Live reads on hold.</h2>
     <p>AndarDB reads frozen test pages byte for byte. An app still connects to PostgreSQL, which answers every query and owns all writes.</p>
     <ol class="journey">
       <li><b>Storage engine</b>Prototype verified</li>
@@ -41,7 +41,7 @@
   <section data-view="overview">
     <div class="line"><h2>What happens next</h2><a href="/experiments/">See all experiments →</a></div>
     <div class="cards next">
-      <a href="/experiments/7d.7/"><small id="stageCount">7d.7 · Continuous load</small><b>Inspect continuous load</b>Fresh short runs passed. Check the worst second of each minute for late starts, capacity and pending reads.</a>
+      <a href="/experiments/7d.7/"><small id="stageCount">7d.7 · Continuous load</small><b>Inspect continuous load</b>The 5 and 15 minute runs passed. The hour trial filled all 512 slots and missed 468 synthetic pages.</a>
       <a href="/experiments/7d.7b/"><small>Source protection · Open</small><b>Verify the page itself</b>PostgreSQL retained two expected decisions. Test flags still stand in for actual page verification.</a>
       <a href="/experiments/7d.5/"><small>7d.5 · Blocked</small><b>Review the live checklist</b>Review ownership, source protection and performance before comparing a live page.</a>
     </div>
@@ -245,6 +245,11 @@
       <p id="stageBudget"></p>
       <p>Each bar shows the highest value in that minute. Select a bar or move the slider. Peaks for different metrics may come from different seconds.</p>
       <p>Only reviewed stages appear here. A failed stage includes the failure second and excludes later drain work. A partial minute shows only observed seconds.</p>
+    </article>
+    <article><b>Why the hour trial stopped</b>
+      <p>In second 764, all 512 slots were occupied. The queue refused 54 requests covering 468 pages. The final drain window matched 170,000 more pages. It is excluded from the result.</p>
+      <p>Each of the 16 producers started at least one request more than 5 ms late. The 100 starts over 1 ms were within the limit of 200. No reservation took over 50 µs in that second.</p>
+      <p>Next, test whether delayed producers catch up together and fill the pool. The recorded totals cannot establish event order.</p>
       <p><a href="/experiments/7d.7b/">Inspect the source contract</a> · <a href="/machines/">Current jobs and waits</a></p>
     </article>
   </section>

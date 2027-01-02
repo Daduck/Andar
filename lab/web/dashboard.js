@@ -121,11 +121,11 @@ function machines(data, current, tasks, observations) {
   }));
 }
 const recent = [
-  ["7d.7","Continuous load","15/15 fresh arrivals · Explore the worst second in each minute"],
+  ["7d.7","Continuous load","2/3 stages passed · The pool filled in second 764 of the hour trial"],
   ["7d.7b","Transaction decisions","Two expected commits · No live bytes"],
   ["7d.6","Process handoff","10/15 passed · Five runs missed the start deadline"],
   ["7d.6c","Source lifetime","Open · A savepoint rollback let a writer through"],
-  ["7d.5","Live pilot decision","Blocked · Protect the source and verify sustained load"],
+  ["7d.5","Live pilot decision","Blocked · Protect the source and prevent saturation"],
   ["7d.4d","PostgreSQL verification window","Verified metadata · Worker completions crossed process boundaries"],
   ["7d.4c","Can a frozen page change?","Negative · A rolled-back row lock changed a frozen heap under SHARE"],
   ["7d.4","Scheduled load","15 of 15 passed · Explore coverage by producer and read size"],
@@ -297,7 +297,7 @@ function scheduledLoad(processes=false) {
   ]);
 }
 // Only reviewed aggregate projections from lab.continuous --summary.
-const endurance = [{"commit_bound":12837888,"drain":0,"failure":null,"global_peak":347,"matched":51000000,"means":[0.8067,108.7633,110261.3333,1.61],"measured":300,"minutes":[[24,319,351300,7],[21,347,337100,6],[19,328,301100,5],[17,329,322300,6],[18,325,586400,6]],"offered":51000000,"passed":true,"private_growth":-110592,"refused":0,"target":300,"worst":[24,347,586400,7]},{"commit_bound":19252224,"drain":0,"failure":null,"global_peak":369,"matched":153000000,"means":[0.53,101.0733,113176.3333,1.7367],"measured":900,"minutes":[[16,317,446500,7],[16,315,321300,6],[15,309,318200,8],[16,332,287200,7],[11,304,321600,7],[17,369,348400,6],[17,363,342600,6],[17,343,309600,5],[19,353,344600,6],[20,338,354900,6],[18,310,312200,6],[18,347,316700,6],[18,338,306400,6],[24,289,386000,6],[18,362,476400,5]],"offered":153000000,"passed":true,"private_growth":-86016,"refused":0,"target":900,"worst":[24,369,476400,8]}];
+const endurance = [{"commit_bound":12837888,"drain":0,"failure":null,"global_peak":347,"matched":51000000,"means":[0.8067,108.7633,110261.3333,1.61],"measured":300,"minutes":[[24,319,351300,7],[21,347,337100,6],[19,328,301100,5],[17,329,322300,6],[18,325,586400,6]],"offered":51000000,"passed":true,"private_growth":-110592,"refused":0,"target":300,"worst":[24,347,586400,7]},{"commit_bound":19252224,"drain":0,"failure":null,"global_peak":369,"matched":153000000,"means":[0.53,101.0733,113176.3333,1.7367],"measured":900,"minutes":[[16,317,446500,7],[16,315,321300,6],[15,309,318200,8],[16,332,287200,7],[11,304,321600,7],[17,369,348400,6],[17,363,342600,6],[17,343,309600,5],[19,353,344600,6],[20,338,354900,6],[18,310,312200,6],[18,347,316700,6],[18,338,306400,6],[24,289,386000,6],[18,362,476400,5]],"offered":153000000,"passed":true,"private_growth":-86016,"refused":0,"target":900,"worst":[24,369,476400,8]},{"commit_bound":31757312,"drain":1,"failure":764,"global_peak":512,"matched":129879532,"means":[0.7736,103.127,117854.5812,1.7343],"measured":764,"minutes":[[15,320,405100,5],[19,331,360800,6],[17,296,351300,5],[21,395,322100,5],[17,339,436100,6],[20,350,316200,8],[16,331,317400,7],[21,367,373300,7],[27,406,310100,6],[20,347,341300,6],[18,363,357200,7],[21,337,298700,6],[100,512,293700,7]],"offered":129880000,"passed":false,"private_growth":-45056,"refused":54,"target":3600,"worst":[100,512,436100,8]}];
 
 function enduranceView() {
   const stage=$("stage"), measure=$("measure"), slider=$("inspectMinute");
@@ -307,6 +307,7 @@ function enduranceView() {
     stage.add(new Option(row.target/60+" min · "+(row.passed?"Passed":"Stopped"),String(i)));
   }
   stage.value=String(endurance.length-1);
+  if (endurance.at(-1).global_peak===512) measure.value="1";
   function render(reset) {
     const row=endurance[Number(stage.value)], minutes=row.minutes, metric=Number(measure.value);
     slider.max=minutes.length;
@@ -316,9 +317,10 @@ function enduranceView() {
     const max=Math.max(1,...minutes.map(m=>m[metric]));
     const number=n=>metric===2?ms(n):comma(n);
     const unit=[" late starts"," occupied slots"," finish delay"," pending"][metric];
+    $("stageSummary").classList.toggle("bad",!row.passed);
     $("stageSummary").textContent=(row.passed?"Passed":"Stopped")+" · "+row.measured+" / "+row.target+
       " seconds · "+comma(row.matched)+" of "+comma(row.offered)+" pages matched · "+comma(row.refused)+" refused requests"+
-      (row.failure?" · First failure in second "+row.failure+" · "+row.drain+" drain seconds excluded":"");
+      (row.failure?" · First failure in second "+row.failure+" · Drain excluded ("+row.drain+" s)":"");
     $("windowStats").textContent=measure.selectedOptions[0].textContent+" per second · Mean "+
       number(row.means[metric])+" · Worst "+number(row.worst[metric]);
     $("stageBudget").textContent="Peak "+row.global_peak+" / 512 slots · Commit bound "+
@@ -362,6 +364,7 @@ function localResults() {
   const passed=endurance.filter(r=>r.passed).length;
   if (studyPath==="experiments/7d.7/") enduranceView();
   $("stageCount").textContent=passed+" of 3 endurance stages passed";
+  $("durabilityGate").classList.toggle("bad",passed<endurance.length);
   $("durabilityGate").textContent=passed+"/3 endurance stages passed · Synthetic process queue";
   if (studyPath==="experiments/7d.4/") scheduledLoad();
   if (studyPath==="experiments/7d.6/") scheduledLoad(true);

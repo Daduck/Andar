@@ -16,6 +16,7 @@ async page => {
     await page.locator('nav [href="/roadmap/"]').click();
     await page.locator("#tracks .blocked").first().waitFor({timeout:5000});
     const plan = await page.locator("#tracks").innerText();
+    expect((await page.locator("#milestone").innerText()).includes("7d.8"),"next offline check");
     expect(plan.includes("7b.2") && !plan.includes("](experiments/"), "roadmap text");
     expect(plan.includes("7c.1") && (await page.locator("#plan > h2").innerText()).includes("on hold"),
       "physical observations cannot qualify 7d");
@@ -70,6 +71,13 @@ async page => {
         await widthOK();
       }
       if (phase==="7d.7") {
+        const summary=await page.locator("#stageSummary").innerText();
+        expect(summary.includes("764 / 3600") && summary.includes("54 refused") && summary.includes("Drain excluded (1 s)"),"failed stage");
+        expect((await page.locator("#minuteDetail").innerText()).includes("Minute 13 (44 seconds)"),"partial minute");
+        expect(await page.locator("#trend rect").count()===13 &&
+          await page.locator("#trend rect").last().getAttribute("fill")==="#a23a20","saturation");
+        await widthOK();
+        await page.selectOption("#measure","0");
         await page.selectOption("#stage","1");
         expect((await page.locator("#stageSummary").innerText()).includes("153,000,000"),"second stage");
         expect(await page.locator("#trend rect").count()===15,"quarter hour");

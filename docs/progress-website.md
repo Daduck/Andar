@@ -598,11 +598,13 @@ The [scheduled follow-up](../experiments/scheduled-shadow.md#native-result)
 shows a single seed per rate alongside the five-pair resource table.
 The [process follow-up](../experiments/process-shadow.md) keeps seed 1001
 separate from threaded seed 901. Compare the paired reference on the same
-host. Keep diagnostics separate from qualification. The [live checklist](decisions/0023-process-admission.md)
+host. Keep diagnostics separate from qualification. The [live checklist](decisions/0024-endurance-admission.md)
 distinguishes process coverage, timing, endurance and source eligibility.
 For [7d.7](../experiments/transaction-seal.md) embed only the reviewed
 numeric projection from `lab.continuous --summary` in the protected
-dashboard. Select a metric and inspect a minute. Maxima across metrics
+dashboard. Select a metric and inspect a minute. Show the stage mean
+and worst second, the first failure and the excluded drain. Limit the
+last minute to measured seconds. Maxima across metrics
 can come from different seconds. The occupied-slot chart samples at
 reservation. The stage budget also includes the atomic high-water mark.
 Never infer completion from a running machine card.
