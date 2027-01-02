@@ -81,7 +81,7 @@ and next check here when evidence changes.
 | Storage | 7c.2 | Blocked | One of four calibration slots complete. Two refusals stopped the study |
 | Storage | 7c.2b | Verified | Both holdouts passed. Worst required drift was 3.502% |
 | Storage | 7c.3 | Verified | All eight SQL cost checks passed. Six medians showed extra cost |
-| Storage | 7d | Verified | Independent release passed a single-owner offline fixture. Live coverage is unknown |
+| Storage | 7d offline | Verified | Independent release passed a single-owner replay. Live coverage is unknown |
 | Storage | 7d concurrency | Planned | Replay overlapping completions and cancellation under the same payload cap offline |
 | Storage | 7d live / 7e | Blocked | No verified live copy and generation boundary. PostgreSQL supplies all answers |
 | Platform | E1–3 | Verified | Local recovery and private pool |
@@ -89,7 +89,7 @@ and next check here when evidence changes.
 | Platform | E6 | Verified | Sustained campaigns |
 | Platform | E7 | Verified | Three physical machines |
 | Platform | E8 | Verified | Permanent overview, protected archive and three-host reporting |
-| Platform | E8.1 | Active | Archive verified during outage. Match two signed-in recovery samples |
+| Platform | E8.1 | Verified | Owner read the archive during an outage and matched two consecutive updates after recovery. Restart and rollback verified |
 
 ## Storage research
 

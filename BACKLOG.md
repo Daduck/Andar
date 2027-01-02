@@ -48,7 +48,8 @@ Follow the [operator guide](docs/private-dashboard.md) and
       Check anonymous access independently from another host.
 - [x] Reconcile the [stale archive receipt](docs/private-dashboard.md#owner-outage-verification)
       from an authenticated second device.
-- [ ] Match two consecutive fresh owner receipts after the interrupted watch.
+- [x] Match [two consecutive fresh owner receipts](docs/private-dashboard.md#owner-outage-verification)
+      after the interrupted watch.
 
 ## Verified locally
 

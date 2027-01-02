@@ -631,9 +631,18 @@ the pinned edition offline, SHA-256
 This digest excludes status and applies only to that edition.
 
 The foreground watch stopped before the first recovery receipt.
-Preserve that partial result. The operator resumed the task at
+The operator kept the archive receipt and resumed the task at
 1798876977. One collector restarted. The writer rejected the old
 sample, then published at 1798877038, 1798877097 and 1798877157.
 Independent R2 reads matched the three successive samples
 1798876992, 1798877041 and 1798877102. This was a controlled restart.
 The earlier lock collision tested unattended recovery separately.
+
+After recovery the owner used **Check served files** twice on the
+same edition. Both 53-file receipts matched the pinned static files
+and their respective published status bytes. The controller's rotation
+record paired samples 1798877952 and 1798878012, published at 1798877991
+and 1798878051 respectively. The second sample immediately followed
+the first. A direct R2 read also matched the second sample while it
+was current. These manual checks completed the recovery evidence.
+The automatic watch itself remained incomplete.
