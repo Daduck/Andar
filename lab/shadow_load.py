@@ -49,6 +49,9 @@ def replay(case, text, rss):
               0 < descriptors <= pages*512, "metadata budget")
     accepted, refused, stops = {}, [], []
     service = [0]*depth
+    matches_by_width = [0]*16
+    last_seq = [-1]*depth
+    last_send = [0]*depth
     offered = [0]*depth
     busy = producer = writer_cycles = 0
     for i in range(depth):
@@ -85,7 +88,10 @@ def replay(case, text, rss):
             owner, seq, start, sent, got, done = read("match")
             e.require((owner, seq) in accepted and owner % consumers == i
                       and last <= done < 60*10**9, "missing or duplicate match")
+            e.require(seq > last_seq[owner] and start >= last_send[owner], "producer order")
+            last_seq[owner], last_send[owner] = seq, sent
             width = accepted.pop((owner, seq))
+            matches_by_width[width-1] += 1
             if mode != "light":
                 e.require(0 <= start <= sent <= got <= done and sent <= stops[owner]
                           and last <= got, "delivery order")
@@ -103,6 +109,9 @@ def replay(case, text, rss):
                 delivered += 1
     e.require(not accepted and next(lines, None) is None and sum(offered) == matched+sum(refused)
               and matched > 0, "unreconciled")
+    # Each producer cycles through every width once per 16 offers.
+    e.require(all(n <= TOTAL//16 for n in matches_by_width)
+              and sum(w*n for w, n in enumerate(matches_by_width, 1)) == matched, "widths")
     e.require(mode != "stalled" or (before_stop == 0 and refused), "stall")
     # At equal clock ticks treat arrivals first, an upper bound on handoff depth.
     pending = high = 0
@@ -111,6 +120,7 @@ def replay(case, text, rss):
         high = max(high, pending)
     e.require(pending == 0)
     return dict(case=case, rss=rss, pool_metadata=meta, descriptors=descriptors,
+                matches_by_width=matches_by_width,
                 offered=offered, service=service, refused=len(refused), lost=sum(refused),
                 matched=matched, before_stop=before_stop, pending_at_stop=TOTAL-len(refused)-delivered,
                 producer_ns=stop, drain_ns=end-stop, live_pages_s=round(before_stop*1e9/stop, 3),

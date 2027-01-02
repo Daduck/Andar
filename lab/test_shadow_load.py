@@ -18,11 +18,18 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(r["queue_ns"], [11, 16, 16])
         self.assertEqual(r["latency_ns"], [59, 1180, 1180])
         self.assertEqual(r["drain_ns"], 200)
+        self.assertEqual(r["matches_by_width"], [0, 0, 1] + [0]*10 + [1, 0, 0])
+
+    def test_out_of_order_same_producer(self):
+        swapped = self.text.replace("match 0 0", "match 0 x").replace(
+            "match 0 1", "match 0 0").replace("match 0 x", "match 0 1")
+        with self.assertRaisesRegex(ValueError, "producer order"):
+            load.replay(self.case, swapped, 8 << 20)
 
     def test_bad_rows(self):
         for old, new in [("match 0 1", "match 0 0"), ("101 1200", "7 1200"),
                          ("offer 0 0 14", "offer 0 0 13"), ("16 8256", "513 8256"),
-                         ("1200", "1200\nextra")]:
+                         ("1200", "1200\nextra"), ("20 90", "3 90")]:
             with self.assertRaises(ValueError):
                 load.replay(self.case, self.text.replace(old, new), 8 << 20)
 
