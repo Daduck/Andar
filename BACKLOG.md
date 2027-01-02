@@ -395,8 +395,10 @@ Any replacement still needs the [4g qualification criteria](experiments/scale-la
       on synthetic publications and compare the two native reports.
 - [x] 7d preparation · Recount [timed page volume and batch retention](experiments/forwarding.md#retention-result)
       and record the [live decision](docs/decisions/0020-shadow-admission.md).
-- [ ] 7d · Replay preallocated, independently released page copies and
-      terminal outcomes offline. Test ordering, loss, stalls and rollback.
+- [x] 7d · [Replay preallocated page copies](experiments/forwarding.md#independent-release-result)
+      and terminal outcomes offline. Test ordering, loss, stalls and rollback.
+- [ ] 7d · Check concurrent ownership and cancellation offline. Bound
+      pending metadata separately and reject silent loss under load.
 - [ ] 7d · Demonstrate verified copy points and enforceable publication
       boundaries. Review before any isolated [live comparison](experiments/forwarding.md).
 - [ ] 7e · Review the evidence for a frozen subset. Keep PostgreSQL authoritative

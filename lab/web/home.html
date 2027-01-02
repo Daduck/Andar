@@ -43,7 +43,7 @@
     <div class="cards next">
       <a href="/experiments/7c.2b/"><small>01 · Verified</small><b>Restart stability</b>Both new boots passed. The largest required control drift was 3.502% against a 5% limit.</a>
       <a href="/experiments/7c.3/"><small>02 · Verified</small><b>SQL cost within budget</b>All eight comparisons passed. Six showed slower median queries. Review the gains and losses.</a>
-      <a href="/experiments/7d/"><small>03 · Live checks blocked</small><b>Test page copies offline</b>Holding pages until the metadata reply exceeds the queue budget. Test independent release next.</a>
+      <a href="/experiments/7d/"><small>03 · Live checks blocked</small><b>Test overlapping reads offline</b>Two reserved buffers passed a single-owner replay. Next, check concurrent use and cancellation.</a>
     </div>
   </section>
   <section id="matrix" aria-labelledby="matrixTitle" hidden>
@@ -106,7 +106,10 @@
       <p>2 Jan 2027 · A bounded queue preserved 20 pages after buffer reuse. Four more pages were copied but rejected when the queue was full or closed. The expired request rejected a late reply.</p>
       <p><b>Rejected · Waiting for the metadata reply</b></p>
       <p>In the <a href="/experiments/7c.3/">verified replay</a>, copying every timed read once would move 40.63 GiB. If pages stayed queued until the batch reply, 72,008 of 77,351 batches would exceed 256 KiB. The largest alone needs 2,856 KiB. This is a model of recorded traffic.</p>
-      <p>Next, test independent release offline. A live comparison also needs a verified copy before buffer reuse and a way to detect intervening changes. Read substitution, writes, logging, crash recovery and restore remain open.</p>
+      <p><b>Verified offline · Independent release</b></p>
+      <p>Two preallocated slots held up to 256 KiB. A short read and its retry finished while an older read stalled. A full queue refused a third request before copying. The two native reports matched.</p>
+      <p>The fault exercise copied 58 pages and matched 20. Twelve admitted ranges failed or were abandoned. All slots were released. This single-owner replay leaves concurrent use and cancellation open.</p>
+      <p>A live comparison also needs a verified copy before buffer reuse and a way to detect intervening changes. Read substitution, writes, logging, crash recovery and restore remain open.</p>
     </article>
   </section>
   <section data-view="7c.1" aria-labelledby="physicalTitle">
@@ -176,7 +179,7 @@
       <article><b>6a–b · Experimental storage</b><p>All five segment sizes returned matching bytes. Larger segments needed fewer range reads, but the index grew and point reads were slower in the local trial. The default format stays unchanged.</p></article>
       <article><b>7a · Verified offline</b><p>AndarDB can read the exported test table and index pages. PostgreSQL owns all live reads and writes. AndarDB has no SQL endpoint.</p></article>
       <article><b>7b · Tracing verified</b><p>We verified 1,280 traced scans against the same workload on stock PostgreSQL. This applies to a single controlled workload.</p></article>
-      <article><b>7c–d · Connect through PostgreSQL</b><p>The offline reader matched 1,202,584 pages. A separate offline check of the new format matched 3,660 pages. A further 268 synthetic pages matched across concurrent and fault controls. Live page comparisons are on hold until all eight forwarding checks pass and a separate decision authorizes them. PostgreSQL still supplies every answer.</p></article>
+      <article><b>7c–d · Connect through PostgreSQL</b><p>The offline reader matched 1,202,584 pages. A separate offline check of the new format matched 3,660 pages. A further 268 synthetic pages matched across concurrent and fault controls. All eight metadata checks passed. The separate review kept live page comparisons on hold. PostgreSQL still supplies every answer.</p></article>
       <article><b>7e · Decide on limited reads</b><p>Only a frozen subset would be eligible. A complete move still needs a separate design for writes, transactions, logging, crash recovery and restore.</p></article>
     </div>
   </section>

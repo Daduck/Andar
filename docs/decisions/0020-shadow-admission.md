@@ -40,7 +40,9 @@ of a page or the cost of copying its contents.
 
 Avoid blocking for the peer or fetching from a live data directory.
 Replaying a closed export against itself cannot settle live coverage.
-Try a preallocated queue with independent per-range release.
+The [single-owner replay](../../experiments/forwarding.md#independent-release-result)
+verified independent release with two preallocated slots. It leaves
+concurrent use, real callback ordering and live coverage open.
 A bounded loss is observable. It must disqualify a coverage claim.
 
 Before reconsidering a live experiment, replay interleaved verified

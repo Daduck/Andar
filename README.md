@@ -32,7 +32,9 @@ passed all eight metadata comparisons. Six median SQL times increased.
 [Offline fault checks](experiments/forwarding.md#offline-fault-result)
 covered 268 synthetic pages. [Batch replay](experiments/forwarding.md#retention-result)
 ruled out retaining copies until each metadata acknowledgement
-within 256 KiB. [Live page checks remain on hold](docs/decisions/0020-shadow-admission.md).
+within 256 KiB. [Two reserved slots](experiments/forwarding.md#independent-release-result)
+released copies independently in an offline replay.
+[Live page checks remain on hold](docs/decisions/0020-shadow-admission.md).
 
 [Shared file guards](experiments/handle-contention.md#results) reduced
 observed lock waits without meeting the two-host tail and throughput

@@ -343,3 +343,38 @@ no leaked reservations and identical deterministic reports. Count peak
 reserved payload, refusals, copied pages, losses and matches separately.
 Report process CPU for the whole example including setup as a diagnostic
 on each machine. It cannot measure callback CPU or qualify a live queue.
+
+## Independent release result
+
+At `3d9f2a3` run the [single-owner example](../crates/andar-core/examples/shadow_session/slots.rs)
+in a fresh directory after the locked release build above.
+
+```sh
+python -c "import subprocess as s; s.run(['target/release/examples/shadow_session', 'runs/offline-slots', '--slots'], check=True, timeout=60)"
+```
+
+Windows x86-64 and macOS ARM64 produced identical output, SHA-256
+`dfc72891adea6eab09f54a285cbdd02b94613afa22f5b46265417d968c86c2bd`
+including the final LF. Both earlier example reports were unchanged.
+
+- The two reserved buffers peaked at 262,144 payload bytes. The third
+  reservation failed before copying. The copy count stayed at 18 pages.
+- A two-page prefix and its two-page retry matched while the older
+  16-page request was still stalled. A separate 16-page read matched
+  after reconnect. The source buffers were overwritten after copying.
+- Across all injections, 58 pages were copied and 20 matched. Twelve
+  admitted ranges failed or were abandoned. The capacity refusal is
+  separate. No stale event completed a newer request. No slots remained
+  occupied after rollback and loss of the publication pointer.
+
+For the single process including fixture creation, Windows reported
+46.875 ms of user plus kernel CPU via GetProcessTimes. macOS reported
+28.889 ms user plus system CPU from child resource accounting. These
+are coarse diagnostics for different hosts. No speed claim follows.
+
+The example uses a deterministic event order and an explicit timeout
+event. It models loss of a session by discarding its outstanding work.
+It does not kill a database process, provide concurrent admission or
+test a PostgreSQL callback. The allocating reader and response run
+outside the copy path. A slot consumes 128 KiB even for a single page.
+This test cannot establish coverage under load. [Live comparisons remain blocked](../docs/decisions/0020-shadow-admission.md).

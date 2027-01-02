@@ -39,7 +39,9 @@ async page => {
       "confirmation gains, losses and control drift");
     await widthOK();
     await page.locator('[data-view="7c.3"] [href="/experiments/7d/"]').click();
-    expect((await page.locator('[data-view="7d"]').innerText()).includes("72,008"),"shadow hold");
+    const shadow = await page.locator('[data-view="7d"]').innerText();
+    expect(shadow.includes("72,008") && shadow.includes("58 pages and matched 20") &&
+      shadow.includes("single-owner replay"), "batch rejection and offline scope");
     await widthOK();
     await page.locator("#back").click();
     await page.locator('#recent [href="/experiments/7c.1/"]').click();
