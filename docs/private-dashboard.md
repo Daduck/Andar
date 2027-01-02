@@ -680,3 +680,23 @@ All three machines were reachable in both samples. The ARM64 reviewer
 verified the public page and eight challenges including all three new
 paths. Loopback matched 32 milestones and 25 historical findings.
 No new signed-in outage exercise was conducted for this edition.
+
+### Scheduled load release
+
+The 2027-01-02 edition built at `e556646` added four protected pages
+for [7d.4 and the live decision](progress-website.md). Desktop and
+mobile checks passed, including switching between reader and width
+coverage. All four rate views matched the retained seed 901 journal.
+The split preview reproduced 59 static files excluding status
+(SHA-256 `9a17f1754348c2728de96bddb3848acfabca35c27673b7a4afeaed217ff9cb11`)
+and the simulated recovery passed. All 35 previously readable local
+editions retained the same route bytes.
+
+All 60 packaged files including headers matched the deployment build.
+The new version received all traffic. The public page, headers and
+historical projections were unchanged. The controller verified the
+public page, 60 anonymous challenges and two successive R2 samples
+60 seconds apart with three reachable machines. ARM64 verified the
+public page and nine challenges including all four new pages. Loopback
+matched 34 milestones and 25 historical findings. No signed-in outage
+test was repeated on this edition.
