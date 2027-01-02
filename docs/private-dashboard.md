@@ -700,3 +700,24 @@ public page, 60 anonymous challenges and two successive R2 samples
 public page and nine challenges including all four new pages. Loopback
 matched 34 milestones and 25 historical findings. No signed-in outage
 test was repeated on this edition.
+
+### Process handoff release
+
+The 2027-01-02 edition built at `0154727` added two protected pages
+for [7d.6](../experiments/process-shadow.md) and updated the live
+checklist. The controller matched all four rate views to the seed 1001
+journal. Desktop and mobile navigation, fault states and simulated
+recovery passed. All 37 previously readable local editions retained
+their route bytes. The preview and independent archive receipt agreed
+on 61 static files excluding the status object (SHA-256
+`7da8940950eb2265bd69508a71f2083614a4350547c346ec9e92d627d8ba94e3`).
+
+The build matched all 62 files including headers. The new version
+received all traffic. The public page, headers and historical projections
+were unchanged. The controller checked the public page and 62 anonymous
+Access challenges. ARM64 checked the public page and eight challenges.
+Two consecutive verified R2 samples were 60 seconds apart. All three
+machines were reachable and their latest completed offline work appeared
+in the protected projection. Loopback matched 35 milestones and 25
+historical findings. These checks do not repeat an authenticated outage
+or a second identity test.
