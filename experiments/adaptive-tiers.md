@@ -143,3 +143,23 @@ comparisons and more writes in 17 support this explanation. These
 aggregates cannot attribute every lost point hit to a specific fill.
 Keep existing defaults. Test reducing speculative fills on rotation
 with fresh seeds before considering another admission rule.
+
+## Rotation diagnostic registration
+
+Hypothesis: removing permission for seven subsequent history misses
+cuts terminal fills and cost on rotating scans. Compare the existing
+Second rule (exact history hit only) against Adaptive (hit plus seven)
+under the same 16 unique splits, four workloads and two prices.
+Preserve the LRU and Bypass controls. Use new seed 60 for development
+and 61 through 65 for diagnosis. No reselection of the reference,
+change to the original acceptance checks or default policy.
+
+Retain the original group sizes, metadata charges and 15-minute
+invocation bound. Compare both machines' CSV and a new tiny oracle.
+Require exact counts and identical offers. For each split and price,
+report the median relative rotation gain, total terminal fill change,
+any point regression per tenant and any workload loss over 5%.
+Count support only with fewer terminal fills and positive median
+rotation savings. This is diagnostic only. Seeds vary permutations
+and errors but preserve workload structure. Defer to SQL verification
+if capacity becomes constrained.
