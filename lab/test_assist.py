@@ -47,6 +47,12 @@ class AssistTests(unittest.TestCase):
             for i in range(16):
                 self.assertEqual(sum(widths[i::16]),1088)
 
+    def test_event_boundaries(self):
+        offers = {0:(10,8,1,8,5),1:(22,4,2,7,17),2:(20,5,1,5,10)}
+        acks = {0:(12,18,0),1:(23,25,1),2:(21,23,0)}
+        self.assertEqual(a.burst_counts(offers,acks,10,20),(9,8,8,0))
+        self.assertEqual(a.burst_counts(offers,acks,20,25),(0,5,5,4))
+
     def test_decision(self):
         from .assist_result import decision
         rows = [dict(case=c,scheduled=[0,0,500],pages_s=1000,cycles=[1,1],

@@ -49,7 +49,23 @@ def quantiles(series):
     return [a[(len(a)*p+999)//1000-1] for p in (500,950,990,999)] if a else []
 
 
-def replay(case, record):
+def burst_counts(offers, acks, resume, until):
+    """Count page events in a half-open interval, including pending work."""
+    issued = published = released = refused = 0
+    for i, (sent,n,state,_,issue) in offers.items():
+        if resume <= issue < until:
+            issued += n
+        if resume <= sent < until:
+            if state == 1:
+                published += n
+            else:
+                refused += n
+        if state == 1 and resume <= acks[i][1] < until:
+            released += n
+    return issued, published, released, refused
+
+
+def replay(case, record, *, details=False):
     _, d, lanes, gap, seed, policy, writers, readers, delay, light = case
     epoch, memory, text = record
     e.require(type(epoch) is int and 0 < epoch <= 2**63 and len(text) < 2 << 20)
@@ -172,7 +188,7 @@ def replay(case, record):
     pressure = min((issue for _,_,_,busy,issue in offers.values() if busy >= 384),default=None)
     tail = end-(COUNT-1)*ns
     recovered = max((done for i,(_,done,_) in acks.items() if i*ns < resume),default=resume)
-    return dict(case=case,peak=peak,lost=lost,refused=refused,probes=probes,scans=scans,races=races,
+    result = dict(case=case,peak=peak,lost=lost,refused=refused,probes=probes,scans=scans,races=races,
                 helped=helped,pages=by_reader,pauses=parks,lag=quantiles(lag),tail=tail,
                 reserve=quantiles(reserves),verify=quantiles(checks),release=quantiles(release),
                 queue=quantiles(queue),scheduled=quantiles(scheduled),cpu=cpu if memory else None,
@@ -180,6 +196,13 @@ def replay(case, record):
                 recovery=max(0,recovered-resume),pages_s=round(sum(by_reader)*1e9/end,3),
                 pressure=context(pressure),first=context(min(refusals,default=None)),
                 passed=not lost and peak < 512 and quantiles(lag)[2]<=MS and tail<=5*MS)
+    if details:
+        result["comparison_ns"] = sum(checks) if checks else None
+        result["release_ns"] = sum(release) if release else None
+        result["timeline"] = [burst_counts(offers,acks,resume,resume+us*1000)
+                              for us in range(100,501,100)] if writers==d and delay else []
+    return result
+
 
 def screen():
     for policy in (*POLICIES, "fixed", "fixed"):
@@ -234,7 +257,7 @@ def diagnostics():
                 yield ("stall",16,2,50,1201,policy,w,r,delay,False)
 
 
-def study(path, cases, record=False):
+def study(path, cases, record=False, *, details=False):
     rows = []
     epochs = set()
     with gzip.open(path, "xt" if record else "rt", encoding="ascii") as journal:
@@ -249,7 +272,7 @@ def study(path, cases, record=False):
                 e.require(tuple(identity)==case, "case")
             e.require(raw[0] not in epochs, "repeated generation")
             epochs.add(raw[0])
-            rows.append(replay(case,raw))
+            rows.append(replay(case,raw,details=details))
         if not record:
             e.require(not journal.read(1))
     return rows

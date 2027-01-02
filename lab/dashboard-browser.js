@@ -80,7 +80,10 @@ async page => {
         await page.locator('[data-view="7d.8"] [href="/experiments/7d.8b/"]').click();
         const results=await page.locator("#readerLoss").innerText();
         expect(results.includes("8,569") && results.includes("7,745") &&
-          (await page.locator("#burstCounts").innerText()).includes("1,223"),"reader confirmation");
+          (await page.locator("#burstCounts").innerText()).includes("1,223") &&
+          await page.locator("#burstCounts progress").last().getAttribute("value")==="62","reader confirmation");
+        await page.selectOption("#burstAt",{index:3});
+        expect(await page.locator("#burstCounts progress").last().getAttribute("value")==="243","refusal time");
         await page.selectOption("#burstAt",{index:4});
         expect(await page.locator("#burstCounts progress").last().getAttribute("value")==="410","burst timeline");
         await widthOK();

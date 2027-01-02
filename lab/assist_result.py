@@ -56,7 +56,28 @@ def decision(rows):
                 eligible_for_review=all(gates.values()))
 
 
+def timeline(rows):
+    e.require([tuple(row["case"]) for row in rows] == list(a.confirmation()),"series")
+    arms = {}
+    for policy in ("legacy","rotate"):
+        cells = [r for r in rows if r["case"][4]>=1301 and r["case"][5]==policy]
+        bursts = [r for r in cells if r["case"][0]=="all"]
+        normal = [r for r in cells if r["case"][0]=="normal"]
+        buckets = [list(map(median,zip(*samples,strict=True)))
+                   for samples in zip(*(r["timeline"] for r in bursts),strict=True)]
+        e.require(len(buckets)==5 and all(len(b)==4 for b in buckets))
+        arms[policy] = dict(pages=buckets,lossy=sum(bool(r["lost"]) for r in bursts),
+                            recovery_ns=median(r["recovery"] for r in bursts),
+                            normal_compare_ns=median(r["comparison_ns"] for r in normal),
+                            normal_release_ns=median(r["release_ns"] for r in normal))
+    return dict(offset_us=list(range(100,501,100)),
+                order=["issued","published","released","refused"],medians=arms)
+
+
 if __name__=="__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("journal",type=Path)
-    print(e.encode(decision(a.study(cli.parse_args().journal,a.confirmation()))))
+    cli.add_argument("--timeline",action="store_true",help="Reconstruct median burst counts")
+    args = cli.parse_args()
+    data = a.study(args.journal,a.confirmation(),details=args.timeline)
+    print(e.encode(timeline(data) if args.timeline else decision(data)))

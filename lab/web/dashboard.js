@@ -367,8 +367,8 @@ function readerResults() {
     ["None","0","0"],["One producer","0","0"],["One reader","8,569","0"],["All producers","6,158","7,745"]]);
   $("readerChange").replaceChildren(metric("p99 latency",[-1.32,-0.15,2.88]),
     metric("Pages/s",[0.023,0.024,0.064]));
-  const counts=[[624,484,155,0],[1223,866,438,75],[1376,994,858,184],
-    [1420,1003,1003,252],[1437,1022,1022,410]];
+  const counts=[[624,484,155,0],[1223,866,438,62],[1376,994,858,184],
+    [1420,1003,1003,243],[1437,1022,1022,410]];
   const draw=()=>{
     const values=counts[$("burstAt").selectedIndex];
     $("burstCounts").replaceChildren(...["Issued","Published","Released","Refused"].map((label,i)=>{
