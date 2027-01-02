@@ -197,8 +197,9 @@ The original report reproduced on a second Windows host and ARM64 macOS
 At `fb04bcc` a stricter replay checked per-producer FIFO order and added
 matched request counts by width without changing any prior field
 (LF SHA-256 `652bfea355965cc6a39534e3d4111bc8c08a9d93332d8ca861310a751075229e`).
-Independent replay verifies the journal. Another capture can have
-different outcomes.
+The ARM64 reviewer reproduced this extended report byte for byte at
+`89b001c` and passed all four load tests. Independent replay verifies
+the journal. Another capture can have different outcomes.
 
 ### Coverage
 

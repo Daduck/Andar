@@ -662,3 +662,21 @@ all 53 anonymous challenges and two consecutive R2 samples 60 seconds
 apart. The ARM64 host verified the introduction and five challenges.
 The loopback reader matched 29 milestones and 25 historical findings.
 The signed-in outage evidence above belongs to the preceding edition.
+
+### Concurrent queue release
+
+On 2027-01-02 the edition built at `89b001c` added the three private
+[7d sections](progress-website.md). The local split browser reproduced
+55 static files excluding the status object (archive SHA-256
+`a35e5fb0772f720bbf6813fc4c89ba36baf49a171478c9455ac3dfa81609e5e6`).
+The desktop, mobile and simulated recovery checks passed. All 33
+previously readable local editions retained identical routes and bytes.
+
+The deployment matched all 56 packaged files including headers and
+received all traffic. The presentation, historical projections and
+headers were unchanged. The controller verified the public page,
+56 anonymous challenges and two successive R2 samples 72 seconds apart.
+All three machines were reachable in both samples. The ARM64 reviewer
+verified the public page and eight challenges including all three new
+paths. Loopback matched 32 milestones and 25 historical findings.
+No new signed-in outage exercise was conducted for this edition.
