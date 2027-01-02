@@ -409,8 +409,11 @@ Any replacement still needs the [4g qualification criteria](experiments/scale-la
 - [x] 7d.6a–b · [Reap suspended and failed peers](experiments/process-shadow.md#fault-result) and retire their mappings.
 - [x] 7d.6c · [Challenge source lifetime](experiments/process-shadow.md#postgresql-result) through rollback, termination and crash.
 - [x] 7d.6d–f · Reproduce [offline prefixes](experiments/process-shadow.md#integrated-result), reject the 10/15 load and close review.
-- [ ] Bind final admission to a top-level database transaction. Prove protection against hint writes and lost ownership.
-- [ ] Freeze a new arrival protocol. Qualify 15/15 before continuous reuse and the 5/15/60 minute stages.
+- [x] 7d.7 · [Qualify paced arrivals](experiments/transaction-seal.md#fresh-result) on fresh, balanced schedules.
+- [x] 7d.7 · Check bounded reuse with a suspended reader and a continuous two-second control.
+- [x] 7d.7b · [Bind synthetic decisions to a restricted transaction](experiments/transaction-seal.md#source-result).
+- [ ] Check the continuous stages in order, preserving failed and ineligible stages.
+- [ ] Prove protection against hint writes and lost ownership across actual verified bytes.
 - [ ] 7d.5 · Require a new approval under [0023](docs/decisions/0023-process-admission.md)
       before any isolated live comparison.
 - [ ] 7e · Review the evidence for a frozen subset. Keep PostgreSQL authoritative

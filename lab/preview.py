@@ -48,11 +48,18 @@ def routes(root):
         if shell in before_scheduled:
             for step in d.SCHEDULED:
                 sections.remove(f"experiments/{step}/index.html")
-        if shell in before_scheduled or shell in {
+        before_process = before_scheduled | {
             "238cd33ccafa9414da14659f445520e973bfd75ae02791d80f5ab3b81ec9358a",
             "65aa4000b3f37f5766a93fa6a666cbdc3ad7f0144b9b4e7b274ec6e6e1d22323",
-        }:
+        }
+        if shell in before_process:
             for step in d.PROCESS:
+                sections.remove(f"experiments/{step}/index.html")
+        if shell in before_process or shell in {
+            "25239c5d676b4d992c9bbc8cc48208befde17078a7c0b03e553b117c1fddaacf",
+            "766f0abc22660971bd7e2022cb724ce544997be6fdc580e2d3e7fdf7aeb5764c",
+        }:
+            for step in d.ENDURANCE:
                 sections.remove(f"experiments/{step}/index.html")
         allowed.update(sections)
     allowed = {prefix+name for name in allowed} | {"index.html", "_headers"}

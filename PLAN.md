@@ -87,7 +87,8 @@ and next check here when evidence changes.
 | Storage | 7d.3 | Blocked | Live observation needs a safe copy, enforceable source identity and coverage |
 | Storage | 7d.4 | Verified | 15 scheduled checks passed. The PostgreSQL window was observed. SHARE failed |
 | Storage | 7d.6 | Blocked | Offline cleanup and prefixes reproduced. Process load passed 10 of 15 checks |
-| Storage | 7d follow-up | Planned | Test a transaction-owned source and recalibrate arrivals before endurance |
+| Storage | 7d.7 | Active | Fresh paced arrivals passed 15/15. Review each endurance stage in order |
+| Storage | 7d.7b | Verified | Restricted metadata decisions survived rollback controls. Live source protection remains open |
 | Storage | 7d.5 | Blocked | Require enforced source identity and safe shared handoff before live copies |
 | Storage | 7e | Blocked | PostgreSQL supplies all answers |
 | Platform | E1–3 | Verified | Local recovery and private pool |
@@ -171,6 +172,8 @@ allowed independent release offline. [Concurrent exercises](experiments/concurre
 [7d.4](experiments/scheduled-shadow.md#native-result) qualified one scheduled
 threaded load. [7d.6](experiments/process-shadow.md) retained every normal
 page across processes but missed the issue deadline at 16 producers.
+[7d.7](experiments/transaction-seal.md) passed 15 fresh short cells
+and checks continuous load and transactional metadata.
 [Live admission](docs/decisions/0023-process-admission.md) still requires
 database-owned protection and a qualified sustained load.
 Keep the [dashboard](docs/progress-website.md#research-dashboard)

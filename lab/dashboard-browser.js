@@ -20,11 +20,11 @@ async page => {
     expect(plan.includes("7c.1") && (await page.locator("#plan > h2").innerText()).includes("on hold"),
       "physical observations cannot qualify 7d");
     expect((await page.locator("#postgres").innerText()).includes("1,202,584"), "offline coverage");
-    expect(await page.locator("#gates progress").count()===12,"gate indicators");
+    expect(await page.locator("#gates progress").count()===13,"gate indicators");
     await widthOK();
     await page.locator('nav [href="/experiments/"]').click();
     await page.locator("#recent .row").first().waitFor();
-    expect(await page.locator("#list .row").count()===8 && await page.locator("#recent .row").count()===18,"study count");
+    expect(await page.locator("#list .row").count()===8 && await page.locator("#recent .row").count()===20,"study count");
     await page.locator('#recent [href="/experiments/7c.2b/"]').click();
     expect((await page.locator('[data-view="7c.2b"]').innerText()).includes("3,503 samples"),"admission evidence");
     await widthOK();
@@ -44,7 +44,7 @@ async page => {
       shadow.includes("single-owner replay"), "batch rejection and offline scope");
     await widthOK();
     for (const [phase,proof] of [["7d.1","64 races"],["7d.2","9,271"],["7d.3","Missing source guarantee"],
-        ["7d.4","261,120"],["7d.4c","35,350"],["7d.4d","222 pages"],["7d.6","261,120"],["7d.6c","165,482"],["7d.5","Live pilot blocked"]]) {
+        ["7d.4","261,120"],["7d.4c","35,350"],["7d.4d","222 pages"],["7d.6","261,120"],["7d.6c","165,482"],["7d.7","15 of 15"],["7d.7b","Zero outstanding"],["7d.5","Live pilot blocked"]]) {
       await page.locator(`section:visible [href="/experiments/${phase}/"]`).click();
       expect((await page.locator(`[data-view="${phase}"]`).innerText()).includes(proof),phase);
       await widthOK();
@@ -67,6 +67,17 @@ async page => {
         expect((await page.locator("#serviceBars").innerText()).includes("6 / 128"),"large requests");
         await page.selectOption("#serviceView","reader");
         expect((await page.locator("#serviceBars").innerText()).includes("116 / 1,088"),"producer bias");
+        await widthOK();
+      }
+      if (phase==="7d.7") {
+        await page.selectOption("#stage","0");
+        expect((await page.locator("#stageSummary").innerText()).includes("51,000,000"),"first stage");
+        expect(await page.locator("#trend rect").count()===5,"minute bars");
+        await page.selectOption("#measure","2");
+        await page.locator("#trend rect").nth(1).click();
+        expect((await page.locator("#minuteDetail").innerText()).includes("Minute 2"),"chart selection");
+        await page.locator("#inspectMinute").press("Home");
+        expect((await page.locator("#minuteDetail").innerText()).includes("0.3513 ms"),"first minute");
         await widthOK();
       }
       if (phase==="7d.2") {

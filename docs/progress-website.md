@@ -39,6 +39,8 @@ An offline test can be planned while the corresponding live test is blocked.
 | `/dashboard/experiments/7d.4d/` | PostgreSQL verification metadata |
 | `/dashboard/experiments/7d.6/` | Process timing, issue delays, cleanup and coverage by rate |
 | `/dashboard/experiments/7d.6c/` | Source lifetime, delayed replies and historical prefix replay |
+| `/dashboard/experiments/7d.7/` | Fresh arrivals and worst seconds by minute for reviewed stages |
+| `/dashboard/experiments/7d.7b/` | Transaction-owned synthetic receipts and owner boundary |
 | `/dashboard/experiments/7d.5/` | Live pilot decision and next checks |
 
 The loopback reader serves these same views without the `/dashboard`
@@ -598,6 +600,12 @@ The [process follow-up](../experiments/process-shadow.md) keeps seed 1001
 separate from threaded seed 901. Compare the paired reference on the same
 host. Keep diagnostics separate from qualification. The [live checklist](decisions/0023-process-admission.md)
 distinguishes process coverage, timing, endurance and source eligibility.
+For [7d.7](../experiments/transaction-seal.md) embed only the reviewed
+numeric projection from `lab.continuous --summary` in the protected
+dashboard. Select a metric and inspect a minute. Maxima across metrics
+can come from different seconds. The occupied-slot chart samples at
+reservation. The stage budget also includes the atomic high-water mark.
+Never infer completion from a running machine card.
 Reconciled runs can include refused requests. Never count them as
 successful live comparisons.
 

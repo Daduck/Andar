@@ -171,3 +171,9 @@ nav [aria-current]{color:#bcf29d;text-decoration:underline;text-underline-offset
 #serviceBars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:7px 28px;margin:18px 0}
 #serviceBars div{display:grid;align-items:center;grid-template-columns:65px 1fr auto;gap:8px;font-size:13px;font-variant-numeric:tabular-nums}
 #serviceBars progress{width:100%;height:12px;accent-color:var(--green)}
+
+#trend{background:repeating-linear-gradient(to top,#e2eae7 0 1px,transparent 1px 25%);border-bottom:1px solid var(--muted);margin:18px 0 6px}
+#trend svg{display:block;width:100%;cursor:pointer}
+.minute{display:flex;align-items:center;gap:14px;font-weight:600;margin:18px 0 4px}
+.minute input{flex:1;min-width:0;accent-color:var(--green)}
+#stageSummary,#minuteDetail{font-variant-numeric:tabular-nums}

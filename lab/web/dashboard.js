@@ -121,6 +121,8 @@ function machines(data, current, tasks, observations) {
   }));
 }
 const recent = [
+  ["7d.7","Continuous load","15/15 fresh arrivals · Explore the worst second in each minute"],
+  ["7d.7b","Transaction decisions","Two expected commits · No live bytes"],
   ["7d.6","Process handoff","10/15 passed · Five runs missed the start deadline"],
   ["7d.6c","Source lifetime","Open · A savepoint rollback let a writer through"],
   ["7d.5","Live pilot decision","Blocked · Protect the source and verify sustained load"],
@@ -294,7 +296,68 @@ function scheduledLoad(processes=false) {
     [16,302,"170,062","13.3 / 53.9 / 1,080.3","1,672 / 31","11.15"]
   ]);
 }
+// Only reviewed aggregate projections from lab.continuous --summary.
+const endurance = [{"commit_bound":12837888,"drain":0,"failure":null,"global_peak":347,"matched":51000000,"means":[0.8067,108.7633,110261.3333,1.61],"measured":300,"minutes":[[24,319,351300,7],[21,347,337100,6],[19,328,301100,5],[17,329,322300,6],[18,325,586400,6]],"offered":51000000,"passed":true,"private_growth":-110592,"refused":0,"target":300,"worst":[24,347,586400,7]}];
+
+function enduranceView() {
+  const stage=$("stage"), measure=$("measure"), slider=$("inspectMinute");
+  const comma=n=>n.toLocaleString("en-US");
+  const ms=n=>Number((n/1e6).toFixed(4))+" ms";
+  for(const [i,row] of endurance.entries()){
+    stage.add(new Option(row.target/60+" min · "+(row.passed?"Passed":"Stopped"),String(i)));
+  }
+  stage.value=String(endurance.length-1);
+  function render(reset) {
+    const row=endurance[Number(stage.value)], minutes=row.minutes, metric=Number(measure.value);
+    slider.max=minutes.length;
+    if(reset) slider.value=minutes.length;
+    const pos=Number(slider.value)-1;
+    const limit=[200,512,5000000,null][metric];
+    const max=Math.max(1,...minutes.map(m=>m[metric]));
+    const number=n=>metric===2?ms(n):comma(n);
+    const unit=[" late starts"," occupied slots"," finish delay"," pending"][metric];
+    $("stageSummary").textContent=(row.passed?"Passed":"Stopped")+" · "+row.measured+" / "+row.target+
+      " seconds · "+comma(row.matched)+" of "+comma(row.offered)+" pages matched · "+comma(row.refused)+" refused requests";
+    $("stageBudget").textContent="Peak "+row.global_peak+" / 512 slots · Commit bound "+
+      (row.commit_bound/1048576).toFixed(2)+" MiB including the mapping · "+
+      (row.private_growth===null?"Growth unmeasured":"Private change "+(row.private_growth/1048576).toFixed(2)+" MiB");
+    $("scale").textContent="Scale 0–"+number(max)+(limit?" · "+(metric===1?"Capacity ":"Limit ")+number(limit):"");
+    $("endMinute").textContent="Minute "+minutes.length;
+    const [late,peak,tail,pending]=minutes[pos];
+    $("minuteDetail").textContent="Minute "+(pos+1)+" · "+late+" late starts · "+peak+
+      " slots · "+ms(tail)+" finish delay · "+pending+" pending";
+    const graphic=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    graphic.setAttribute("viewBox","0 0 600 120");
+    graphic.setAttribute("role","img");
+    graphic.setAttribute("aria-label","Worst second per minute. Maximum "+number(row.worst[metric])+unit);
+    const width=600/minutes.length;
+    for(const [i,minute] of minutes.entries()) {
+      const value=minute[metric],h=120*value/max;
+      const bar=document.createElementNS(graphic.namespaceURI,"rect");
+      const failed=limit && (value>limit || (metric===1 && value===limit));
+      for(const [k,v] of Object.entries({x:i*width+1,y:120-h,width:width-2,height:h,
+          fill:failed?"#a23a20":i===pos?"#006955":"#86c0b4"})) bar.setAttribute(k,v);
+      const title=document.createElementNS(graphic.namespaceURI,"title");
+      title.textContent="Minute "+(i+1)+" · "+number(value)+unit;
+      bar.append(title);
+      graphic.append(bar);
+    }
+    graphic.onclick=event=>{
+      const bounds=graphic.getBoundingClientRect();
+      slider.value=1+Math.floor((event.clientX-bounds.left)/bounds.width*minutes.length);
+      render(false);
+    };
+    $("trend").replaceChildren(graphic);
+  }
+  stage.onchange=()=>render(true);
+  measure.onchange=slider.oninput=()=>render(false);
+  render(true);
+}
+
 function localResults() {
+  const passed=endurance.filter(r=>r.passed).length;
+  if (studyPath==="experiments/7d.7/") enduranceView();
+  $("durabilityGate").textContent=passed+"/3 endurance stages passed · Synthetic process queue";
   if (studyPath==="experiments/7d.4/") scheduledLoad();
   if (studyPath==="experiments/7d.6/") scheduledLoad(true);
   for(const [stage,text,done,total] of [
@@ -302,7 +365,7 @@ function localResults() {
     ["7c.2b","Restart boots",6,6],["7c.3","SQL cost checks",8,8],["7d.1","Architectures",2,2],
     ["7d.2","Runs reconciled",54,54],["7d.4","Scheduled checks",15,15],
     ["7d.4d","Read paths",2,2],["7d.6","Process checks",10,15],
-    ["7d.6","Fault checks",12,12],["7d.6","Endurance stages",0,3],["7d.5","Live comparisons",0,1]]) {
+    ["7d.6","Fault checks",12,12],["7d.7","Fresh arrivals",15,15],["7d.7","Endurance stages",passed,3],["7d.5","Live comparisons",0,1]]) {
     const cell=el("div"),bar=el("progress");
     bar.max=total; bar.value=done; bar.setAttribute("aria-label",stage+" "+text);
     cell.append(el("b",stage+" · "+done+"/"+total),bar,el("span",text));

@@ -41,9 +41,9 @@
   <section data-view="overview">
     <div class="line"><h2>What happens next</h2><a href="/experiments/">See all experiments →</a></div>
     <div class="cards next">
-      <a href="/experiments/7d.6/"><small>7d.6 · 10 of 15 passed</small><b>Reduce late starts</b>All pages matched. With 16 producers, five runs missed the timing target. Test a new arrival schedule.</a>
-      <a href="/experiments/7d.6c/"><small>Source protection · Open</small><b>Keep the decision inside PostgreSQL</b>A waiting writer changed the source while the original transaction was still open.</a>
-      <a href="/experiments/7d.5/"><small>7d.5 · Blocked</small><b>Review the live checklist</b>Check source protection and sustained performance before comparing a single live page.</a>
+      <a href="/experiments/7d.7/"><small>7d.7 · 15 of 15 passed</small><b>Inspect continuous load</b>Fresh short runs passed. Check the worst second of each minute for late starts, capacity and pending reads.</a>
+      <a href="/experiments/7d.7b/"><small>Source protection · Open</small><b>Verify the page itself</b>PostgreSQL retained two expected decisions. Test flags still stand in for actual page verification.</a>
+      <a href="/experiments/7d.5/"><small>7d.5 · Blocked</small><b>Review the live checklist</b>Review ownership, source protection and performance before comparing a live page.</a>
     </div>
   </section>
   <section id="matrix" aria-labelledby="matrixTitle" hidden>
@@ -217,6 +217,44 @@
     <article><b>Two interrupted generations · Zero late admissions</b>
       <p>Five slots were held during copy. During comparison 512 slots were held with 62 ready requests. Both generations were retired after source loss. Safe rejection still depends on learning about that loss in time.</p>
       <p>Two architectures independently matched 165,482 synthetic pages using historical widths and verified prefixes. Both rejected deliberately wrong references. No live PostgreSQL page was transferred.</p>
+      <p><a href="/experiments/7d.7/">Check fresh arrivals</a> · <a href="/machines/">Current jobs</a></p>
+    </article>
+  </section>
+  <section class="sheet path" data-view="7d.7">
+    <article><b>15 of 15 passed · Short runs</b>
+      <p>All 261,120 synthetic pages matched. Producers slept briefly before the final wait when there was time. The worst p99 start delay was 0.3721 ms against a 1 ms limit.</p>
+      <p>Continuous busy waiting passed 12 of 15 on the same fresh inputs. Timing differences remain inconclusive. The <a href="/experiments/7d.6/">earlier 10/15 series</a> used different inputs.</p>
+    </article>
+    <article><b>Continuous load · 20,000 requests per second</b>
+      <p>16 producers, two consumers and a 4 MiB pool. Each slot can be reused only after the previous reader acknowledges it.</p>
+      <div class="service-controls">
+        <label>Stage<select id="stage"></select></label>
+        <label>Worst second per minute<select id="measure">
+          <option value="0">Starts over 1 ms</option>
+          <option value="1">Sampled slots in use</option>
+          <option value="2">Finish delay</option>
+          <option value="3">Unfinished at boundary</option>
+        </select></label>
+      </div>
+      <p id="stageSummary" role="status"></p>
+      <div id="trend"></div>
+      <div class="line"><small>Minute 1</small><small id="scale"></small><small id="endMinute"></small></div>
+      <label class="minute">Inspect minute <input id="inspectMinute" type="range" min="1" value="1"></label>
+      <p id="minuteDetail" aria-live="polite"></p>
+      <p id="stageBudget"></p>
+      <p>Each bar shows the highest value in that minute. Select a bar or move the slider. Peaks for different metrics may come from different seconds.</p>
+      <p>Only reviewed stages appear here. A failed stage includes the failure second and excludes later drain work. A partial minute shows only observed seconds.</p>
+      <p><a href="/experiments/7d.7b/">Inspect the source contract</a> · <a href="/machines/">Current jobs and waits</a></p>
+    </article>
+  </section>
+  <section class="sheet path" data-view="7d.7b">
+    <article><b>Two committed decisions · Zero outstanding requests</b>
+      <p>Only the PostgreSQL transaction holding the exclusive source lock could approve a synthetic result. The test rejected duplicates, stale transactions, missing checks and changed outcomes. A savepoint rollback could not reactivate a consumed request.</p>
+      <p>Cancellation and a forced backend crash left only the two expected commits. The stronger lock also blocked ordinary reads. This limits the design to an isolated experiment.</p>
+    </article>
+    <article><b>Why live comparison is still blocked</b>
+      <p>Originally the owner could change a page with a row lock and still get a provisional approval. Restricting issuance to a dedicated login blocked the owner and a role switch. The privileged administrator remains trusted.</p>
+      <p>PostgreSQL received test flags. It still needs independent evidence for the actual bytes and the final outcome of each read. No live page was copied.</p>
       <p><a href="/experiments/7d.5/">Review the live decision</a> · <a href="/machines/">Current jobs</a></p>
     </article>
   </section>
@@ -225,9 +263,9 @@
       <p><b>Passed</b> · <a href="/experiments/7d.4/">Scheduled synthetic coverage</a> and <a href="/experiments/7d.4d/">metadata ordering</a> on both database paths.</p>
       <ul class="admission">
         <li>Passed offline · Shared ownership, fault cleanup and independent replay</li>
-        <li class="bad">Failed · <a href="/experiments/7d.6/">10/15 short process runs</a></li>
-        <li class="bad">Blocked · Endurance and bounded reuse</li>
-        <li class="bad">Open · <a href="/experiments/7d.6c/">Continuous source protection</a></li>
+        <li>Passed · <a href="/experiments/7d.7/">15/15 short paced runs</a></li>
+        <li id="durabilityGate"></li>
+        <li class="bad">Open · <a href="/experiments/7d.7b/">Continuous source protection</a></li>
         <li>Pending · Live copy point, peer loss, disabled build and SQL costs</li>
       </ul>
       <p>Any later pilot must preserve SQL answers, page profiles and cost limits with an independent off switch. An application still connects to PostgreSQL. Serving reads is a separate decision.</p>
