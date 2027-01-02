@@ -97,7 +97,7 @@ def audit_row(row, w, stride, actor):
     e.require(peak == 0 if stride == 2 else peak > 0 or refused == count)
 
 
-def parse(text, stride):
+def parse(text, stride, *, timed=False):
     lines = text.splitlines()
     e.require(lines and lines.pop() == "sample")
     actors = []
@@ -106,6 +106,8 @@ def parse(text, stride):
         if line.startswith("actor "):
             _, who, cpu, cost = line.split()
             e.require(int(who) == len(actors) < stride)
+            e.require((not timed and cpu == cost == "-1") or
+                      (cpu.isdecimal() and cost.isdecimal() and int(cost) > 0), "thread counters")
             ticks += int(cpu)
             cycles += int(cost)
             actors.append([])
@@ -126,9 +128,10 @@ def memory(samples, elapsed, seconds):
     history = []
     last = -1
     for at, roles in samples:
-        e.require(last < at <= last+3000 and len(roles) == 2)
+        e.require(type(at) is int and last < at <= last+3000 and len(roles) == 2)
         last = at
         for work, high, current in roles:
+            e.require(all(type(v) is int for v in (work, high, current)))
             e.require(0 < current <= high and 0 < work <= 512 << 20)
         peak = max(peak, h.MAPPING+sum(r[1] for r in roles))
         history.append(sum(r[2] for r in roles))
@@ -143,11 +146,13 @@ def memory(samples, elapsed, seconds):
 
 
 def replay(record):
+    e.require(set(record) == {"seconds", "peak", "memory", "logs"})
     seconds = record["seconds"]
+    e.require(type(seconds) is type(record["peak"]) is int)
     e.require(seconds in STAGES and 0 < record["peak"] <= 512)
     writer, reader = record["logs"]
-    offers, cpu_w = parse(writer, 16)
-    matches, cpu_r = parse(reader, 2)
+    offers, cpu_w = parse(writer, 16, timed=seconds > 2)
+    matches, cpu_r = parse(reader, 2, timed=seconds > 2)
     elapsed = len(offers)
     e.require(0 < elapsed == len(matches) <= seconds)
     peak, growth = memory(record["memory"], elapsed, seconds)
@@ -155,8 +160,12 @@ def replay(record):
         e.require(cpu_w[0] > 0 and cpu_r[0] > 0 and min(cpu_w[1], cpu_r[1]) > 0)
     windows = []
     for w, (src, dst) in enumerate(zip(offers, matches)):
-        totals = lambda group: [sum(r[i] for r in group) for i in (3, 4, 5, 8, 14, 15)]
-        e.require(totals(src) == totals(dst), "unexplained work")
+        def totals(group):
+            return [sum(r[i] for r in group) for i in (3, 4, 5, 8, 14, 15)]
+        # Actor parity determines the destination. A global total could hide
+        # a missing acknowledgement on one lane and an extra one on another.
+        for lane, actor in enumerate(dst):
+            e.require(totals(src[lane::2]) == totals([actor]), "unexplained work")
         count, pages, _, rejected, lost, _ = totals(src)
         late = sum(sum(r[12][5:]) for r in src)
         tail = max(r[6] for r in src+dst)-((w+1)*SECOND-50000)
@@ -167,10 +176,31 @@ def replay(record):
                             passed=not lost and held < 512 and late <= count//100 and tail <= 5000000))
     failure = next((r["second"] for r in windows if not r["passed"]), None)
     e.require(elapsed == seconds or failure, "incomplete run")
+    e.require(failure is None or elapsed <= failure+1, "late stop")
     return dict(seconds=seconds, elapsed=elapsed, windows=windows, peak=record["peak"],
                 cpu=[cpu_w, cpu_r], commit_bound=peak, growth=growth, failure=failure,
                 passed=elapsed == seconds and not failure and record["peak"] < 512 and
                 (growth is None or growth <= 16 << 20))
+
+
+def summary(result):
+    """Reviewed numeric series only. Keep failed observations and separate drain."""
+    failure = result["failure"]
+    windows = result["windows"][:failure]
+
+    def worst(group):
+        return [max(row[k] for row in group) for k in ("late", "peak", "tail_ns", "pending")]
+
+    total = sum(w["offered"] for w in windows)
+    matched = sum(w["matched"] for w in windows)
+    minutes = [worst(windows[i:i+60]) for i in range(0, len(windows), 60)]
+    return dict(target=result["seconds"], passed=result["passed"], measured=len(windows),
+                drain=result["elapsed"]-len(windows), offered=total, matched=matched,
+                failure=failure, refused=sum(w["refused"] for w in windows),
+                means=[round(sum(w[k] for w in windows)/len(windows), 4)
+                       for k in ("late", "peak", "tail_ns", "pending")],
+                worst=worst(windows), minutes=minutes, private_growth=result["growth"],
+                commit_bound=result["commit_bound"], global_peak=result["peak"])
 
 
 def study(path, seconds=None):
@@ -190,5 +220,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("journal", type=Path)
     cli.add_argument("--capture", type=int, choices=STAGES)
+    cli.add_argument("--summary", action="store_true")
     args = cli.parse_args()
-    print(e.encode(study(args.journal, args.capture)))
+    result = study(args.journal, args.capture)
+    print(e.encode(summary(result) if args.summary else result))

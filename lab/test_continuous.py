@@ -1,4 +1,5 @@
 import copy
+import json
 import unittest
 
 from . import continuous as c, evidence as e
@@ -42,6 +43,26 @@ class ContinuousTests(unittest.TestCase):
         self.data["seconds"] = 300
         with self.assertRaises(ValueError):
             c.replay(self.data)
+
+    def test_summary_separates_drain(self):
+        record = copy.deepcopy(self.data)
+        record["logs"][0] = record["logs"][0].replace(
+            "[1250,0,0,0,0,0,0]", "[1049,0,0,0,0,201,0]", 1)
+        overview = c.summary(c.replay(record))
+        self.assertEqual((overview["measured"], overview["drain"]), (1, 1))
+        self.assertEqual(overview["minutes"][0][0], 201)
+        self.assertFalse(overview["passed"])
+
+    def test_opposite_lane_cannot_acknowledge(self):
+        record = copy.deepcopy(self.data)
+        for k, row_index in enumerate((1, 4)):
+            lines = record["logs"][k].splitlines()
+            row = json.loads(lines[row_index])
+            row[8], row[14], row[15] = 1, 1, 8
+            lines[row_index] = e.encode(row)
+            record["logs"][k] = "\n".join(lines)
+        with self.assertRaisesRegex(ValueError, "unexplained"):
+            c.replay(record)
 
     def test_budget(self):
         sample = [[123, 80, 60]]*2
