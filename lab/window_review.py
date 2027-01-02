@@ -138,11 +138,44 @@ def locks(lines, rowlock):
     return result
 
 
+def lifetime(lines, overlap):
+    changes = {}
+    for kind in ("plain", "frozen"):
+        tag, name, before, after = next(lines).split()
+        e.require((tag, name) == ("read", kind) and all(
+            re.fullmatch("[a-f0-9]{64}", s) for s in (before, after)))
+        changes[kind] = before != after
+    for sql in ("UPDATE tiny SET v=0", "TRUNCATE tiny", "VACUUM tiny", "VACUUM FULL tiny",
+                "ALTER TABLE tiny ADD COLUMN extra int", "SELECT * FROM tiny FOR UPDATE",
+                "ALTER TABLE tiny ALTER COLUMN v TYPE bigint"):
+        e.require(next(lines) == "blocked "+sql)
+    for name in ("commit", "rollback", "subabort", "retained", "promoted", "cancel",
+                 "terminate_copy", "terminate_compare", "crash"):
+        commit = int(name in ("commit", "retained", "promoted"))
+        e.require(next(lines) == f"release {name} 35351 {commit}", "source loss")
+    e.require(next(lines) == "address rewrite truncate refill")
+    auto = next(lines)
+    e.require(auto in ("auto blocked", "auto considered", "auto unknown")
+              and next(lines) == "auto completed")
+    discarded = {}
+    if overlap:
+        for phase in ("copy", "compare"):
+            tag, hook, held, pending = next(lines).split()
+            e.require((tag, hook) == ("discard", phase) and 0 < int(held) <= 512 and
+                      0 <= int(pending) <= int(held) and (int(pending) > 0) == (hook == "compare"))
+            discarded[phase] = [int(held), int(pending)]
+    e.require(next(lines, None) is None)
+    return dict(changed=changes, autovacuum=auto, discarded=discarded)
+
+
 def review(root, lock=None, *, prefixes=None):
     meta = pressure.read(root/"build.json")
     path = root/"output"
     e.require(meta["image"] == pressure.IMAGE and path.stat().st_size <= 8 << 20)
     e.require(pressure.read(root/"receipt.json") == dict(sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
+    if lock in ("lifetime", "overlap"):
+        return dict(revision=meta["revision"],
+                    controls=lifetime(iter(path.read_text().splitlines()), lock == "overlap"))
     if lock is not None:
         return dict(revision=meta["revision"],
                     controls=locks(iter(path.read_text().splitlines()), lock == "rowlock"))
@@ -180,6 +213,6 @@ def review(root, lock=None, *, prefixes=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("journal", type=Path)
-    parser.add_argument("--lock", choices=("lock", "rowlock"))
+    parser.add_argument("--lock", choices=("lock", "rowlock", "lifetime", "overlap"))
     args = parser.parse_args()
     print(e.encode(review(args.journal, args.lock)))
