@@ -71,6 +71,22 @@ def read_studies(root):
     return result
 
 
+def archive_routes(root, studies):
+    """Attach only the history of the same reviewed study set to loopback."""
+    from .edition import encode, projection
+    from .preview import routes
+    files = routes(root)
+    prefix = "/dashboard" if "/dashboard/" in files else ""
+    if set(studies) != {"/"+key+"/progress.json" for key in STUDIES}:
+        raise ValueError("archive requires all studies")
+    for key in STUDIES:
+        path = f"/{key}/progress.json"
+        if encode(projection(key, studies[path])) != files[prefix+path]:
+            raise ValueError("archive projections differ")
+    return {path.removeprefix(prefix):raw for path, raw in files.items()
+            if path == prefix+"/history.json" or path.startswith(prefix+"/history/")}
+
+
 def private_lan(value):
     interface = ipaddress.IPv4Interface(value)
     network = interface.network
@@ -255,6 +271,8 @@ class Reader(BaseHTTPRequestHandler):
                 return self.send_error(503)
         elif self.path == "/forwarding.json" and srv.matrix:
             data = json.dumps(forwarding(*srv.matrix)).encode()
+        elif self.path in srv.archive:
+            data = srv.archive[self.path]
         elif self.path in srv.studies:
             data = srv.studies[self.path]
             suffix = ".html" if self.path.endswith("/") else Path(self.path).suffix
@@ -316,10 +334,12 @@ class DashboardServer(ThreadingHTTPServer):
 
 
 def listener(studies, port, lan=None, sample=lambda: (0, None, None), matrix=None,
-             *, signal=None, tasks=None, operations=None):
-    if matrix or signal or tasks or operations:
+             *, signal=None, tasks=None, operations=None, archive=None):
+    if matrix or signal or tasks or operations or archive:
         require(not lan and "/dashboard/" not in studies and "/history.json" not in studies)
+    history = archive_routes(archive, studies) if archive else {}
     server = DashboardServer((str(lan.ip) if lan else "127.0.0.1", port), Reader)
+    server.archive = history
     server.operations = operations
     server.matrix, server.signal, server.tasks = matrix, signal, tasks
     server.lan, server.studies, server.sample = lan, studies, sample
@@ -334,6 +354,7 @@ if __name__ == "__main__":
     parser.add_argument("--matrix", type=Path, help="local 7c.1 transcript tree, loopback only")
     parser.add_argument("--rehearsal", action="store_true", help="expect reserved local probe tickets")
     parser.add_argument("--signal", type=Path, help="validated fleet status file, loopback only")
+    parser.add_argument("--archive", type=Path, help="matching immutable edition for loopback history")
     parser.add_argument("--tasks", type=Path, help="local study observations, loopback only")
     parser.add_argument("--operations", type=Path, help="private observation directory, loopback only")
     args = parser.parse_args()
@@ -342,7 +363,7 @@ if __name__ == "__main__":
     studies = read_studies(args.root)
     matrix = (args.matrix, args.rehearsal) if args.matrix else None
     with listener(studies, args.port, matrix=matrix, signal=args.signal, tasks=args.tasks,
-                  operations=args.operations) as local:
+                  operations=args.operations, archive=args.archive) as local:
         if args.lan:
             remote = listener(studies, args.port, args.lan)
             threading.Thread(target=remote.serve_forever, daemon=True).start()

@@ -58,6 +58,16 @@ def fields(data):
     return digest(encode(sorted(keys)))
 
 
+def projection(key, raw):
+    row = strict(raw)
+    if key == "5a":
+        for host in row["pressure"]["hosts"]:
+            host["revision"] = "reviewed" if host.get("revision") else None
+    if key == "5b":
+        row.pop("digest")
+    return row
+
+
 def projections(source, approvals):
     # A separate exact-byte approval binds every nested key and value.
     studies = d.read_studies(source)
@@ -68,13 +78,7 @@ def projections(source, approvals):
         raw = studies[f"/{key}/progress.json"]
         if len(raw) >= 25*1024**2 or pin != digest(raw):
             raise ValueError("unapproved study")
-        row = strict(raw)
-        if key == "5a":
-            for host in row["pressure"]["hosts"]:
-                host["revision"] = "reviewed" if host.get("revision") else None
-        if key == "5b":
-            row.pop("digest")
-        results[key] = row
+        results[key] = projection(key, raw)
     return results
 
 

@@ -79,6 +79,26 @@ class AccessTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check.preview.routes(edition.install({**split, **extra}, self.site.parent))
 
+    def test_loopback_history_requires_matching_projections(self):
+        files = {path[1:]+"index.html" if path.endswith("/") else path[1:]:data
+                 for path, data in check.preview.routes(self.site).items()}
+        files["_headers"] = b"headers"
+        studies = {"/"+name:b"{}" for name in files if name.endswith("/progress.json")}
+        studies["/5a/progress.json"] = b'{"pressure":{"hosts":[{"revision":"local"}]}}'
+        studies["/5b/progress.json"] = b'{"digest":"local"}'
+        files.update({name[1:]:b"{}" for name in studies})
+        files["5a/progress.json"] = b'{"pressure":{"hosts":[{"revision":"reviewed"}]}}'
+        for package in (files, edition.split_site(files)):
+            site = edition.install(package, self.site.parent)
+            history = dashboard.archive_routes(site, studies)
+            self.assertEqual(set(history), {"/history.json", "/history/7b/"+edition.digest(b"old")+".json"})
+            with self.assertRaises(ValueError):
+                dashboard.archive_routes(site, {**studies, "/7b/progress.json":b"[]"})
+            with self.assertRaises(ValueError):
+                dashboard.archive_routes(site, {})
+            with self.assertRaises(ValueError):
+                dashboard.listener(studies, 0, dashboard.private_lan("192.168.1.1/24"), archive=site)
+
     @patch("lab.relay.http.client.HTTPSConnection")
     def test_validate_before_network(self, client):
         for host, team in [(HOST+":443", TEAM), (HOST, "user@"+TEAM), ("https://"+HOST, TEAM)]:
