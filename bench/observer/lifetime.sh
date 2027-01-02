@@ -42,13 +42,13 @@ for label in commit rollback subabort retained promoted cancel terminate_copy te
     if [[ $label == retained ]]; then setup+=" SAVEPOINT s; ROLLBACK TO s;"; fi
     if [[ $label == promoted ]]; then setup+=" RELEASE SAVEPOINT s;"; fi
     setup+=" INSERT INTO decisions VALUES ('$label');"
-    if [[ $label == cancel ]]; then setup+=" SELECT pg_sleep(60);"; fi
+    if [[ $label == cancel || $label == terminate_* || $label == crash ]]; then setup+=" SELECT pg_sleep(60);"; fi
     PGAPPNAME=holder psql -X -qAt -v ON_ERROR_STOP=1 -v VERBOSITY=verbose <&3 >holder.out 2>holder.err &
     client=$!
     echo "$setup" >&3
     lock="SELECT pid FROM pg_locks JOIN pg_stat_activity USING(pid) WHERE application_name='holder' AND relation='tiny'::regclass AND mode='ExclusiveLock' AND granted"
     state="state='idle in transaction'"
-    if [[ $label == cancel ]]; then state="wait_event='PgSleep'"; fi
+    if [[ $label == cancel || $label == terminate_* || $label == crash ]]; then state="wait_event='PgSleep'"; fi
     wait_for "SELECT count(*) FROM ($lock AND $state) q" 1
     backend=$(sql -c "$lock")
     [[ $backend =~ ^[0-9]+$ ]]
