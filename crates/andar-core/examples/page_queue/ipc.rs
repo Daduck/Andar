@@ -18,6 +18,9 @@ use std::{
 const COUNT: usize = 2048;
 const SIZE: usize = 512;
 const WORDS: usize = PAGE / 8;
+// Finite diagnostic only. Both roles share the original monotonic epoch.
+const CUT: usize = COUNT / 2;
+const RESUME: u64 = CUT as u64 * GAP + 8_000_000;
 const READY: u64 = 1;
 const FULL: u64 = 2;
 const DONE: u64 = 3;
@@ -152,13 +155,18 @@ impl Run<'_> {
                     page[8..16].copy_from_slice(&token.to_le_bytes());
                 }
             }
-            if self.fault == "pace" {
+            if matches!(self.fault, "pace" | "pace-one" | "pace-all") {
                 let left = due.saturating_sub(now());
                 if left > 300_000 {
                     thread::sleep(Duration::from_nanos(left - 300_000));
                 }
             }
             self.wait(|| now() >= due);
+            if (i == CUT && self.fault == "pace-one")
+                || ((CUT..CUT + self.depth).contains(&i) && self.fault == "pace-all")
+            {
+                self.wait(|| now() >= RESUME);
+            }
             self.pause(i, "before");
             let issue = now();
             let mut pages = [0; 16];
@@ -264,6 +272,27 @@ impl Run<'_> {
         }
         out
     }
+    // Each lane owns disjoint producer heads. Advance only after finding
+    // READY or FULL. The descriptor cannot be reused in a finite run.
+    fn ready_head(&self, heads: &mut [usize], cursor: &mut usize) -> usize {
+        let len = heads.len();
+        loop {
+            if self.mem.gate.0.load(Acquire) & CLOSED != 0 {
+                std::process::exit(76)
+            }
+            for _ in 0..len {
+                let head = &mut heads[*cursor];
+                *cursor = (*cursor + 1) % len;
+                let i = *head;
+                if i < self.count && self.mem.entries[i].state.load(Acquire) != 0 {
+                    *head += self.depth;
+                    return i;
+                }
+            }
+            std::hint::spin_loop();
+        }
+    }
+
     fn consume(&self, lane: usize) -> String {
         let m = self.mem;
         let stream = self.count > COUNT;
@@ -273,7 +302,18 @@ impl Run<'_> {
         if self.mode == "stalled" {
             self.wait(|| m.finished.0.load(Acquire) == self.depth as u64);
         }
-        for i in (lane..self.count).step_by(self.lanes) {
+        let rotate = matches!(self.fault, "rotate" | "rotate-hold") && self.depth > 1;
+        let mut heads: [usize; 8] = std::array::from_fn(|j| lane + 2 * j);
+        let mut cursor = 0;
+        for ordinal in (lane..self.count).step_by(self.lanes) {
+            if ordinal == CUT && matches!(self.fault, "hold" | "rotate-hold") {
+                self.wait(|| now() >= RESUME);
+            }
+            let i = if rotate {
+                self.ready_head(&mut heads, &mut cursor)
+            } else {
+                ordinal
+            };
             if stream && i as u64 >= m.limit.load(Acquire) {
                 break;
             }
@@ -498,6 +538,15 @@ pub(super) fn run(args: &[String]) {
                         u64::from_le_bytes(row[1..].try_into().unwrap()),
                     ));
                 }
+            }
+            if matches!(
+                rest[0].as_str(),
+                "rotate" | "rotate-hold" | "hold" | "pace-one" | "pace-all"
+            ) {
+                assert!(
+                    records == 0 && lanes == 2 && matches!(depth, 1 | 16) && gap == 50 && mode == 0
+                );
+                assert_eq!(writing, rest[0].starts_with("pace-"));
             }
             let r = Run {
                 fixture,

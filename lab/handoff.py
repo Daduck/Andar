@@ -127,10 +127,12 @@ def session(case, seconds, records=0):
         root.rmdir()
 
 
-def capture(case, sample=True):
+def capture(case, sample=True, *, hooks=None):
     with session(case, 60) as s:
-        for role in ROLES:
-            s.start(role, "pace" if case[-1] == "pace" else "-", sample=sample)
+        if hooks is None:
+            hooks = ("pace" if case[-1] == "pace" else "-",)*2
+        for role, hook in zip(ROLES, hooks, strict=True):
+            s.start(role, hook, sample=sample)
         resources = []
         if sample:
             for role in ROLES:
