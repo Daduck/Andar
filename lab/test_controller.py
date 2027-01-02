@@ -38,9 +38,8 @@ stamp = json.loads(Path(sys.argv[1]).read_bytes())["checked"]
 Path("status.json").write_text("{}")
 print("Published sample", stamp + int(Path("mismatch").exists()))
 """)
-            # Use Windows PowerShell's native modules even under a PowerShell 7 parent.
             env = {k:v for k, v in os.environ.items()
-                   if not k.startswith(("ANDAR_", "CLOUDFLARE_", "PYTHONPATH", "PSMODULEPATH"))}
+                   if not k.upper().startswith(("ANDAR_", "CLOUDFLARE_", "PYTHONPATH", "PSMODULEPATH"))}
             shell = ["powershell.exe", "-NoProfile", "-NonInteractive"]
 
             def invoke(*args):
@@ -52,6 +51,22 @@ print("Published sample", stamp + int(Path("mismatch").exists()))
                            "} | Set-Content -LiteralPath writer.dpapi -Encoding Ascii")
             self.assertEqual(setup.returncode, 0)
             self.assertTrue((root/"writer.dpapi").exists())
+            # A parent shell can put incompatible modules ahead of the Windows
+            # host's own cmdlets. Exercise both entry points with that ordering.
+            shadow = root/"modules"/"Microsoft.PowerShell.Security"
+            shadow.mkdir(parents=True)
+            (shadow/"Microsoft.PowerShell.Security.psm1").write_text(
+                "throw 'wrong host'\nfunction ConvertTo-SecureString {}\nfunction ConvertFrom-SecureString {}")
+            modules = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/Modules"
+            env["PSModulePath"] = os.pathsep.join(map(str, (shadow.parent, modules)))
+            configure = source.with_name("configure.ps1").read_text()
+            # Run the same import without opening a form or accepting real input.
+            preamble, separator, _ = configure.partition("Set-Location -LiteralPath")
+            self.assertTrue(separator)
+            probe = invoke("-Command", preamble +
+                           "'example' | ConvertTo-SecureString -AsPlainText -Force | "
+                           "ConvertFrom-SecureString | Out-Null")
+            self.assertEqual(probe.returncode, 0)
             start = int(time.time()) - 30
 
             def attempt(offset, fail=False):

@@ -1,4 +1,6 @@
 $ErrorActionPreference="Stop"
+# Resolve DPAPI cmdlets from this host even when launched by PowerShell 7.
+Import-Module "$PSHOME/Modules/Microsoft.PowerShell.Security/Microsoft.PowerShell.Security.psd1" -ErrorAction Stop
 Set-Location -LiteralPath $PSScriptRoot
 if (!(Test-Path -LiteralPath controller.json) -or (Test-Path -LiteralPath '../../.git')) {
     throw 'Run this from the private controller installation outside the checkout.'
@@ -61,6 +63,10 @@ try {
     $values=@((ConvertFrom-SecureString $id),(ConvertFrom-SecureString $secret))
     [IO.File]::WriteAllLines("$file.pending",[string[]]$values)
     [IO.File]::Move("$file.pending",$file)
+    [void][Windows.Forms.MessageBox]::Show('Encrypted key saved. The relay will verify the next upload.', $window.Text)
+} catch {
+    [void][Windows.Forms.MessageBox]::Show('Could not confirm the save. Keep your R2 credentials available and check the relay.', $window.Text)
+    exit 1
 } finally {
     $window.Dispose()
     if($id){$id.Dispose()}

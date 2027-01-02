@@ -1,6 +1,8 @@
 # Run from a private installation with a pinned copy of lab/. No cloud credentials in source.
 param([switch]$Once, [switch]$CheckOnly)
 $ErrorActionPreference = 'Stop'
+# Resolve DPAPI cmdlets from this host even when launched by PowerShell 7.
+Import-Module "$PSHOME/Modules/Microsoft.PowerShell.Security/Microsoft.PowerShell.Security.psd1" -ErrorAction Stop
 Set-Location -LiteralPath $PSScriptRoot
 $settings = Get-Content -LiteralPath controller.json -Raw | ConvertFrom-Json
 $python = $settings.python
