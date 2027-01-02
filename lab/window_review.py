@@ -118,11 +118,32 @@ def snapshots(files):
     return [b for a, b in zip(STEPS, STEPS[1:]) if observed[a][1] != observed[b][1]]
 
 
-def review(root):
+def locks(lines, rowlock):
+    result = {}
+    for label in (("share", "exclusive") if rowlock else ("plain", "frozen")):
+        e.require(next(lines, None) == label, "fixture")
+        before = next(lines)
+        for sql in ("UPDATE tiny SET v=0", "TRUNCATE tiny", "VACUUM tiny", "VACUUM FULL tiny"):
+            e.require(next(lines) == "blocked "+sql, "writer")
+        row = next(lines) if rowlock else "not tested"
+        e.require(not rowlock or row in ("row locked", "row blocked"))
+        e.require(next(lines) == "35350", "read")
+        after = next(lines)
+        e.require(all(re.fullmatch("[a-f0-9]{64}", s) for s in (before, after)))
+        e.require(next(lines) == "35351", "holder loss")
+        result[label] = dict(row=row, changed=before != after)
+    e.require(next(lines, None) is None)
+    return result
+
+
+def review(root, lock=None):
     meta = pressure.read(root/"build.json")
     path = root/"output"
     e.require(meta["image"] == pressure.IMAGE and path.stat().st_size <= 8 << 20)
     e.require(pressure.read(root/"receipt.json") == dict(sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
+    if lock is not None:
+        return dict(revision=meta["revision"],
+                    controls=locks(iter(path.read_text().splitlines()), lock == "rowlock"))
     files = {}
     with tarfile.open(path, "r:") as archive:
         for record in archive:
@@ -157,4 +178,6 @@ def review(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("journal", type=Path)
-    print(e.encode(review(parser.parse_args().journal)))
+    parser.add_argument("--lock", choices=("lock", "rowlock"))
+    args = parser.parse_args()
+    print(e.encode(review(args.journal, args.lock)))

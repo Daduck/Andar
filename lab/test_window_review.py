@@ -52,6 +52,16 @@ class WindowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             replay(rows)
 
+    def test_challenges(self):
+        rows = [item for name in ("share", "exclusive") for item in
+                [name, "a"*64, "blocked UPDATE tiny SET v=0", "blocked TRUNCATE tiny",
+                 "blocked VACUUM tiny", "blocked VACUUM FULL tiny", "row blocked",
+                 "35350", "a"*64, "35351"]]
+        self.assertFalse(w.locks(iter(rows), True)["share"]["changed"])
+        for i in (0, 3, 5, 6, 8, 9):
+            with self.assertRaises((ValueError, StopIteration)):
+                w.locks(iter(rows[:i]+rows[i+1:]), True)
+
     def test_off(self):
         self.assertEqual(replay([], "off"), {"records": 0})
         with self.assertRaises(ValueError):
