@@ -172,11 +172,31 @@ def lifetime(lines, overlap):
     return dict(changed=changes, autovacuum=auto, discarded=discarded)
 
 
+def seal(lines, guarded):
+    """Keep the original counterexample reviewable without accepting it as a fix."""
+    expected = ["role denied 6", "commit 1", "duplicate 0", "aborted 1", "rolled_seal 1",
+                "replayed_seal 0", "lost_lock 0", "superseded 0", "current 1", "other_tx 0"]
+    if guarded:
+        expected.append("early_cleanup 0")
+    expected += ["invalid consumed 6", "cancel blocked 3 retained 2",
+                 "crash blocked 3 retained 2", "frozen snapshots equal"]
+    expected += (["owner_issue 0", "switched_issue 0", "7", "owner_hint 0"] if guarded
+                 else ["7", "owner_hint 1"])
+    expected += ["owner changed", "pending 0" if guarded else "new_locator 0", "final 2 35350"]
+    e.require(lines == expected, "different transaction outcome")
+    return dict(committed=2, owner_changed=True, owner_provisional=not guarded, live=False)
+
+
 def review(root, lock=None, *, prefixes=None):
     meta = pressure.read(root/"build.json")
     path = root/"output"
     e.require(meta["image"] == pressure.IMAGE and path.stat().st_size <= 8 << 20)
     e.require(pressure.read(root/"receipt.json") == dict(sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
+    if lock in ("seal", "original-seal"):
+        e.require((root/"build.sha256").read_text() ==
+                  "f1f0476af015a3a937a7afc3ae8acb7b82be660080d9cc2fa0f280635f1f4475")
+        return dict(revision=meta["revision"],
+                    controls=seal(path.read_text().splitlines(), lock == "seal"))
     if lock in ("lifetime", "overlap"):
         return dict(revision=meta["revision"],
                     controls=lifetime(iter(path.read_text().splitlines()), lock == "overlap"))
@@ -221,6 +241,6 @@ def review(root, lock=None, *, prefixes=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("journal", type=Path)
-    parser.add_argument("--lock", choices=("lock", "rowlock", "lifetime", "overlap"))
+    parser.add_argument("--lock", choices=("lock", "rowlock", "lifetime", "overlap", "seal", "original-seal"))
     args = parser.parse_args()
     print(e.encode(review(args.journal, args.lock)))

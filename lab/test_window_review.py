@@ -31,6 +31,21 @@ class WindowTests(unittest.TestCase):
         replay(fixture(2), prefixes=prefixes)
         self.assertEqual([row[-1] for row in prefixes], [1, 1])
 
+    def test_transaction_receipt(self):
+        rows = ["role denied 6", "commit 1", "duplicate 0", "aborted 1", "rolled_seal 1",
+                "replayed_seal 0", "lost_lock 0", "superseded 0", "current 1", "other_tx 0",
+                "early_cleanup 0", "invalid consumed 6", "cancel blocked 3 retained 2",
+                "crash blocked 3 retained 2", "frozen snapshots equal", "owner_issue 0",
+                "switched_issue 0", "7", "owner_hint 0", "owner changed", "pending 0",
+                "final 2 35350"]
+        self.assertFalse(w.seal(rows, True)["live"])
+        for name in ("duplicate", "replayed_seal", "lost_lock", "owner_issue",
+                     "switched_issue", "owner_hint", "pending"):
+            with self.subTest(field=name), self.assertRaises(ValueError):
+                w.seal([name+" 1" if s == name+" 0" else s for s in rows], True)
+        with self.assertRaises(ValueError):
+            w.seal(rows, False)
+
     def test_source_loss_ledger(self):
         lines = ["read plain "+"a"*64+" "+"b"*64, "read frozen "+"b"*64+" "+"b"*64]
         lines.extend("blocked "+sql for sql in (
