@@ -646,3 +646,19 @@ and 1798878051 respectively. The second sample immediately followed
 the first. A direct R2 read also matched the second sample while it
 was current. These manual checks completed the recovery evidence.
 The automatic watch itself remained incomplete.
+
+### Release after recovery verification
+
+The split edition built at `e75a57d` on 2027-01-02 records the
+operational result and the [offline page test](../experiments/forwarding.md#independent-release-result).
+Its 52-file archive digest is
+`312a9975d35b90ed72a56bfdb8370f9636f6ae5349f24b5223204b47f849d85d`.
+The local browser reproduced it. The deployment matched all 53
+packaged files including headers and received all traffic. The
+public introduction and historical projections were unchanged.
+
+After deployment the controller verified the public introduction,
+all 53 anonymous challenges and two consecutive R2 samples 60 seconds
+apart. The ARM64 host verified the introduction and five challenges.
+The loopback reader matched 29 milestones and 25 historical findings.
+The signed-in outage evidence above belongs to the preceding edition.
