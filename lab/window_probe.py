@@ -62,7 +62,7 @@ def overlap(root, program, payload):
                 e.require(held > 0 and bool(pending) == (target == "reader"))
                 handoff.remove(s.path)
                 e.require(time.monotonic()-start <= 5 and s.left() > 0)
-                log.write(f"discard {hook} {held} {pending}\\n")
+                log.write(f"discard {hook} {held} {pending}\n")
 
 
 if __name__ == "__main__":
