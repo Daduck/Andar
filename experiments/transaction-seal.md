@@ -57,3 +57,35 @@ Stop on the first failure. Never restart a failed stage to replace its
 result. A short proof of wrapping cannot qualify endurance.
 Publish a new decision with remaining prerequisites and update the
 [roadmap](../PLAN.md), [backlog](../BACKLOG.md) and permanent dashboard.
+
+## Continuous protocol frozen after short qualification
+
+At `06f32a7` the paced candidate passed 15/15. Test sustained service
+in the same two processes. Reuse 2,048 descriptors in ordinal order.
+Bind every state transition to the exact lap. A refused offer also
+requires acknowledgement. If the preceding occupant has not finished,
+abort without overwriting it. Retire on unknown state or death.
+Use one two-second wrap check and one stopped-reader collision per
+architecture before the first timed stage. Exercise the same byte
+oracle and ordinal ticket on every lap. The checks are correctness
+controls only.
+
+Use 16 producers, two consumers, 50 us gaps and seed 1105 with no
+deadline resets, including across one-second reporting windows.
+Record each role's first and last ordinal, counts, width and producer
+totals, identity checksum, delay bins and worst finish, then reconcile
+both sides with an independently regenerated schedule. Keep the two
+consumers' completion work separate. An exact boundary after 1 ms
+allows at most 200 late starts per 20,000 offers. The last completion
+per window must be within 5 ms after its last scheduled offer.
+Require zero losses, no saturation, no skipped or duplicated work and
+no outstanding leases at seal. Account for work still pending at each
+window boundary. Keep the [memory limits](process-shadow.md#bounded-measurement)
+and sample private commit during execution. Include all preallocated
+aggregate storage in the budget. Stop on failure with at most one
+additional full drain window under normal scheduling. Preserve the
+failed window and exclude later drain work from qualification.
+On success review the entire journal before launching another stage.
+Use native Windows for timing. Keep the Mac for independent replay.
+Do not reset deadlines, drop failed windows or mix the fixture with
+SQL. A qualified synthetic window grants no authority to copy live data.
