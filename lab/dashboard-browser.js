@@ -20,11 +20,11 @@ async page => {
     expect(plan.includes("7c.1") && (await page.locator("#plan > h2").innerText()).includes("on hold"),
       "physical observations cannot qualify 7d");
     expect((await page.locator("#postgres").innerText()).includes("1,202,584"), "offline coverage");
-    expect(await page.locator("#gates progress").count()===9,"gate indicators");
+    expect(await page.locator("#gates progress").count()===12,"gate indicators");
     await widthOK();
     await page.locator('nav [href="/experiments/"]').click();
     await page.locator("#recent .row").first().waitFor();
-    expect(await page.locator("#list .row").count()===8 && await page.locator("#recent .row").count()===16,"study count");
+    expect(await page.locator("#list .row").count()===8 && await page.locator("#recent .row").count()===18,"study count");
     await page.locator('#recent [href="/experiments/7c.2b/"]').click();
     expect((await page.locator('[data-view="7c.2b"]').innerText()).includes("3,503 samples"),"admission evidence");
     await widthOK();
@@ -44,7 +44,7 @@ async page => {
       shadow.includes("single-owner replay"), "batch rejection and offline scope");
     await widthOK();
     for (const [phase,proof] of [["7d.1","64 races"],["7d.2","9,271"],["7d.3","Missing source guarantee"],
-        ["7d.4","261,120"],["7d.4c","35,350"],["7d.4d","222 pages"],["7d.5","Live pilot blocked"]]) {
+        ["7d.4","261,120"],["7d.4c","35,350"],["7d.4d","222 pages"],["7d.6","261,120"],["7d.6c","165,482"],["7d.5","Live pilot blocked"]]) {
       await page.locator(`section:visible [href="/experiments/${phase}/"]`).click();
       expect((await page.locator(`[data-view="${phase}"]`).innerText()).includes(proof),phase);
       await widthOK();
@@ -57,6 +57,16 @@ async page => {
           (await page.locator("#serviceBars").innerText()).includes("51 / 128"),"width bias");
         await page.selectOption("#serviceView","reader");
         expect((await page.locator("#serviceBars").innerText()).includes("357 / 1,088"),"producer loss");
+        await widthOK();
+      }
+      if (phase==="7d.6") {
+        expect((await page.locator("#processCost").innerText()).includes("0/5"),"missed start gate");
+        await page.selectOption("#offerRate","100000");
+        expect((await page.locator("#serviceSummary").innerText()).includes("5,394 missed"),"process loss");
+        await page.selectOption("#offerRate","500000");
+        expect((await page.locator("#serviceBars").innerText()).includes("6 / 128"),"large requests");
+        await page.selectOption("#serviceView","reader");
+        expect((await page.locator("#serviceBars").innerText()).includes("116 / 1,088"),"producer bias");
         await widthOK();
       }
       if (phase==="7d.2") {

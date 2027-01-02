@@ -121,7 +121,9 @@ function machines(data, current, tasks, observations) {
   }));
 }
 const recent = [
-  ["7d.5","Live pilot decision","Blocked · Protect source lifetime and recover abandoned copies"],
+  ["7d.6","Process handoff","10/15 passed · Five runs missed the start deadline"],
+  ["7d.6c","Source lifetime","Open · A savepoint rollback let a writer through"],
+  ["7d.5","Live pilot decision","Blocked · Protect the source and verify sustained load"],
   ["7d.4d","PostgreSQL verification window","Verified metadata · Worker completions crossed process boundaries"],
   ["7d.4c","Can a frozen page change?","Negative · A rolled-back row lock changed a frozen heap under SHARE"],
   ["7d.4","Scheduled load","15 of 15 passed · Explore coverage by producer and read size"],
@@ -235,10 +237,17 @@ async function forwarding() {
     note.textContent="Journal status unavailable.";
   }
 }
-function scheduledLoad() {
+function scheduledLoad(processes=false) {
   // One fixed-seed observation per rate. Do not mix with five-run costs.
   const full = n=>Array(16).fill(n);
-  const runs = {
+  const runs = processes ? {
+    5000:[72,full(1088),full(128)],
+    20000:[205,full(1088),full(128)],
+    100000:[512,[763,757,713,850,702,610,837,738,768,707,834,791,865,707,648,724],
+      [111,104,104,99,94,98,97,94,95,86,91,92,92,79,72,81]],
+    500000:[512,[185,358,189,188,154,153,163,143,196,178,152,148,252,116,133,140],
+      [72,60,53,48,42,36,32,23,21,20,29,15,14,10,11,6]]
+  } : {
     5000:[90,full(1088),full(128)],
     20000:[302,full(1088),full(128)],
     100000:[512,[1033,1049,1050,1047,1041,1043,1045,1047,1037,1042,1039,1011,1027,1029,1018,1031],
@@ -265,6 +274,20 @@ function scheduledLoad() {
   $("offerRate").onchange=render;
   $("serviceView").onchange=render;
   render();
+  if (processes) {
+    $("processService").append($("offerRate").closest(".service-controls"),$("serviceSummary"),$("serviceBars"));
+    table("processCost",["Producers","Passed","Pages/s","p50 / p95 / p99 µs","CPU ms"],[
+      [1,"5/5","170,034","17.6 / 33.2 / 46.7","109 / 219"],
+      [4,"5/5","169,997","19.2 / 36.5 / 45.5","438 / 219"],
+      [16,"0/5","169,850","266 / 1,572.6 / 2,104.1","1,500 / 219"]
+    ]);
+    table("processLag",["16 producers","Run 1","Run 2","Run 3","Run 4","Run 5"],[
+      ["Threads",0.202,0.543,0.026,0.036,0.274],
+      ["Processes",1.004,1.854,1.279,1.077,1.663],
+      ["Sleep diagnostic",0.332,0.302,0.295,0.301,0.296]
+    ]);
+    return;
+  }
   table("scheduledCost",["Producers","Peak slots","Pages/s","p50 / p95 / p99 µs","CPU ms","Peak MiB"],[
     [1,30,"170,065","14.6 / 37.7 / 52.5","109 / 16","8.81"],
     [4,59,"170,064","15.2 / 43.1 / 54.1","375 / 0","9.23"],
@@ -273,11 +296,13 @@ function scheduledLoad() {
 }
 function localResults() {
   if (studyPath==="experiments/7d.4/") scheduledLoad();
+  if (studyPath==="experiments/7d.6/") scheduledLoad(true);
   for(const [stage,text,done,total] of [
     ["6a.2","Handle sweeps",2,2],["6b.1","File budgets",5,5],
     ["7c.2b","Restart boots",6,6],["7c.3","SQL cost checks",8,8],["7d.1","Architectures",2,2],
     ["7d.2","Runs reconciled",54,54],["7d.4","Scheduled checks",15,15],
-    ["7d.4d","Read paths",2,2],["7d.5","Live comparisons",0,1]]) {
+    ["7d.4d","Read paths",2,2],["7d.6","Process checks",10,15],
+    ["7d.6","Fault checks",12,12],["7d.6","Endurance stages",0,3],["7d.5","Live comparisons",0,1]]) {
     const cell=el("div"),bar=el("progress");
     bar.max=total; bar.value=done; bar.setAttribute("aria-label",stage+" "+text);
     cell.append(el("b",stage+" · "+done+"/"+total),bar,el("span",text));

@@ -37,6 +37,8 @@ An offline test can be planned while the corresponding live test is blocked.
 | `/dashboard/experiments/7d.4/` | Scheduled coverage by reader, width and rate |
 | `/dashboard/experiments/7d.4c/` | Frozen heap and lock challenges |
 | `/dashboard/experiments/7d.4d/` | PostgreSQL verification metadata |
+| `/dashboard/experiments/7d.6/` | Process timing, issue delays, cleanup and coverage by rate |
+| `/dashboard/experiments/7d.6c/` | Source lifetime, delayed replies and historical prefix replay |
 | `/dashboard/experiments/7d.5/` | Live pilot decision and next checks |
 
 The loopback reader serves these same views without the `/dashboard`
@@ -592,8 +594,10 @@ only a job. In particular 7d jobs describe offline checks. The first three
 and the [live decision](decisions/0021-live-shadow-review.md).
 The [scheduled follow-up](../experiments/scheduled-shadow.md#native-result)
 shows a single seed per rate alongside the five-pair resource table.
-The [new review](decisions/0022-scheduled-admission.md) distinguishes
-metadata eligibility from a live comparison.
+The [process follow-up](../experiments/process-shadow.md) keeps seed 1001
+separate from threaded seed 901. Compare the paired reference on the same
+host. Keep diagnostics separate from qualification. The [live checklist](decisions/0023-process-admission.md)
+distinguishes process coverage, timing, endurance and source eligibility.
 Reconciled runs can include refused requests. Never count them as
 successful live comparisons.
 

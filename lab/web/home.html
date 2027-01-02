@@ -20,7 +20,7 @@
   <a id="back" href="/experiments/" hidden>← All experiments</a>
   <section id="plan" class="hero" data-view="overview roadmap">
     <div class="eyebrow">From storage engine to application</div>
-    <h2>Scheduled load passed. Live reads on hold.</h2>
+    <h2>All pages matched offline. Live reads on hold.</h2>
     <p>AndarDB reads frozen test pages byte for byte. An app still connects to PostgreSQL, which answers every query and owns all writes.</p>
     <ol class="journey">
       <li><b>Storage engine</b>Prototype verified</li>
@@ -41,9 +41,9 @@
   <section data-view="overview">
     <div class="line"><h2>What happens next</h2><a href="/experiments/">See all experiments →</a></div>
     <div class="cards next">
-      <a href="/experiments/7d.4/"><small>7d.4 · Verified offline</small><b>261,120 pages matched</b>All 15 normal runs passed. Increase the arrival rate to see which reads were missed.</a>
-      <a href="/experiments/7d.4c/"><small>Source check · Failed</small><b>A frozen page changed</b>A row lock changed bytes under SHARE. A stronger table lock passed the same test.</a>
-      <a href="/experiments/7d.5/"><small>7d.5 · Blocked</small><b>Protect pending replies</b>Reject old copies when a lock disappears. Recover shared buffers if a process dies.</a>
+      <a href="/experiments/7d.6/"><small>7d.6 · 10 of 15 passed</small><b>Reduce late starts</b>All pages matched. With 16 producers, five runs missed the timing target. Test a new arrival schedule.</a>
+      <a href="/experiments/7d.6c/"><small>Source protection · Open</small><b>Keep the decision inside PostgreSQL</b>A waiting writer changed the source while the original transaction was still open.</a>
+      <a href="/experiments/7d.5/"><small>7d.5 · Blocked</small><b>Review the live checklist</b>Check source protection and sustained performance before comparing a single live page.</a>
     </div>
   </section>
   <section id="matrix" aria-labelledby="matrixTitle" hidden>
@@ -186,13 +186,50 @@
       <p>In each scan, PostgreSQL verified 222 pages before releasing their buffers. One handle served 18 generations. All worker completions ran in another process. Synchronous completion stayed in the owner.</p>
       <p>The short read retried its missing block. SQL cancellation and backend termination left completed I/O in the record. A checksum error disqualified block zero even when ignoring the error preserved the expected sum.</p>
       <p>The callback recorded metadata inside a critical section. No live page entered AndarDB. We still need shared ownership that survives process failure.</p>
-      <p><a href="/experiments/7d.5/">Review the live decision</a> · <a href="/experiments/7c.3/">Earlier SQL costs</a></p>
+      <p><a href="/experiments/7d.6/">Test separate processes</a> · <a href="/experiments/7c.3/">Earlier SQL costs</a></p>
+    </article>
+  </section>
+  <section class="sheet path" data-view="7d.6">
+    <article><b>2 Jan 2027 · All pages matched. Five starts missed the timing target.</b>
+      <p>Two processes shared 4 MiB. All 261,120 synthetic pages matched at 20,000 requests/s. With 16 producers, the slowest 1% of starts took too long in every run.</p>
+      <div id="processCost" class="scroll" tabindex="0"></div>
+      <p>Five-run medians. Latency starts at the planned arrival. CPU sums producer / consumer time including busy waiting. The threaded reference passed 15/15. Timing comparisons are inconclusive.</p>
+    </article>
+    <article><b>Start delay over five runs · p99 in milliseconds</b>
+      <div id="processLag" class="scroll" tabindex="0"></div>
+      <p>Target ≤1 ms. Sleeping briefly before spinning passed a separate 5/5 diagnostic. Its controls were noisy and one lost pages. Repeat all depths on a fresh schedule.</p>
+      <p><b>Endurance on hold</b> · No 5, 15 or 60 minute runs. Long-term memory and backlog remain unknown.</p>
+    </article>
+    <article id="processService"><b>Under pressure · 16 producers, two consumers</b>
+      <p>One run per rate · Seed 1001 · Choose a rate to see which pages were missed.</p>
+    </article>
+    <article><b>Capacity and cleanup</b>
+      <p>Peak normal use was 425 of 512 slots. All reservations were released before sealing. Shared metadata took 517 KiB alongside the payload. Peak private commit plus one mapping reached 9.52 MiB.</p>
+      <p>All 12 fault checks passed on two architectures. A crashed generation was discarded with every pending result. Cleanup stayed below 0.51 seconds. No active leases remained after cleanup.</p>
+      <p><a href="/experiments/7d.6c/">What happens when the source changes?</a> · <a href="/machines/">Current jobs and waits</a></p>
+    </article>
+  </section>
+  <section class="sheet path" data-view="7d.6c">
+    <article><b>The writer resumed before the outer transaction ended</b>
+      <p>EXCLUSIVE blocked seven challenges. Rolling back the savepoint that acquired the lock let a waiting writer change the sum from 35,350 to 35,351. A separate observer could still be holding an old reply.</p>
+      <p>A plain heap changed after a read and checkpoint. The frozen control stayed equal at the two checks. A lock alone cannot prove continuous byte identity.</p>
+    </article>
+    <article><b>Two interrupted generations · Zero late admissions</b>
+      <p>Five slots were held during copy. During comparison 512 slots were held with 62 ready requests. Both generations were retired after source loss. Safe rejection still depends on learning about that loss in time.</p>
+      <p>Two architectures independently matched 165,482 synthetic pages using historical widths and verified prefixes. Both rejected deliberately wrong references. No live PostgreSQL page was transferred.</p>
+      <p><a href="/experiments/7d.5/">Review the live decision</a> · <a href="/machines/">Current jobs</a></p>
     </article>
   </section>
   <section class="sheet path" data-view="7d.5">
     <article><b>Live pilot blocked · PostgreSQL remains authoritative</b>
       <p><b>Passed</b> · <a href="/experiments/7d.4/">Scheduled synthetic coverage</a> and <a href="/experiments/7d.4d/">metadata ordering</a> on both database paths.</p>
-      <p><b>Open</b> · Prevent old replies after <a href="/experiments/7d.4c/">loss of the source lock</a>. Test shared reservations and cleanup when a process dies. Keep page copies offline until a new review.</p>
+      <ul class="admission">
+        <li>Passed offline · Shared ownership, fault cleanup and independent replay</li>
+        <li class="bad">Failed · <a href="/experiments/7d.6/">10/15 short process runs</a></li>
+        <li class="bad">Blocked · Endurance and bounded reuse</li>
+        <li class="bad">Open · <a href="/experiments/7d.6c/">Continuous source protection</a></li>
+        <li>Pending · Live copy point, peer loss, disabled build and SQL costs</li>
+      </ul>
       <p>Any later pilot must preserve SQL answers, page profiles and cost limits with an independent off switch. An application still connects to PostgreSQL. Serving reads is a separate decision.</p>
       <p><a href="/roadmap/">All milestones</a> · <a href="/machines/">Current jobs</a></p>
     </article>
