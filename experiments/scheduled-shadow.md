@@ -96,3 +96,36 @@ storage. Retain interrupted and negative results.
 
 Only a new affirmative decision satisfying all [reopening criteria](../docs/decisions/0021-live-shadow-review.md#reopening-criteria)
 can start 7d.5. Keep PostgreSQL authoritative for all answers.
+
+## Frozen choice
+
+At `e81d138`, run `python -m lab.scheduled --history runs/prior runs/screen.json`
+with the qualified 7c.3 confirmation and matrix in `prior` and the
+[7d.2 screen](concurrent-shadow.md#selection-before-holdout). Windows
+x86-64 and ARM64 macOS produced the same report (LF SHA-256
+`7607255e3543e6ba5d83f93f60901c5c8401a885a75f6c8bf6dfe35b54e964d1`).
+
+| Policy | Screen lost / 2,350,080 | Worst producer served | Historical lost / 491,100 |
+|---|---:|---:|---:|
+| Fixed 256 KiB | 1,251,570 | 0% | 40,860 |
+| Shared exact 4 MiB | 719,388 | 3.0330% | 14,430 |
+| Protected 4 MiB | 720,469 | 3.5845% | 14,630 |
+
+Lock **shared exact, 512 pages** for validation. The floor improved
+the worst synthetic share but lost 1,081 additional pages in 135 cells.
+All modeled losses on the recorded prefixes occurred at 2 us. The 120
+history cells per arm count the same widths at three assumed rates.
+They do not measure SQL load. Holdout command is
+`python -m lab.scheduled --holdout`.
+
+Use the original shared scan as the qualification reference. Test
+the advisory check separately. A failure of the locked reference
+cannot be replaced with a better diagnostic. Sweep at seed 901,
+reusing the first normal reference at 50 us. For consumer count use
+10 us at depth 16, for disturbances use 50 us with two consumers.
+Slow adds 100 us per accepted request. Periodic adds 2 ms at the
+registered positions. The stopped control waits for producer stop.
+Do not treat OS sleep as precise service. Compare the reduced sample
+to seed 901 with reservation timing omitted. Include every offer in
+issue lag. Require both the 1 ms p99 and the 5 ms final bound even
+if all bytes matched.
