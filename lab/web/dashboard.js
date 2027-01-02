@@ -122,8 +122,8 @@ function machines(data, current, tasks, observations) {
 }
 const recent = [
   ["7d","Live page comparison","Blocked · Offline replay and fault checks passed"],
-  ["7c.3","Repeat SQL forwarding","Waiting for independent restart controls"],
-  ["7c.2b","Restart stability","Calibration verified · Two-second pause selected for validation"],
+  ["7c.3","Repeat SQL forwarding","Registered · Repeat all eight comparisons"],
+  ["7c.2b","Restart stability","Verified · Both independent boots passed"],
   ["7c.2","Restart calibration","Stopped · One boot completed, two attempts refused"],
   ["7c.1","SQL forwarding cost","7 of 8 within budget · Stock drift reached 14.13%"],
   ["6b.1","Adaptive cache admission","0 of 32 model checks passed · Five file budgets verified"],
@@ -229,7 +229,7 @@ async function forwarding() {
 function localResults() {
   for(const [stage,text,done,total] of [
     ["6a.2","Handle sweeps",2,2],["6b.1","File budgets",5,5],
-    ["7c.2b","Calibration boots",4,4],["7c.3","New SQL checks",0,8],["7d","Live comparisons",0,1]]) {
+    ["7c.2b","Restart boots",6,6],["7c.3","New SQL checks",0,8],["7d","Live comparisons",0,1]]) {
     const cell=el("div"),bar=el("progress");
     bar.max=total; bar.value=done; bar.setAttribute("aria-label",stage+" "+text);
     cell.append(el("b",stage+" · "+done+"/"+total),bar,el("span",text));
@@ -239,7 +239,9 @@ function localResults() {
     ["1 · A","None","0.860%","2.411%","1.414%"],
     ["2 · B","2 s","0.485%","1.629%","1.781%"],
     ["3 · B","2 s","0.306%","1.647%","2.918%"],
-    ["4 · A","None","2.268%","3.199%","4.599%"]
+    ["4 · A","None","2.268%","3.199%","4.599%"],
+    ["5 · Validation","2 s","1.395%","3.502%","1.778%"],
+    ["6 · Validation","2 s","0.121%","2.665%","2.999%"]
   ]);
   $("handleTails").append(metric("Windows · p99",[-14.5,5.05,17.3]),metric("macOS · p99",[52.0,54.46,58.2]));
   const files=()=>{

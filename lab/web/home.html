@@ -25,7 +25,7 @@
     <ol class="journey">
       <li><b>Storage engine</b>Prototype verified</li>
       <li><b>Frozen pages</b>Replay verified</li>
-      <li class="hold"><b>SQL forwarding</b>7 of 8 checks passed</li>
+      <li class="hold"><b>SQL forwarding</b>7/8 previously · Retesting</li>
       <li><b>Live comparison</b>Blocked</li>
       <li><b>Serve reads</b>Decision pending</li>
       <li><b>Full migration</b>Undesigned</li>
@@ -41,8 +41,8 @@
   <section data-view="overview">
     <div class="line"><h2>What happens next</h2><a href="/experiments/">See all experiments →</a></div>
     <div class="cards next">
-      <a href="/experiments/7c.2b/"><small>01 · In progress</small><b>Check restart stability</b>Four boots verified. Test the selected two-second pause on two independent boots.</a>
-      <a href="/experiments/7c.3/"><small>02 · Waiting</small><b>Repeat all eight checks</b>Unchanged PostgreSQL drifted by 14.13% in one test. The limit is 5%.</a>
+      <a href="/experiments/7c.2b/"><small>01 · Verified</small><b>Restart stability</b>Both new boots passed. The largest required control drift was 3.502% against a 5% limit.</a>
+      <a href="/experiments/7c.3/"><small>02 · In progress</small><b>Repeat all eight checks</b>Test metadata forwarding with the same two-second pause before every server start.</a>
       <a href="/experiments/7d/"><small>03 · Blocked</small><b>Compare live pages</b>Only after a clean repeat and a separate review. PostgreSQL keeps serving the app.</a>
     </div>
   </section>
@@ -81,17 +81,19 @@
   <section class="sheet path" data-view="7c.2b">
     <article><b>Can we reproduce the same PostgreSQL result after a restart?</b>
       <p>We observed the host for ten minutes before starting. Across 3,503 samples the longest gap was 182 ms. Peak interval CPU was 10.7%. Disk rates were unavailable. Independent replay agreed.</p>
-      <h2>2 Jan 2027 · Calibration verified</h2>
-      <p>After a connection timeout we deferred one launch and repeated the full ten-minute check. All four boots completed. Both reviewers agreed on all 96 measurements.</p>
+      <h2>2 Jan 2027 · Validation passed</h2>
+      <p>After a connection timeout we deferred one launch and repeated the full ten-minute check. Both reviewers agreed on all 144 measurements across six boots.</p>
       <div class="scroll" tabindex="0" id="restartPairs"></div>
       <p>Each value is drift between two runs of unchanged PostgreSQL. Lower is better. The largest first cold drift was 2.268% with the usual schedule and 0.485% with a two-second pause. Neither schedule had a cold pair above 5%.</p>
-      <p>We locked the pause before validation. On two fresh boots the first streaming pair and all six cold pairs must stay within 5%. Until then the SQL rerun is blocked.</p>
+      <p>We locked the pause before boots 5 and 6. The first stream pairs drifted by 0.614% and 2.999%. All twelve cold pairs stayed within 5%. This qualifies the schedule for a new trial. The original 14.13% outlier remains unexplained.</p>
       <p><a href="/machines/">See current jobs</a> · <a href="/experiments/7c.2/">Previous stop</a> · <a href="/experiments/7c.3/">Next SQL checks</a></p>
     </article>
   </section>
   <section class="sheet path" data-view="7c.3">
-    <article><b>Waiting for a validated restart schedule</b>
-      <p>Register four fresh configurations. Compare all eight SQL cases against unchanged PostgreSQL and independently recompute them on ARM64. Keep the original thresholds and retain all exclusions.</p>
+    <article><b>Four new boots · Eight comparisons</b>
+      <p>Test synchronous and worker reads at 8 and 128 KiB, each on streaming and cold scans. The full trial requires 3,072 queries, 1,280 instrumented scans and 288 activity receipts. PostgreSQL answers every query.</p>
+      <p>Each comparison requires matching work and answers, control drift at most 5%, median saving at least −5% and lower quartile at least −10%. We retain failures and independently replay all four boots on Windows and macOS.</p>
+      <p><a href="/machines/">See current jobs</a> · <a href="/experiments/7c.2b/">Validated schedule</a></p>
       <p><a href="/experiments/7c.1/">Review the previous matrix</a> · <a href="/experiments/7c.2/">Why calibration stopped</a></p>
     </article>
   </section>

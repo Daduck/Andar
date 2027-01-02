@@ -28,8 +28,12 @@ async page => {
     await page.locator('#recent [href="/experiments/7c.2b/"]').click();
     expect((await page.locator('[data-view="7c.2b"]').innerText()).includes("3,503 samples"),"admission evidence");
     await widthOK();
-    expect(await page.locator("#restartPairs tbody tr").count()===4 &&
+    expect(await page.locator("#restartPairs tbody tr").count()===6 &&
       (await page.locator("#restartPairs").innerText()).includes("0.485%"),"calibration results");
+    expect((await page.locator("#restartPairs").innerText()).includes("3.502%"),"holdout evidence");
+    await page.locator('[data-view="7c.2b"] [href="/experiments/7c.3/"]').click();
+    expect((await page.locator('[data-view="7c.3"]').innerText()).includes("3,072"),"fresh matrix");
+    await widthOK();
     await page.locator("#back").click();
     await page.locator('#recent [href="/experiments/7c.1/"]').click();
     await page.locator("#sqlGate tbody tr").first().waitFor();
