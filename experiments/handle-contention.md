@@ -89,3 +89,25 @@ Raw sample SHA-256, Windows then macOS:
 86b49f0f499a4de3cbd67b8c2ed2a01248c270aea400d81e858c060e32bf16d4
 adfa01052698dafb888d92f96ed64ed0283e0b3961ac880068fa68cdbfac9b92
 ```
+
+## Longer window diagnostic
+
+Hypothesis: assignment by request index modulo 16 pins each reader
+to one relation. Contiguous chunks mix both relations within each
+reader and may change tail latency. Hold the 64-handle two-way table
+fixed. Compare the original striped assignment to equal contiguous
+chunks of the same 2,048 hot 16-page ranges at depth 16, eight times
+the original count. Never compare the new timings directly with the
+old sweep. The pairing tests scheduling only.
+
+Use the same fixture and full untimed warmup, independently recount
+calls and verify every returned byte. Keep all 16 readers alive
+through each pass, outside the separate byte verification. Cap the
+retained payload at 256 MiB per pass and files at 1 GiB. Require
+at least 4 GiB free memory before starting. Use one A/A pair at seed
+66 and five alternating pairs at seeds 67 through 71, striped first
+on odd seeds. Apply the same metrics and vetoes as the primary
+registration above. One sweep per host, 180 seconds maximum each,
+only in spare capacity. Stop on lost supervision, timeout or mismatch.
+Record process CPU separately from request times. This diagnostic
+cannot change the default.
