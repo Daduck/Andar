@@ -103,3 +103,107 @@ application boundary. Remove unconsumed requests on transaction end
 and verify zero retained requests. Test refusal on a stale transaction
 before checking a bad locator in the offline reviewer. Neither control
 can police a superuser or replace a byte oracle.
+
+## Runbook
+
+Use the [7d.6 setup](process-shadow.md#reproduction), clean isolated
+checkouts, unique private journals and the machine lock. Keep native
+measurement separate from validation. Use the role supervisor for
+each stage and respect household priority. Each capture below requires
+the previous gate. Replays without capture are portable. The seal probe
+locks the machine itself. Never supply an untrusted build.
+
+```sh
+cargo build --locked --release --example page_queue
+python -m lab.process_load runs/arrival.gz --qualify --capture
+python -m lab.process_load runs/arrival.gz --qualify --decision
+python -m lab.handoff
+python -m lab.continuous runs/wrap.gz --capture 2
+python -m lab.continuous runs/wrap.gz
+python -m lab.window_probe runs/seal BUILD seal
+python -m lab.window_review runs/seal --lock seal
+```
+
+For each allowed duration use `python -m lab.continuous JOURNAL --capture SECONDS`
+on the Windows timing worker and `python -m lab.continuous JOURNAL` for
+separate replay. Use 300, 900 and 3600 seconds in order. Never automate
+progression from the capture exit code. A correctly recorded failure
+also exits successfully. Check the duration, verdict, activity,
+revision, checksums, independent replay and remaining budget.
+
+## Fresh result
+
+At `06f32a7` all three hosts reconciled 42 cells. The candidate passed
+**15/15** at 20,000 ranges/s. All 261,120 offered pages matched. Maximum
+issue p99 was 372.1 us, worst final tail 246.8 us. The earlier 10/15
+remains a separate observation on a different order. No pair qualifies
+a performance claim. The first depth has overlapping cost intervals
+and the other two have excessive A/A drift. The sleep condition is only
+relevant at 16 producers because each producer has an 800 us interval.
+
+| Producers | Spin pass | Paced pass | Median paced issue p99 us | Reserve p99 us | Queue p99 us | Scheduled p99 us | A/A scheduled drift |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 5 | 5 | 0.1 | 1.5 | 0.3 | 48.5 | +1.68% |
+| 4 | 5 | 5 | 0.1 | 1.5 | 0.3 | 50.6 | -11.00% |
+| 16 | 2 | 5 | 311.9 | 3.3 | 96.5 | 333.9 | +10.31% |
+
+At depth 16 median producer CPU was 1,640.625 ms for spin and
+234.375 ms for paced. Scheduled p99 includes late starts. The median
+spinning issue p99 alone was 1,134.7 us. CPU time includes spin and
+setup and can exceed wall time. No inference about SQL throughput.
+
+## Source result
+
+The stock control uses a synthetic one-page frozen relation. The
+verifier can invoke only the fixture's issue and finish operations on
+the guarded objects. It cannot read or change the source directly.
+ACCESS EXCLUSIVE excludes concurrent plain reads as well as writes
+and maintenance. This is a material availability cost. The experiment
+uses one serialized source with a noncycling, noncached sequence,
+backend, postmaster start time, transaction ID, relation and locator.
+The sequence advances on consumption so a savepoint rollback cannot
+restore the right to finish. A transaction-end trigger discards unused
+requests. Making the constraint immediate prevents a seal.
+
+The first version (`4908dfa`) rejected an altered physical locator but
+allowed an owner-side provisional decision after rollback of SELECT FOR
+UPDATE. The stopped bytes changed. The provisional receipt rolled back.
+Preserve that run and review it with `--lock original-seal`.
+The restricted repeat (`fffc205`) refused issuance for both the owner
+and the owner after SET ROLE. A changed owner page still produced no
+receipt. The reviewer checks the distinct ordered outcomes, original
+stock archive and receipt digest.
+
+Both controls blocked a plain reader, writer and VACUUM during each
+pending termination trial. Cancellation and backend crash preserved
+only the two intended commits. Duplicates, lost locks, stale transactions,
+superseded publications, rejected prefixes, nulls and replay after
+rollback were refused. The repeat ended with zero pending rows and the
+original sum of 35,350. This checks an isolated metadata protocol.
+The SQL arguments stand in for verification and terminal results. They
+are not independent byte evidence. Frozen catalog statistics can be stale.
+The owner remains trusted and no guarantee extends to a superuser.
+
+## Reuse result
+
+At `fe91162` one producer and one reader own a given ordinal modulo
+2,048 across all laps. The reader releases its tickets before publishing
+the lap-specific acknowledgement. The producer acquires that exact
+state before publishing again. It exits with code 78 on collision.
+The two-second checks exercised 40,000 offers per machine. On both
+architectures a parked reader forced refusal at wrap. The initial local
+harness tried to kill a reader already exiting on revocation. Corrected
+the test to require that exit. Fresh controls passed ownership checks.
+The timing worker lost zero requests. The controller refused 194 and
+ARM64 refused 22. These unqualified correctness controls establish no
+portable timing result.
+
+Histograms use upper bounds 10, 50, 100, 300, 1,000 and 5,000 us and
+an overflow bin. The 1 ms decision uses exact bin counts. Check counts
+and ordinal-weighted page totals against a separately regenerated
+schedule by actor. The same check applies to acknowledged refusals.
+These summaries detect accounting drift and do not reconstruct bytes.
+The Rust reader still inspects every word. Window storage is allocated
+before the first deadline. Private samples exclude the external supervisor.
+Compare the largest in-flight private sample in each boundary minute.
+Include final formatting in the peak budget.
