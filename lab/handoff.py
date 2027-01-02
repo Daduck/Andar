@@ -130,7 +130,7 @@ def session(case, seconds, records=0):
 def capture(case, sample=True):
     with session(case, 60) as s:
         for role in ROLES:
-            s.start(role, sample=sample)
+            s.start(role, "pace" if case[-1] == "pace" else "-", sample=sample)
         resources = []
         if sample:
             for role in ROLES:

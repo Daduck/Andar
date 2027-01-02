@@ -43,11 +43,19 @@ def replay(case, text, samples):
     return dict(row, memory=samples, shared=handoff.MAPPING, commit_bound=budget)
 
 
-def study(path, record=False):
+def pacing():
+    for index, policy in enumerate(("ipc", "pace", "ipc", "ipc")):
+        yield ("warm" if index < 2 else "aa"), 16, 2, 50, 900, "steady", policy
+    for seed in range(1006, 1011):
+        for policy in (("ipc", "pace") if seed % 2 else ("pace", "ipc")):
+            yield "diagnostic", 16, 2, 50, seed, "steady", policy
+
+
+def study(path, record=False, *, diagnostic=False):
     e.require(not record or os.name == "nt")
     rows = []
     with gzip.open(path, "xt" if record else "rt", encoding="ascii") as journal:
-        for case in schedule():
+        for case in (pacing() if diagnostic else schedule()):
             if record:
                 text, memory = (ref.capture(case, "scheduled") if case[-1] == "exact"
                                 else handoff.capture(case))
@@ -73,6 +81,8 @@ if __name__ == "__main__":
     cli.add_argument("journal", type=Path)
     cli.add_argument("--capture", action="store_true")
     cli.add_argument("--decision", action="store_true")
+    cli.add_argument("--pacing", action="store_true")
     args = cli.parse_args()
-    report = study(args.journal, args.capture)
+    e.require(not (args.decision and args.pacing))
+    report = study(args.journal, args.capture, diagnostic=args.pacing)
     print(e.encode(decision(report) if args.decision else report))

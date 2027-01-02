@@ -128,6 +128,12 @@ impl Run<'_> {
                     page[8..16].copy_from_slice(&token.to_le_bytes());
                 }
             }
+            if self.fault == "pace" {
+                let left = due.saturating_sub(now());
+                if left > 300_000 {
+                    thread::sleep(Duration::from_nanos(left - 300_000));
+                }
+            }
             self.wait(|| now() >= due);
             self.pause(i, "before");
             let issue = now();
@@ -372,7 +378,7 @@ pub(super) fn run(args: &[String]) {
                     && matches!(lanes, 1 | 2 | 4)
                     && matches!(gap, 2 | 10 | 50 | 200)
             );
-            assert!(matches!(seed,900..=905|1001..=1005) && light <= 1);
+            assert!(matches!(seed,900..=905|1001..=1010) && light <= 1);
             let mut fixture = Vec::new();
             if records > 0 {
                 // Both inputs are immutable private fixtures read before pacing.
