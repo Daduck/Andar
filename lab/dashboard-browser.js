@@ -28,6 +28,8 @@ async page => {
     await page.locator('#recent [href="/experiments/7c.2b/"]').click();
     expect((await page.locator('[data-view="7c.2b"]').innerText()).includes("3,503 samples"),"admission evidence");
     await widthOK();
+    expect(await page.locator("#restartPairs tbody tr").count()===4 &&
+      (await page.locator("#restartPairs").innerText()).includes("0.485%"),"calibration results");
     await page.locator("#back").click();
     await page.locator('#recent [href="/experiments/7c.1/"]').click();
     await page.locator("#sqlGate tbody tr").first().waitFor();
@@ -125,6 +127,12 @@ async page => {
     const body=(await response.text()).replace(/<body[^>]*>/, "<body data-matrix data-tasks data-operations>");
     await route.fulfill({response,body});
   });
+  // Isolate synthetic task clocks from newer live jobs in the collector sample.
+  await page.route("**/status.json", async route=>{
+    const signal=await (await route.fetch()).json();
+    for(const machine of Object.values(signal.machines)) if(machine.sample) machine.sample.job=null;
+    await route.fulfill({json:signal});
+  });
   await page.route("**/operations.json",route=>{
     const now=Math.floor(Date.now()/1000);
     return route.fulfill({json:[{node:"north",study:"7c.2",state:"running",at:now,
@@ -162,6 +170,7 @@ async page => {
   await page.unroute("**/operations.json");
   await page.unroute(base+"/machines/");
   await page.unroute("**/forwarding.json");
+  await page.unroute("**/status.json");
   await page.route("**/status.json",route=>route.abort());
   await page.reload();
   await page.getByText("Status stale").waitFor();

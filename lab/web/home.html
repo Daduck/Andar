@@ -41,7 +41,7 @@
   <section data-view="overview">
     <div class="line"><h2>What happens next</h2><a href="/experiments/">See all experiments →</a></div>
     <div class="cards next">
-      <a href="/experiments/7c.2b/"><small>01 · In progress</small><b>Check restart stability</b>Ten quiet minutes verified. Compare two schedules and test the choice on two fresh boots.</a>
+      <a href="/experiments/7c.2b/"><small>01 · In progress</small><b>Check restart stability</b>Four boots verified. Test the selected two-second pause on two independent boots.</a>
       <a href="/experiments/7c.3/"><small>02 · Waiting</small><b>Repeat all eight checks</b>Unchanged PostgreSQL drifted by 14.13% in one test. The limit is 5%.</a>
       <a href="/experiments/7d/"><small>03 · Blocked</small><b>Compare live pages</b>Only after a clean repeat and a separate review. PostgreSQL keeps serving the app.</a>
     </div>
@@ -81,7 +81,11 @@
   <section class="sheet path" data-view="7c.2b">
     <article><b>Can we reproduce the same PostgreSQL result after a restart?</b>
       <p>We observed the host for ten minutes before starting. Across 3,503 samples the longest gap was 182 ms. Peak interval CPU was 10.7%. Disk rates were unavailable. Independent replay agreed.</p>
-      <p>Four fresh boots compare the usual schedule with a two-second pause before each server start. On two more boots, the first streaming pair and every cold pair must stay within 5%. An interrupted boot never counts as a pass.</p>
+      <h2>2 Jan 2027 · Calibration verified</h2>
+      <p>After a connection timeout we deferred one launch and repeated the full ten-minute check. All four boots completed. Both reviewers agreed on all 96 measurements.</p>
+      <div class="scroll" tabindex="0" id="restartPairs"></div>
+      <p>Each value is drift between two runs of unchanged PostgreSQL. Lower is better. The largest first cold drift was 2.268% with the usual schedule and 0.485% with a two-second pause. Neither schedule had a cold pair above 5%.</p>
+      <p>We locked the pause before validation. On two fresh boots the first streaming pair and all six cold pairs must stay within 5%. Until then the SQL rerun is blocked.</p>
       <p><a href="/machines/">See current jobs</a> · <a href="/experiments/7c.2/">Previous stop</a> · <a href="/experiments/7c.3/">Next SQL checks</a></p>
     </article>
   </section>
@@ -94,6 +98,7 @@
   <section class="sheet path" data-view="7d">
     <article><b>Offline checks passed · Live checks blocked</b>
       <p>Offline replay matched 1,202,584 pages. A separate format check matched 3,660 pages. Concurrent and fault tests matched 268 synthetic pages.</p>
+      <p>2 Jan 2027 · A bounded queue preserved 20 pages after buffer reuse. Four more pages were copied but rejected when the queue was full or closed. The expired request rejected a late reply.</p>
       <p>All <a href="/experiments/7c.3/">eight forwarding checks</a> and a separate review must pass before comparing live bytes. A match would still leave read substitution, writes, logging, crash recovery and restore unresolved.</p>
     </article>
   </section>
@@ -119,11 +124,13 @@
         <div class="line"><b>6b.1 · Same 12 GiB split three ways</b><label>Source cost <select id="sourcePrice"><option>1 unit</option><option selected>4 units</option></select></label></div>
         <div class="scroll" tabindex="0" id="adaptiveCosts"></div>
         <p>Simulation · Positive favors adaptive over bypass. Negative means higher cost. Adaptive passed 0 of 32 budget and price combinations across the full model.</p>
+        <p>2 Jan 2027 · Changing scan direction or range raised cost in every comparison. Requiring a repeat before each fill helped in 15 of 32 follow-ups. Its best median saving was 2.37%. Keep the default.</p>
       </article>
       <article data-view="6a.2">
         <b>6a.2 · Shared file handles at 16 readers</b>
         <div id="handleTails"></div>
         <p>Two ways, 64 handles · Windows p99 was inconclusive. The macOS tail improved, but throughput fell 20.90%. Keep the default.</p>
+        <p>2 Jan 2027 · With 2,048 ranges per pass, assigning contiguous chunks to readers made macOS p99 worse by 19.15%. Windows was inconclusive. Keep the existing assignment.</p>
       </article>
       <article data-view="6a.1">
         <b>6a.1 · Keeping files open</b>

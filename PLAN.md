@@ -79,7 +79,7 @@ and next check here when evidence changes.
 | Storage | 7c | Open | Metadata forwarding implemented. Two interrupted trials excluded |
 | Storage | 7c.1 | Blocked | All 288 receipts verified. 7/8 SQL comparisons passed. Investigate stock drift |
 | Storage | 7c.2 | Blocked | One of four calibration slots complete. Two refusals stopped the study |
-| Storage | 7c.2b | Active | Full admission window passed. Calibrate stock schedules before two locked holdouts |
+| Storage | 7c.2b | Active | Four boots verified. Validate the locked two-second pause on two fresh boots |
 | Storage | 7c.3 | Blocked | No validated schedule. A fresh matrix must pass all eight comparisons |
 | Storage | 7d–e | Blocked | Offline faults verified. No live bytes or read substitution |
 | Platform | E1–3 | Verified | Local recovery and private pool |
@@ -87,7 +87,7 @@ and next check here when evidence changes.
 | Platform | E6 | Verified | Sustained campaigns |
 | Platform | E7 | Verified | Three physical machines |
 | Platform | E8 | Active | Permanent overview, protected archive and three-host reporting |
-| Platform | E8.1 | Active | Check recovery, rollback, access denial and live job evidence |
+| Platform | E8.1 | Active | Recovery and rollback verified. Check signed-in archive during outage |
 
 ## Storage research
 
@@ -110,7 +110,7 @@ and next check here when evidence changes.
 | 6b.1 · Online admission | Can recent history avoid last-pass writes? | [The fixed mix](experiments/adaptive-tiers.md#simulation-result) rejected the rule. [Five file budgets](experiments/adaptive-files.md#results) verified the extra writes. |
 | 7a · Frozen pages | Can v1 preserve an exported subset? | [Verified two synthetic fixtures](experiments/frozen-results.md). Keep PostgreSQL authoritative. |
 | 7b · Observed reads | Can the lab account for every relevant block? | [Complete on the fixture](experiments/observer-results.md). Replayed 22,320 page completions. [Larger scans](experiments/observer-widths.md) passed coverage with 16 MiB. The [guest stock control](experiments/observer-guest-results.md) failed timing qualification. |
-| 7c–e · PostgreSQL integration | Can a bounded subset be observed and served correctly? | The [local rehearsal](experiments/forward-units.md#rehearsal-result) and [offline segment check](experiments/forwarding.md#offline-segment-result) passed. After [two interrupted trials](experiments/observer-forward.md#decision-after-the-replacement), the [physical matrix](experiments/forward-units.md#physical-result) failed to qualify. The [restart calibration](experiments/restart-study.md#physical-stop) ended without a choice. [Offline faults](experiments/forwarding.md#offline-fault-result) cannot qualify live reads. Complete the remaining [integration checks](docs/decisions/0003-tiered-roadmap.md#postgresql-integration) and record a separate go/no-go decision. |
+| 7c–e · PostgreSQL integration | Can a bounded subset be observed and served correctly? | The [local rehearsal](experiments/forward-units.md#rehearsal-result) and [offline segment check](experiments/forwarding.md#offline-segment-result) passed. After [two interrupted trials](experiments/observer-forward.md#decision-after-the-replacement), the [physical matrix](experiments/forward-units.md#physical-result) failed to qualify. The [first calibration](experiments/restart-study.md#physical-stop) stopped. The [new calibration](experiments/quiet-window.md#calibration-and-lock) selected B for validation. [Offline faults](experiments/forwarding.md#offline-fault-result) cannot qualify live reads. Complete the remaining [integration checks](docs/decisions/0003-tiered-roadmap.md#postgresql-integration) and record a separate go/no-go decision. |
 
 Schedule one study at a time per physical host. The
 [duration study](experiments/precision-results.md) found substantial
