@@ -121,7 +121,10 @@ function machines(data, current, tasks, observations) {
   }));
 }
 const recent = [
-  ["7d","Live page comparison","Blocked · 93.09% of batches exceed the proposed copy queue"],
+  ["7d.3","Live comparison decision","Blocked · Coverage, copy safety and source identity remain open"],
+  ["7d.2","Queue under load","Incomplete · The 4 MiB pool matched 31.25% at 16 producers"],
+  ["7d.1","Concurrent ownership","Verified offline · Two architectures reproduced the fault checks"],
+  ["7d","Page retention","Blocked · 93.09% of batches exceed the proposed copy queue"],
   ["7c.3","Repeat SQL forwarding","8 of 8 within budget · Six negative medians"],
   ["7c.2b","Restart stability","Verified · Both independent boots passed"],
   ["7c.2","Restart calibration","Stopped · One boot completed, two attempts refused"],
@@ -231,12 +234,23 @@ async function forwarding() {
 function localResults() {
   for(const [stage,text,done,total] of [
     ["6a.2","Handle sweeps",2,2],["6b.1","File budgets",5,5],
-    ["7c.2b","Restart boots",6,6],["7c.3","SQL cost checks",8,8],["7d","Live comparisons",0,1]]) {
+    ["7c.2b","Restart boots",6,6],["7c.3","SQL cost checks",8,8],["7d.1","Architectures",2,2],
+    ["7d.2","Runs reconciled",54,54],["7d.3","Live comparisons",0,1]]) {
     const cell=el("div"),bar=el("progress");
     bar.max=total; bar.value=done; bar.setAttribute("aria-label",stage+" "+text);
     cell.append(el("b",stage+" · "+done+"/"+total),bar,el("span",text));
     $("gates").append(cell);
   }
+  table("queueWork",["Producers","Coverage","During load","After drain","Refused reads","Lost pages"],[
+    [1,"99.80%","172,050","173,734",29,346],
+    [4,"90.67%","156,089","157,836","1,387","16,244"],
+    [16,"31.25%","52,284","54,392","12,232","119,688"]
+  ]);
+  table("queueCost",["Producers","Pool mean / peak","Pages/s","p50 / p95 / p99 µs","CPU ms","Peak MiB"],[
+    [1,"306.3 / 512","1,929,281","155 / 206 / 240","31.25 / 15.62","8.59"],
+    [4,"479.6 / 512","2,952,506","144 / 342 / 420","62.50 / 31.25","9.32"],
+    [16,"488.7 / 512","1,733,199","221 / 1,553 / 1,812","0 / 0","10.93"]
+  ]);
   table("restartPairs",["Boot","Pause","First cold","Worst cold","Worst stream"],[
     ["1 · A","None","0.860%","2.411%","1.414%"],
     ["2 · B","2 s","0.485%","1.629%","1.781%"],

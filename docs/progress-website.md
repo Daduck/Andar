@@ -30,7 +30,10 @@ An offline test can be planned while the corresponding live test is blocked.
 | `/dashboard/experiments/7c.2/` | Restart calibration and why it stopped |
 | `/dashboard/experiments/7c.2b/` | Stock calibration and independent validation |
 | `/dashboard/experiments/7c.3/` | SQL costs of forwarding metadata |
-| `/dashboard/experiments/7d/` | Page retention budget and live comparison decision |
+| `/dashboard/experiments/7d/` | Page retention budget and single-owner replay |
+| `/dashboard/experiments/7d.1/` | Offline ownership and cancellation |
+| `/dashboard/experiments/7d.2/` | Native coverage, losses, drain and cost |
+| `/dashboard/experiments/7d.3/` | Live prerequisites and decision |
 
 The loopback reader serves these same views without the `/dashboard`
 prefix. For example, start it with all eight reviewed studies and a
@@ -580,7 +583,11 @@ source timestamps on archival copies. Follow polls at five seconds
 and ends at a terminal state. An unchanged file cannot renew a
 heartbeat. Interrupted observations remain distinct. A receipt log
 cannot establish successful replay. Manager completion describes
-only a job. In particular 7d jobs describe offline checks.
+only a job. In particular 7d jobs describe offline checks. The three
+7d subsections show [reviewed results](../experiments/concurrent-shadow.md#native-result)
+and the [live decision](decisions/0021-live-shadow-review.md).
+Reconciled runs can include refused requests. Never count them as
+successful live comparisons.
 
 The machine cards show the latest observation. The ETA extrapolates
 elapsed time minus known waits once two units complete. It assumes

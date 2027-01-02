@@ -59,10 +59,11 @@ class AccessTests(unittest.TestCase):
         extra_pages = {"dashboard"+p+"index.html":routes["/dashboard/"] for p in dashboard.SECTIONS}
         complete = {**split, **extra_pages}
         check.preview.routes(edition.install(complete, self.site.parent))
-        missing = dict(complete)
-        del missing["dashboard/experiments/7c.2b/index.html"]
-        with self.assertRaises(ValueError):
-            check.preview.routes(edition.install(missing, self.site.parent))
+        for step in ("7c.2b", "7d.1", "7d.2", "7d.3"):
+            missing = dict(complete)
+            del missing[f"dashboard/experiments/{step}/index.html"]
+            with self.assertRaises(ValueError):
+                check.preview.routes(edition.install(missing, self.site.parent))
         complete["dashboard/roadmap/index.html"] = b"other"
         with self.assertRaises(ValueError):
             check.preview.routes(edition.install(complete, self.site.parent))

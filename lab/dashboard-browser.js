@@ -20,11 +20,11 @@ async page => {
     expect(plan.includes("7c.1") && (await page.locator("#plan > h2").innerText()).includes("on hold"),
       "physical observations cannot qualify 7d");
     expect((await page.locator("#postgres").innerText()).includes("1,202,584"), "offline coverage");
-    expect(await page.locator("#gates progress").count()===5,"gate indicators");
+    expect(await page.locator("#gates progress").count()===7,"gate indicators");
     await widthOK();
     await page.locator('nav [href="/experiments/"]').click();
     await page.locator("#recent .row").first().waitFor();
-    expect(await page.locator("#list .row").count()===8 && await page.locator("#recent .row").count()===9,"study count");
+    expect(await page.locator("#list .row").count()===8 && await page.locator("#recent .row").count()===12,"study count");
     await page.locator('#recent [href="/experiments/7c.2b/"]').click();
     expect((await page.locator('[data-view="7c.2b"]').innerText()).includes("3,503 samples"),"admission evidence");
     await widthOK();
@@ -43,6 +43,15 @@ async page => {
     expect(shadow.includes("72,008") && shadow.includes("58 pages and matched 20") &&
       shadow.includes("single-owner replay"), "batch rejection and offline scope");
     await widthOK();
+    for (const [phase,proof] of [["7d.1","64 races"],["7d.2","9,271"],["7d.3","Missing source guarantee"]]) {
+      await page.locator(`section:visible [href="/experiments/${phase}/"]`).click();
+      expect((await page.locator(`[data-view="${phase}"]`).innerText()).includes(proof),phase);
+      await widthOK();
+      if (phase==="7d.2") {
+        expect((await page.locator("#queueWork").innerText()).includes("119,688"),"missed pages");
+        expect((await page.locator("#queueCost").innerText()).includes("1,812"),"successful p99");
+      }
+    }
     await page.locator("#back").click();
     await page.locator('#recent [href="/experiments/7c.1/"]').click();
     await page.locator("#sqlGate tbody tr").first().waitFor();

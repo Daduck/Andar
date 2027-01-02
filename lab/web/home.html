@@ -20,7 +20,7 @@
   <a id="back" href="/experiments/" hidden>← All experiments</a>
   <section id="plan" class="hero" data-view="overview roadmap">
     <div class="eyebrow">From storage engine to application</div>
-    <h2>Metadata forwarding verified. Live reads on hold.</h2>
+    <h2>Concurrent copies verified offline. Live reads on hold.</h2>
     <p>AndarDB reads frozen test pages byte for byte. An app still connects to PostgreSQL, which answers every query and owns all writes.</p>
     <ol class="journey">
       <li><b>Storage engine</b>Prototype verified</li>
@@ -41,9 +41,9 @@
   <section data-view="overview">
     <div class="line"><h2>What happens next</h2><a href="/experiments/">See all experiments →</a></div>
     <div class="cards next">
-      <a href="/experiments/7c.2b/"><small>01 · Verified</small><b>Restart stability</b>Both new boots passed. The largest required control drift was 3.502% against a 5% limit.</a>
-      <a href="/experiments/7c.3/"><small>02 · Verified</small><b>SQL cost within budget</b>All eight comparisons passed. Six showed slower median queries. Review the gains and losses.</a>
-      <a href="/experiments/7d/"><small>03 · Live checks blocked</small><b>Test overlapping reads offline</b>Two reserved buffers passed a single-owner replay. Next, check concurrent use and cancellation.</a>
+      <a href="/experiments/7d.1/"><small>7d.1 · Verified offline</small><b>Copies survived cancellation</b>Two architectures agreed on ownership and reuse. Every reservation was released.</a>
+      <a href="/experiments/7d.2/"><small>7d.2 · Coverage failed</small><b>31.25% matched at peak load</b>With 16 producers the 4 MiB pool missed 119,688 pages. Even 16 MiB missed reads.</a>
+      <a href="/experiments/7d.3/"><small>7d.3 · Live checks blocked</small><b>Separate arrivals from service</b>Replay the same schedule offline. Prove when a page is safe to copy and how to detect changes.</a>
     </div>
   </section>
   <section id="matrix" aria-labelledby="matrixTitle" hidden>
@@ -108,8 +108,41 @@
       <p>In the <a href="/experiments/7c.3/">verified replay</a>, copying every timed read once would move 40.63 GiB. If pages stayed queued until the batch reply, 72,008 of 77,351 batches would exceed 256 KiB. The largest alone needs 2,856 KiB. This is a model of recorded traffic.</p>
       <p><b>Verified offline · Independent release</b></p>
       <p>Two preallocated slots held up to 256 KiB. A short read and its retry finished while an older read stalled. A full queue refused a third request before copying. The two native reports matched.</p>
-      <p>The fault exercise copied 58 pages and matched 20. Twelve admitted ranges failed or were abandoned. All slots were released. This single-owner replay leaves concurrent use and cancellation open.</p>
+      <p>The fault exercise copied 58 pages and matched 20. Twelve admitted ranges failed or were abandoned. All slots were released. The next test extended this single-owner replay to <a href="/experiments/7d.1/">concurrent use and cancellation</a>.</p>
       <p>A live comparison also needs a verified copy before buffer reuse and a way to detect intervening changes. Read substitution, writes, logging, crash recovery and restore remain open.</p>
+    </article>
+  </section>
+  <section class="sheet path" data-view="7d.1">
+    <article><b>2 Jan 2027 · Synthetic fault checks passed</b>
+      <p>Each request reserves pages before copying. A unique ticket keeps its copy separate until verification, cancellation or release. A late reply cannot claim a reused slot.</p>
+      <p>Windows x86-64 and macOS ARM64 reproduced 10,752 overlapping pages, 17 cancellation points and 64 races. The short prefix and final result worked in either order. Eight invalid replies and three publication changes were rejected.</p>
+      <p>Disconnect released two pending reservations. A fresh process repeated the checks after a forced exit. We observed no false matches or leaked reservations. Shared PostgreSQL memory needs a separate review.</p>
+      <p><a href="/experiments/7d/">Earlier replay</a> · <a href="/experiments/7d.2/">Measure coverage</a> · <a href="/machines/">Current jobs</a></p>
+    </article>
+  </section>
+  <section class="sheet path" data-view="7d.2">
+    <article><b>2 Jan 2027 · 54 runs reconciled, coverage failed</b>
+      <p>A model of 5,326,080 recorded pages selected 4 MiB from four budgets between 256 KiB and 16 MiB. It missed pages in all 60 longer tests with wider reads. Splitting capacity between producers increased losses.</p>
+      <p><b>Native stress · 4 MiB shared pool</b></p>
+      <p>Each row covers 174,080 synthetic pages across five runs. Coverage includes work completed after producers stopped. A refusal skips the observation. Every accepted request matched.</p>
+      <div id="queueWork" class="scroll" tabindex="0"></div>
+      <p>At 16 producers, 2,108 pages finished during drain. Of 1,280 requests at each width, 953 single-page reads and 256 full 16-page reads matched. A separate 16 MiB run still missed 9,271 pages. Stalled consumers completed zero pages during load.</p>
+      <p><b>Cost · Inconclusive</b></p>
+      <p>The 256 KiB reference completed different work and repeated controls exceeded 5% variation. These are same-host diagnostics. There is no speed verdict.</p>
+      <div id="queueCost" class="scroll" tabindex="0"></div>
+      <p>Medians show reserved pages, successful pages per second including drain, successful latency and producer / consumer CPU. Peaks are maxima. At 16 producers thread CPU rounded to zero despite 276 / 34 million cycles.</p>
+      <p><a href="/experiments/7d.1/">Ownership checks</a> · <a href="/experiments/7d.3/">Live decision</a> · <a href="/machines/">Current jobs</a></p>
+    </article>
+  </section>
+  <section class="sheet path" data-view="7d.3">
+    <article><b>2 Jan 2027 · Live comparison blocked</b>
+      <p>PostgreSQL still serves every read and owns all writes. No live page was copied or served by AndarDB in this study.</p>
+      <p><b>Passed</b> · <a href="/experiments/7c.3/">Metadata forwarding</a> met all eight SQL limits. <a href="/experiments/7d.1/">Offline ownership</a> survived reuse and cancellation.</p>
+      <p><b>Missing coverage</b> · The <a href="/experiments/7d.2/">native exercise</a> lost observations. Next, replay fixed arrivals with independent consumer delays. Check each reader and request size.</p>
+      <p><b>Missing copy guarantee</b> · The candidate window follows page verification and ends before PostgreSQL releases the buffer. A later completion notice alone is too late. The callback remains untested.</p>
+      <p><b>Missing source guarantee</b> · A read-only query can still change page hints. A future trial must prevent changes or invalidate the source before comparison, even across rollback.</p>
+      <p>Reopen only after a new review. A disposable build needs an off switch, unchanged answers on peer failure and the same SQL limits. Serving reads remains a later decision.</p>
+      <p><a href="/roadmap/">All milestones</a> · <a href="/machines/">Current jobs</a></p>
     </article>
   </section>
   <section data-view="7c.1" aria-labelledby="physicalTitle">

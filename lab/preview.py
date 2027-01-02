@@ -18,11 +18,28 @@ def routes(root):
     if any((root/prefix/name).exists() for name in sections):
         # The first permanent editions have no 7c.2b section. Only their
         # exact dashboard shells may use the previous route inventory.
-        if edition.digest((root/prefix/"index.html").read_bytes()) in {
+        shell = edition.digest((root/prefix/"index.html").read_bytes())
+        early = {
             "aa7890359520ff0ba190d482bdbeb4752e49f7564efe4c322de8c4beda1929fc",
             "ef2caac4a2d3683ee5832309dd8177fc585ad109c69f77c06b91d7763239a11a",
-        }:
+        }
+        if shell in early:
             sections.remove("experiments/7c.2b/index.html")
+        # Preserve rollback for reviewed editions predating the queue study.
+        if shell in early or shell in {
+            "055777baa48664d8785323ee0b61f3e5ad60a38f58278120ad802db34e17fd4f",
+            "1333325a79a8e41b72cf3b548b9a00e12bcbc556e1d1221b48a90fff6a93258c",
+            "2da4ccca4607dc4bce2a572a178ec4193c0a35661623ea6d8352a4b74a52638c",
+            "3632134facf61756f1ac1c899977ba5383c4a02764b26de8d7f11e64af6685fc",
+            "36dc3f4529397943998679caa61f1adecf897815be8c38cb01f9b7d19ee79537",
+            "40dd4767a0a2d17be9f272f4d464b5e31965b81b9b89e4db042930d55a6e4142",
+            "5ed0118bb25fee95c634272c75df1a298ece2131f53dad2fb7b097046158f43f",
+            "6b6b4f4ad2b82989c1d0d67ccab6b124098e4d76097b969a46bbe0fa592869c7",
+            "c8c7af5064091df02bca578823c0af8ee7522395345348bb85adec4f6ef25717",
+            "d9ae000035684fa6dd9129674a7955ab64946624d269ba6aec16f05d45eb2f08",
+        }:
+            for step in ("7d.1", "7d.2", "7d.3"):
+                sections.remove(f"experiments/{step}/index.html")
         allowed.update(sections)
     allowed = {prefix+name for name in allowed} | {"index.html", "_headers"}
     for source in root.rglob("*"):
