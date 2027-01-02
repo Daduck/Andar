@@ -9,6 +9,7 @@ from . import evidence as e, handoff as h
 
 COUNT = 2048
 POLICIES = ("fixed", "earliest", "local", "rotate")
+VARIANTS = (*POLICIES, "legacy", "precheck", "blocked")
 MS = 10**6
 
 
@@ -20,7 +21,7 @@ def width(i, seed):
 
 def capture(case):
     _, d, lanes, gap, seed, policy, writers, readers, delay, light = case
-    config = f"{POLICIES.index(policy)}-{writers}-{readers}-{delay}"
+    config = f"{VARIANTS.index(policy)}-{writers}-{readers}-{delay}"
     source = ("help", d, lanes, gap, seed, "steady", "light" if light else "pace")
     with h.session(source, 60) as s:
         for role in h.ROLES:
@@ -84,7 +85,7 @@ def replay(case, record):
     probes = lost = refused = 0
     refusals = []
     end = 0
-    binding = [epoch,d,lanes,gap,seed,int(light),POLICIES.index(policy),writers,readers,delay]
+    binding = [epoch,d,lanes,gap,seed,int(light),VARIANTS.index(policy),writers,readers,delay]
     e.require(read("writer") == binding,"writer config")
     for actor in range(d):
         who, finish, ticks, cost = read("producer")
@@ -99,8 +100,9 @@ def replay(case, record):
             if seq == COUNT//2+actor and actor < writers:
                 e.require(issue >= resume, "early producer")
             e.require(held == 0 if light else issue <= held <= sent)
-            e.require(0 <= busy <= peak and ok in (0,1) and skipped == 0)
-            taken = seen-failed
+            e.require(0 <= busy <= peak and ok in (0,1) and min(failed,skipped) >= 0)
+            e.require(skipped == 0 or policy == "precheck")
+            taken = seen-failed-skipped
             e.require(n <= seen <= 512 and 0 <= taken <= min(n,busy))
             e.require(taken == n if ok else seen == 512 and taken < n, "reservation")
             offers[i] = (sent,n,1 if ok else 2,busy,issue)
@@ -140,7 +142,7 @@ def replay(case, record):
             e.require((state,n) == (expected,size) and max(sent,prior) <= got <= done < 60000*MS)
             e.require(done <= begin or got >= stop, "parked owner")
             e.require(checked == 0 if light else got <= checked <= done)
-            e.require(policy != "fixed" or i%lanes == actor, "wrong reader")
+            e.require(policy not in ("fixed","legacy") or i%lanes == actor, "wrong reader")
             acks[i] = (got, done, actor)
             prior = done
             end = max(end,done)
@@ -190,6 +192,25 @@ def screen():
                 yield ("reduced",16,2,50,seed,"fixed",0,0,0,True)
 
 
+def diagnostics():
+    variants = ("legacy","fixed","rotate","precheck","blocked")
+    for policy in (*variants,"legacy","legacy"):
+        yield ("prepare",16,2,50,1201,policy,0,0,0,False)
+    for name,writers in (("normal",0),("all",16)):
+        for seed in range(1201,1206):
+            for policy in variants if seed%2 else reversed(variants):
+                yield (name,16,2,50,seed,policy,writers,0,8 if writers else 0,False)
+    for d in (1,4,16):
+        for lanes in (1,2,4):
+            for gap in (200,50,10,2):
+                for policy in ("fixed","rotate"):
+                    yield ("scale",d,lanes,gap,1201,policy,0,0,0,False)
+    for w,r in ((1,0),(4,0),(16,0),(0,1),(0,2),(4,1),(16,2)):
+        for delay in (1,2,4,8):
+            for policy in ("fixed","rotate"):
+                yield ("stall",16,2,50,1201,policy,w,r,delay,False)
+
+
 def study(path, cases, record=False):
     rows = []
     epochs = set()
@@ -215,5 +236,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("journal", type=Path)
     cli.add_argument("--capture", action="store_true")
+    cli.add_argument("--diagnostics",action="store_true")
     args = cli.parse_args()
-    print(e.encode(study(args.journal,screen(),args.capture)))
+    cases = diagnostics() if args.diagnostics else screen()
+    print(e.encode(study(args.journal,cases,args.capture)))

@@ -206,7 +206,7 @@ impl Run<'_> {
             self.pause(i, "before");
             let issue = now();
             let mut pages = [0; 16];
-            let (mut got, mut seen) = (0, 0);
+            let (mut got, mut seen, mut skipped) = (0, 0, 0);
             let e = &m.entries[i % COUNT];
             let lap = (i / COUNT) as u64 * 4;
             // Each slot has a single producer and consumer across laps.
@@ -217,6 +217,10 @@ impl Run<'_> {
             while got < n && seen < SIZE {
                 let p = (i * 17 + seen) % SIZE;
                 seen += 1;
+                if self.trial.is_some_and(|t| t.precheck()) && m.owners[p].load(Relaxed) != 0 {
+                    skipped += 1;
+                    continue;
+                }
                 if m.owners[p]
                     .compare_exchange(0, i as u64 + 1, Acquire, Relaxed)
                     .is_ok()
@@ -249,6 +253,9 @@ impl Run<'_> {
                             self.pause(i, "copy")
                         }
                     }
+                }
+                if i == 0 && self.fault == "bad-ref" {
+                    e.pages[0].store(SIZE as u64, Relaxed);
                 }
                 if i == 0 && self.fault == "corrupt" {
                     m.data[pages[0]][WORDS - 1].fetch_xor(1, Relaxed);
@@ -283,7 +290,8 @@ impl Run<'_> {
                 ok as u8,
                 used,
                 seen,
-                seen - got,
+                seen - got - skipped,
+                skipped,
             ));
         }
         let finish = now();
@@ -298,11 +306,11 @@ impl Run<'_> {
             );
         }
         let mut out = format!("producer {id} {finish} {cpu} {cycles}\n");
-        for (i, due, n, issue, held, sent, ok, used, seen, failed) in rows {
+        for (i, due, n, issue, held, sent, ok, used, seen, failed, skipped) in rows {
             use std::fmt::Write;
             writeln!(
                 out,
-                "offer {i} {due} {n} {issue} {held} {sent} {ok} {used} {seen} {failed} 0"
+                "offer {i} {due} {n} {issue} {held} {sent} {ok} {used} {seen} {failed} {skipped}"
             )
             .unwrap();
         }
@@ -587,6 +595,14 @@ pub(super) fn run(args: &[String]) {
             let trial = (seed >= 1201).then(|| {
                 assert!(records == 0 && mode == 0);
                 let trial = assist::Trial::parse(&rest[1], depth, lanes);
+                // The finite mapping has no stream limit. Bind both roles
+                // to one selection and pause profile before the start barrier.
+                let key = trial.key();
+                if let Err(other) = m.limit.compare_exchange(0, key, AcqRel, Acquire)
+                    && other != key
+                {
+                    refuse()
+                }
                 println!(
                     "{action} {epoch} {depth} {lanes} {gap} {seed} {light} {}",
                     rest[1].replace('-', " ")
