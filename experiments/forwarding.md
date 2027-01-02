@@ -2,7 +2,8 @@
 
 Status: [metadata forwarding](observer-forward.md#decision-after-the-replacement)
 stopped twice. The separate [physical gate](forward-units.md#physical-result)
-did not qualify. The byte hooks below remain a source review only.
+did not qualify. A [new four-unit study](forward-confirmation.md#physical-result)
+passed all eight metadata checks. The byte hooks below remain a source review only.
 The [cost gate](observer-cost.md) and
 [adapter decision](../docs/decisions/0016-range-observer.md) still
 apply. The [offline exercise](observer-transport.md) did not observe
@@ -251,3 +252,34 @@ establish eligibility, physical device I/O, concurrent queue demand,
 bandwidth achieved, byte equality or latency. A live implementation
 also needs space for identity, pending outcomes, replies and loss
 accounting.
+
+### Estimate from 7c.3
+
+At `941b437` both reviewers produced the same LF-terminated volume
+report with SHA-256
+`ac7c9ac7aadcdaaf888baeb93df67c87c7845aa7e0658758b89d1c4dd06c8bb8`.
+Across 1,280 instrumented scans, 3,551,470 completed ranges cover
+5,326,080 pages. The first eight scans of each member account for
+1,392,960 reads, the remaining 24 for 3,933,120. Another 337,920
+shared hits provide no copy. Maximum completions were one page at
+8 KiB and three at 128 KiB. One copy would move 43,631,247,360 bytes
+(40.63 GiB). This cumulative volume cannot size a queue on its own.
+
+### Batch retention question
+
+Test one specific design offline. Suppose a page is copied before
+its A2 end record, and remains resident until the entire metadata
+batch containing that record is acknowledged. Use the actual 7c.3
+batch boundaries and all timed mapped heap completions. Reconcile
+every range and page with the width counts and every batch with
+the relay. Keep the existing 256 KiB queued payload budget from the
+handoff exercise, equivalent to 32 pages. Require zero batches above
+32 pages on both offline reviewers to retain this design for review.
+No change to the original SQL decision.
+
+Count only pages ending in the same transmitted batch. All those
+slots have been published before transmission. Other pending
+requests, intervals between batches, planning, warmup and the final
+answer can require more space. A changed batching policy could give
+different results. This is a lower bound for this particular replay,
+not a runtime prediction. No page bytes are collected.

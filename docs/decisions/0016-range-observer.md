@@ -256,3 +256,12 @@ The earlier synchronous control failure still counts against its
 own matrix. A single substitution or reuse of the other seven
 results would mix two schedules. Require all eight fresh comparisons
 and keep live bytes disabled pending a separate decision.
+
+## Metadata qualification
+
+[7c.3](../../experiments/forward-confirmation.md#physical-result)
+passed all eight registered gates on four fresh boots. Accept the
+metadata-only pass-through on that exact fixture with schedule B.
+Keep all earlier verdicts. Treat the two positive worker-8 medians
+as scheduling observations. No storage path was replaced. Evaluate
+page copying and generation invalidation separately.

@@ -338,7 +338,7 @@ and diagnosis. The performance target remains unresolved across depths.
       including both independent holdouts with schedule B.
 - [x] Exercise the [offline handoff](experiments/forwarding.md#offline-handoff-result)
       under buffer reuse and backpressure. Keep live bytes disabled.
-- [ ] 7c.3 · Complete the [registered four units](experiments/forward-confirmation.md).
+- [x] 7c.3 · Complete the [four physical units](experiments/forward-confirmation.md#physical-result).
       Recount all eight comparisons on the controller and ARM64.
       Retain the [unchanged thresholds](docs/decisions/0016-range-observer.md#after-the-stock-stop).
 

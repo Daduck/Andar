@@ -27,8 +27,8 @@ matched 3,660 pages after rollback. The [physical study](experiments/forward-uni
 verified all 288 activity receipts. Seven of eight SQL comparisons met the
 budget. The decision requires all eight. The [stock calibration](experiments/restart-study.md#physical-stop)
 stopped after two refusals. The [new stock study](experiments/quiet-window.md#validation)
-passed both holdouts with a two-second pause. A [fresh forwarding
-matrix](experiments/forward-confirmation.md) must still pass all eight cases.
+passed both holdouts with a two-second pause. The [new matrix](experiments/forward-confirmation.md#physical-result)
+passed all eight metadata comparisons. Six median SQL times increased.
 [Offline fault checks](experiments/forwarding.md#offline-fault-result)
 covered 268 synthetic pages. Live page checks remain blocked.
 
@@ -104,6 +104,9 @@ stopped on host activity. The first yielded 960 verified scans with
 live forwarding. The separate [four-unit study](experiments/forward-units.md#sql-comparison)
 captured 1,280 instrumented queries. A noisy stock control ruled out
 qualification. Neither earlier interruption contributes a timing.
+The [independent repeat](experiments/forward-confirmation.md#sql-decision)
+used four new boots. Maximum stock drift was 1.98%. The largest
+median overhead was 2.99%. PostgreSQL supplied every answer.
 On a [two-million-row fixture](experiments/observer-placement.md#two-million-rows)
 the stock query used 15.56% less time at the median with 512 instead
 of 128 MiB of shared buffers when pages stayed resident. The forced

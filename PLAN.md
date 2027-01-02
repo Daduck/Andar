@@ -76,11 +76,11 @@ and next check here when evidence changes.
 | Storage | 7b | Verified | Trace coverage passed, timing failed |
 | Storage | 7b.1 | Verified | Binary replay passed. Five of twelve stock pairs failed |
 | Storage | 7b.2 | Verified | Fixed settings passed all eight cost comparisons in the split guest |
-| Storage | 7c | Open | Metadata forwarding implemented. Two interrupted trials excluded |
-| Storage | 7c.1 | Blocked | All 288 receipts verified. 7/8 SQL comparisons passed. Investigate stock drift |
+| Storage | 7c | Verified | Metadata forwarding qualified on the fixed 7c.3 fixture only |
+| Storage | 7c.1 | Blocked | All 288 receipts verified. 7/8 SQL comparisons passed. Original drift remains unexplained |
 | Storage | 7c.2 | Blocked | One of four calibration slots complete. Two refusals stopped the study |
 | Storage | 7c.2b | Verified | Both holdouts passed. Worst required drift was 3.502% |
-| Storage | 7c.3 | Active | Repeat all eight SQL comparisons with a two-second pause on both sides |
+| Storage | 7c.3 | Verified | All eight SQL cost checks passed. Six medians showed extra cost |
 | Storage | 7d–e | Blocked | Offline faults verified. No live bytes or read substitution |
 | Platform | E1–3 | Verified | Local recovery and private pool |
 | Platform | E4–5 | Verified | Bounded search and replication |
@@ -153,11 +153,12 @@ active but missed the timing gate. Its A1 capture cost remains unknown.
 qualified a new matrix. The [first A2 cost test](experiments/observer-cost.md#initial-cost-result)
 passed six of eight comparisons. The [fixed settings variant](experiments/observer-cost.md#fixed-settings-result)
 passed all eight. [Offline range replay](experiments/observer-transport.md#frozen-replay-result)
-verified bytes against the export only. Both 7c trials stopped on
-host activity. The [closed export exercise](experiments/observer-publication.md)
+verified bytes against the export only. Two early 7c trials stopped on
+host activity. After [stock validation](experiments/quiet-window.md#validation),
+[7c.3](experiments/forward-confirmation.md#physical-result) qualified
+metadata forwarding. The [closed export exercise](experiments/observer-publication.md)
 covered known changes only. Live shadow reads remain blocked.
-Follow the [range decision](docs/decisions/0016-range-observer.md)
-before registering another stock study. First secure a quiet window. Keep the [dashboard](docs/progress-website.md#research-dashboard)
+Keep the [dashboard](docs/progress-website.md#research-dashboard)
 on one address and review its milestone text after each decision.
 Keep [tier accounting](experiments/tier-study.md) separate from SQL
 qualification. A device trial needs a new source-cost and write budget.
