@@ -11,6 +11,17 @@ CREATE TABLE pending (
     tx xid8 NOT NULL, rel oid NOT NULL, locator oid NOT NULL
 );
 CREATE TABLE admitted (LIKE pending INCLUDING ALL);
+-- A transaction may end without a reply, including rollback of finish()
+-- to a savepoint. Never keep a request alive beyond its transaction.
+CREATE FUNCTION discard_request() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    DELETE FROM public.pending WHERE epoch = NEW.epoch;
+    RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION discard_request() FROM PUBLIC;
+CREATE CONSTRAINT TRIGGER discard_request AFTER INSERT ON pending
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION discard_request();
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO verifier;
 
@@ -20,6 +31,7 @@ SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     id bigint;
 BEGIN
+    IF session_user <> 'verifier' THEN RETURN NULL; END IF;
     LOCK TABLE public.tiny IN ACCESS EXCLUSIVE MODE;
     IF NOT EXISTS (SELECT FROM pg_class WHERE oid = 'public.tiny'::regclass
                    AND relkind = 'r' AND relpersistence = 'p'
@@ -39,6 +51,7 @@ SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     p public.pending%ROWTYPE;
 BEGIN
+    IF session_user <> 'verifier' THEN RETURN false; END IF;
     SELECT * INTO p FROM public.pending WHERE epoch = id
         AND tx = pg_current_xact_id() AND owner_pid = pg_backend_pid()
         AND boot = pg_postmaster_start_time();
@@ -114,6 +127,11 @@ BEGIN;
 SELECT issue() AS id \gset
 SELECT 'other_tx '||finish(:old,1,1,true)::int;
 ROLLBACK;
+BEGIN;
+SET CONSTRAINTS ALL IMMEDIATE;
+SELECT issue() AS id \gset
+SELECT 'early_cleanup '||finish(:id,1,1,true)::int;
+ROLLBACK;
 SQL
 for args in '0,1,true' '1,0,true' '1,2,true' '1,1,false' 'NULL,1,true' '1,1,NULL'; do
     test "$(peer <<SQL
@@ -169,29 +187,27 @@ stop
 test "$(closed)" = "$baseline"
 echo 'frozen snapshots equal'
 start
-# An owner can take a tuple lock despite its own table lock. The
-# restricted role above cannot do this. Probe the boundary explicitly.
+# Repeat the recorded mutation with the privileged login, including
+# SET ROLE. This must not mint a token or admit a provisional result.
 sql <<'SQL'
 BEGIN;
-SELECT issue() AS id \gset
+LOCK TABLE tiny IN ACCESS EXCLUSIVE MODE;
+SELECT 'owner_issue '||(issue() IS NOT NULL)::int;
+SET LOCAL ROLE verifier;
+SELECT 'switched_issue '||(issue() IS NOT NULL)::int;
+RESET ROLE;
 SAVEPOINT changed;
 SELECT v FROM tiny WHERE i=1 FOR UPDATE;
 ROLLBACK TO changed;
-SELECT 'owner_hint '||finish(:id,1,1,true)::int;
+SELECT 'owner_hint '||finish(1,1,1,true)::int;
 ROLLBACK;
 SQL
 sql -c CHECKPOINT
 stop
 if test "$(closed)" = "$baseline"; then echo 'owner equal'; else echo 'owner changed'; fi
 start
-sql <<'SQL'
-BEGIN;
-SELECT issue() AS id \gset
-TRUNCATE tiny;
-INSERT INTO tiny VALUES(1, 7);
-SELECT 'new_locator '||finish(:id,1,1,true)::int;
-ROLLBACK;
-SQL
+test "$(sql -c 'SELECT count(*) FROM pending')" = 0
+echo 'pending 0'
 test "$(sql -c 'SELECT count(*) FROM admitted')" = 2
 test "$(sql -c 'SELECT sum(v) FROM tiny')" = 35350
 echo 'final 2 35350'
