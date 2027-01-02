@@ -721,3 +721,23 @@ machines were reachable and their latest completed offline work appeared
 in the protected projection. Loopback matched 35 milestones and 25
 historical findings. These checks do not repeat an authenticated outage
 or a second identity test.
+
+### Continuous load release
+
+The 2027-01-02 edition built at `e672d94` records two passes and a
+stopped hour trial for [7d.7](../experiments/transaction-seal.md).
+The protected stage selector reproduces the three summaries independently
+replayed on ARM64. Desktop and mobile checks covered saturation, the
+44-second partial minute, the excluded drain, both earlier passes and
+the next offline milestone. The split preview, simulated recovery and
+controller agreed on 63 static files excluding status (SHA-256
+`98341756ed60a739a63530dbbc36e218e2f35cad2ede83f8f875c73b759be8bd`).
+
+All 64 packaged files including headers matched the deployment build.
+The final version received all traffic. The public page and historical
+projections were unchanged. The controller verified the public page,
+64 anonymous challenges and consecutive R2 samples 60 seconds apart
+with all three machines reachable. ARM64 checked the public page and
+eight challenges including both phase pages and the live decision.
+Loopback matched 37 milestones and 25 historical findings. No signed-in
+outage or second-identity test was repeated for this release.
