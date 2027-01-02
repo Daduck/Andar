@@ -1,9 +1,12 @@
 //! Offline process experiment only. Each run has exactly two role processes.
 //! An independent supervisor owns their handles and decides whether to seal.
+#[path = "continuous.rs"]
+mod continuous;
 #[path = "map.rs"]
 mod map;
 use super::{load, scheduled::owner};
 use andar_core::PAGE;
+use continuous::{GAP, RATE, Window, last_due};
 use std::{
     fs::OpenOptions,
     io::Write,
@@ -41,6 +44,7 @@ struct Arena {
     used: Line,
     peak: Line,
     config: [A; 7],
+    limit: A,
     owners: [A; SIZE],
     entries: [Offer; COUNT],
     data: [[A; WORDS]; SIZE],
@@ -60,6 +64,7 @@ struct Run<'a> {
     fault: &'a str,
     fixture: Vec<(usize, u64)>,
     count: usize,
+    late: Vec<A>,
 }
 impl Run<'_> {
     fn wait(&self, ready: impl Fn() -> bool) {
@@ -79,6 +84,12 @@ impl Run<'_> {
         let at = m.start.0.load(Acquire);
         self.wait(|| map::now() >= at);
         move || map::now() - at
+    }
+    fn stop_after(&self, i: usize) {
+        // Keep one drain window, without moving any deadline.
+        self.mem
+            .limit
+            .fetch_min(((i / RATE + 2) * RATE) as u64, AcqRel);
     }
     fn width(&self, i: usize) -> usize {
         if let Some((n, _)) = self.fixture.get(i) {
@@ -116,7 +127,9 @@ impl Run<'_> {
     fn produce(&self, id: usize) -> String {
         let m = self.mem;
         let mut src = vec![0; 16 * PAGE];
-        let schedule: Vec<_> = (0..self.count)
+        let stream = self.count > COUNT;
+        let mut windows = Window::allocate(self.count);
+        let schedule: Vec<_> = (0..if stream { 0 } else { self.count })
             .filter(|&i| owner(i, self.depth, self.mode) == id)
             .map(|i| {
                 let slot = if self.mode == "burst" { i - i % 32 } else { i };
@@ -125,7 +138,13 @@ impl Run<'_> {
             .collect();
         let mut rows = Vec::with_capacity(schedule.len());
         let now = self.start();
-        for (i, due, n) in schedule {
+        let continuous = (id..if stream { self.count } else { 0 })
+            .step_by(16)
+            .map(|i| (i, i as u64 * GAP, self.width(i)));
+        for (i, due, n) in schedule.into_iter().chain(continuous) {
+            if stream && i as u64 >= m.limit.load(Acquire) {
+                break;
+            }
             let bytes = &mut src[..n * PAGE];
             load::pattern(bytes, id, i);
             if let Some((_, token)) = self.fixture.get(i) {
@@ -144,8 +163,13 @@ impl Run<'_> {
             let issue = now();
             let mut pages = [0; 16];
             let (mut got, mut seen) = (0, 0);
-            let e = &m.entries[i];
-            assert_eq!(e.state.load(Relaxed), 0);
+            let e = &m.entries[i % COUNT];
+            let lap = (i / COUNT) as u64 * 4;
+            // Each slot has a single producer and consumer across laps.
+            // Never wait or steal if a previous reader is still live.
+            if e.state.load(Acquire) != if lap == 0 { 0 } else { lap - 4 + DONE } {
+                std::process::exit(78);
+            }
             while got < n && seen < SIZE {
                 let p = (i * 17 + seen) % SIZE;
                 seen += 1;
@@ -190,8 +214,21 @@ impl Run<'_> {
                 self.release(i, &pages[..got]);
             }
             let sent = now();
-            e.state.store(if ok { READY } else { FULL }, Release);
+            e.state.store(lap + if ok { READY } else { FULL }, Release);
             self.pause(i, "published");
+            if stream {
+                let w = &mut windows[i / RATE];
+                w.add(i, n, sent, issue - due, held - issue);
+                w.reservation(used, if ok { 0 } else { n });
+                if !ok
+                    || used >= SIZE as u64
+                    || sent > last_due(i / RATE) + 5_000_000
+                    || (issue - due > 1_000_000 && self.late[i / RATE].fetch_add(1, Relaxed) >= 200)
+                {
+                    self.stop_after(i);
+                }
+                continue;
+            }
             rows.push((
                 i,
                 due,
@@ -208,6 +245,14 @@ impl Run<'_> {
         let finish = now();
         m.finished.0.fetch_add(1, AcqRel);
         let (cpu, cycles) = load::cpu_ticks();
+        if stream {
+            return Window::report(
+                &windows[..m.limit.load(Acquire) as usize / RATE],
+                id,
+                cpu,
+                cycles,
+            );
+        }
         let mut out = format!("producer {id} {finish} {cpu} {cycles}\n");
         for (i, due, n, issue, held, sent, ok, used, seen, failed) in rows {
             use std::fmt::Write;
@@ -221,15 +266,36 @@ impl Run<'_> {
     }
     fn consume(&self, lane: usize) -> String {
         let m = self.mem;
-        let mut rows = Vec::with_capacity(self.count.div_ceil(self.lanes));
+        let stream = self.count > COUNT;
+        let mut windows = Window::allocate(self.count);
+        let mut rows = Vec::with_capacity(self.count.min(COUNT).div_ceil(self.lanes));
         let now = self.start();
         if self.mode == "stalled" {
             self.wait(|| m.finished.0.load(Acquire) == self.depth as u64);
         }
         for i in (lane..self.count).step_by(self.lanes) {
-            let e = &m.entries[i];
-            self.wait(|| e.state.load(Acquire) != 0);
-            if e.state.load(Acquire) == FULL {
+            if stream && i as u64 >= m.limit.load(Acquire) {
+                break;
+            }
+            let e = &m.entries[i % COUNT];
+            let lap = (i / COUNT) as u64 * 4;
+            self.wait(|| {
+                e.state.load(Acquire) > lap || (stream && i as u64 >= m.limit.load(Acquire))
+            });
+            if stream && i as u64 >= m.limit.load(Acquire) {
+                break;
+            }
+            if e.state.load(Acquire) == lap + FULL {
+                if stream {
+                    let w = &mut windows[i / RATE];
+                    let n = self.width(i);
+                    let end = now();
+                    w.add(i, n, end, end - i as u64 * GAP, 0);
+                    w.reservation(0, n);
+                    e.state
+                        .compare_exchange(lap + FULL, lap + DONE, Release, Relaxed)
+                        .unwrap();
+                }
                 continue;
             }
             let got = now();
@@ -270,11 +336,27 @@ impl Run<'_> {
             self.pause(i, "release");
             self.release(i, &pages[..n]);
             e.state
-                .compare_exchange(READY, DONE, Release, Relaxed)
+                .compare_exchange(lap + READY, lap + DONE, Release, Relaxed)
                 .unwrap();
-            rows.push((i, got, now()));
+            let done = now();
+            if stream {
+                windows[i / RATE].add(i, n, done, done - i as u64 * GAP, done - got);
+                if done > last_due(i / RATE) + 5_000_000 {
+                    self.stop_after(i);
+                }
+            } else {
+                rows.push((i, got, done));
+            }
         }
         let (cpu, cycles) = load::cpu_ticks();
+        if stream {
+            return Window::report(
+                &windows[..m.limit.load(Acquire) as usize / RATE],
+                lane,
+                cpu,
+                cycles,
+            );
+        }
         let mut out = format!("consumer {lane} {cpu} {cycles}\n");
         for (i, got, done) in rows {
             use std::fmt::Write;
@@ -317,6 +399,8 @@ pub(super) fn run(args: &[String]) {
                 word.store(0, Relaxed);
             }
         }
+        let records = m.config[6].load(Relaxed);
+        m.limit.store(records, Release);
         m.epoch.0.store(epoch, Release);
         println!("{}", size_of::<Arena>());
         return;
@@ -325,7 +409,10 @@ pub(super) fn run(args: &[String]) {
         refuse()
     }
     let records = m.config[6].load(Relaxed) as usize;
-    assert!(records <= COUNT);
+    assert!(
+        records <= COUNT
+            || (records.is_multiple_of(RATE) && matches!(records / RATE, 2 | 300 | 900 | 3600))
+    );
     let count = if records == 0 { COUNT } else { records };
     let gate = &m.gate.0;
     match action.as_str() {
@@ -351,9 +438,18 @@ pub(super) fn run(args: &[String]) {
             if gate.load(Acquire) != 15
                 || m.used.0.load(Acquire) != 0
                 || m.owners.iter().any(|o| o.load(Acquire) != 0)
-                || m.entries[..count]
+                || m.entries[..count.min(COUNT)]
                     .iter()
-                    .any(|e| !matches!(e.state.load(Acquire), DONE | FULL))
+                    .enumerate()
+                    .any(|(i, e)| {
+                        let state = e.state.load(Acquire);
+                        if count <= COUNT {
+                            !matches!(state, DONE | FULL)
+                        } else {
+                            let last = m.limit.load(Acquire) as usize - 1;
+                            state != ((last - i) / COUNT) as u64 * 4 + DONE
+                        }
+                    })
                 || gate.compare_exchange(15, SEALED, AcqRel, Acquire).is_err()
             {
                 refuse()
@@ -385,7 +481,13 @@ pub(super) fn run(args: &[String]) {
             );
             assert!(matches!(seed, 900..=905 | 1001..=1010 | 1101..=1105) && light <= 1);
             let mut fixture = Vec::new();
-            if records > 0 {
+            if records > COUNT {
+                assert_eq!(
+                    (depth, lanes, gap, seed, mode, light),
+                    (16, 2, 50, 1105, 0, 0)
+                );
+                assert!(matches!(rest[0].as_str(), "pace" | "reading" | "compare"));
+            } else if records > 0 {
                 // Both inputs are immutable private fixtures read before pacing.
                 let bytes = std::fs::read(&rest[1]).unwrap();
                 assert_eq!(bytes.len(), 9 * count);
@@ -409,6 +511,7 @@ pub(super) fn run(args: &[String]) {
                 mode: ["steady", "burst", "skew", "slow", "periodic", "stalled"][mode],
                 light: light == 1,
                 fault: &rest[0],
+                late: (0..count / RATE).map(|_| A::new(0)).collect(),
             };
             thread::scope(|s| {
                 let jobs: Vec<_> = (0..if writing { depth } else { lanes })
