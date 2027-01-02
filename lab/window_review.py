@@ -48,6 +48,7 @@ def events(raw, method, name, address, *, prefixes=None):
         groups[key].append(row)
     e.require(not active, "unfinished")
     eligible, rejected, outcomes, remote = [], [], [], 0
+    provisional = []
     retry = set()
     for records in groups.values():
         begin, *pages, end = records
@@ -68,7 +69,7 @@ def events(raw, method, name, address, *, prefixes=None):
             e.require(status == 4 and ((name == "error" and not done) or
                       (name == "corrupt" and done == width == 1 and block == 0)))
         if prefixes is not None and status in (1, 2):
-            prefixes.append((name, *address, begin[1], end[2], *begin[3:8], status, done))
+            provisional.append((name, *address, begin[1], end[2], *begin[3:8], status, done))
         cursor = 0
         for offset in range(width):
             failure = offset >= done or status == 4
@@ -99,6 +100,8 @@ def events(raw, method, name, address, *, prefixes=None):
     else:
         e.require(not rejected)
     e.require(not remote if method == "sync" else name != "enabled" or remote > 0)
+    if prefixes is not None:
+        prefixes.extend(provisional)
     return dict(records=n, ranges=len(groups), handles=len(generations), eligible=len(eligible),
                 other_process=remote, damaged=len(rejected), unverified=sum(
                     r[0][7]-r[-1][11] for r in groups.values()))
@@ -161,8 +164,9 @@ def lifetime(lines, overlap):
     if overlap:
         for phase in ("copy", "compare"):
             tag, hook, held, pending = next(lines).split()
-            e.require((tag, hook) == ("discard", phase) and 0 < int(held) <= 512 and
-                      0 <= int(pending) <= int(held) and (int(pending) > 0) == (hook == "compare"))
+            e.require((tag, hook) == ("discard", phase) and held.isdecimal() and pending.isdecimal())
+            e.require((int(held), int(pending)) == (5, 0) if phase == "copy" else
+                      5 <= int(held) <= 512 and 1 <= int(pending) <= int(held)-4)
             discarded[phase] = [int(held), int(pending)]
     e.require(next(lines, None) is None)
     return dict(changed=changes, autovacuum=auto, discarded=discarded)
@@ -197,17 +201,21 @@ def review(root, lock=None, *, prefixes=None):
     e.require(locator is not None)
     address = int(locator[1]), int(locator[2]), 0
     checks = {}
+    verified = []
     for name, answer in ANSWERS.items():
         e.require(files[name+".answer"].decode().strip() == answer, name)
-        checks[name] = events(files[name+".bin"], method, name, address, prefixes=prefixes)
+        checks[name] = events(files[name+".bin"], method, name, address, prefixes=verified)
     permissions = files["permissions"].decode().strip()
     e.require(permissions in ("35350", "denied"))
     builds = files["builds"].decode().splitlines()
     e.require(len(builds) == 2 and all(re.fullmatch("[a-f0-9]{64}  local/bin/"+exe, line)
               for exe, line in zip(("postgres", "window"), builds))
               and builds[0][:64] != builds[1][:64], "binaries")
+    changed = snapshots(files)
+    if prefixes is not None:
+        prefixes.extend(verified)
     return dict(revision=meta["revision"], builds=builds,
-                method=method, events=checks, changed=snapshots(files), read_only=permissions)
+                method=method, events=checks, changed=changed, read_only=permissions)
 
 
 if __name__ == "__main__":

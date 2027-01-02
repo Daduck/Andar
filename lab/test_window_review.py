@@ -12,15 +12,44 @@ def fixture(pages=1):
     return rows
 
 
-def replay(rows, name="cancel"):
+def replay(rows, name="cancel", prefixes=None):
     data = bytearray(w.LIMIT*w.WORD.size)
     data[:4] = len(rows).to_bytes(4, "little")
     for i, row in enumerate(rows, 1):
         w.WORD.pack_into(data, i*w.WORD.size, *row)
-    return w.events(data, "sync", name, (5, 6, 0))
+    return w.events(data, "sync", name, (5, 6, 0), prefixes=prefixes)
 
 
 class WindowTests(unittest.TestCase):
+    def test_no_provisional_prefix_after_invalid_second_page(self):
+        rows = fixture(2)
+        prefixes = []
+        rows[5][9] = 3
+        with self.assertRaises(ValueError):
+            replay(rows, prefixes=prefixes)
+        self.assertEqual(prefixes, [])
+        replay(fixture(2), prefixes=prefixes)
+        self.assertEqual([row[-1] for row in prefixes], [1, 1])
+
+    def test_source_loss_ledger(self):
+        lines = ["read plain "+"a"*64+" "+"b"*64, "read frozen "+"b"*64+" "+"b"*64]
+        lines.extend("blocked "+sql for sql in (
+            "UPDATE tiny SET v=0", "TRUNCATE tiny", "VACUUM tiny", "VACUUM FULL tiny",
+            "ALTER TABLE tiny ADD COLUMN extra int", "SELECT * FROM tiny FOR UPDATE",
+            "ALTER TABLE tiny ALTER COLUMN v TYPE bigint"))
+        for name in ("commit", "rollback", "subabort", "retained", "promoted", "cancel",
+                     "terminate_copy", "terminate_compare", "crash"):
+            lines.append(f"release {name} 35351 {int(name in ('commit', 'retained', 'promoted'))}")
+        lines.extend(["address rewrite truncate refill", "auto blocked", "auto completed",
+                      "discard copy 5 0", "discard compare 512 62"])
+        self.assertEqual(w.lifetime(iter(lines), True)["discarded"]["copy"], [5, 0])
+        for i, bad in ((-1, "discard compare 5 2"), (-2, "discard copy 4 0"),
+                       (-6, "release crash 35351 1"), (-1, "discard compare 512 0")):
+            altered = lines.copy()
+            altered[i] = bad
+            with self.assertRaises(ValueError):
+                w.lifetime(iter(altered), True)
+
     def test_reuse(self):
         result = replay(fixture(222), "enabled")
         self.assertEqual((result["handles"], result["eligible"]), (1, 222))
