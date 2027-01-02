@@ -15,6 +15,13 @@ public sealed class HostLoad {
     [DllImport("kernel32.dll")]
     static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct IoTotals {
+        public ulong Reads, Writes, Others, ReadBytes, WrittenBytes, OtherBytes;
+    }
+    [DllImport("kernel32.dll")]
+    static extern bool GetProcessIoCounters(IntPtr process, out IoTotals totals);
+
     public static string Category(string name) {
         switch (name.ToLowerInvariant()) {
             case "runner.worker": return "runner";
@@ -46,6 +53,7 @@ public sealed class HostLoad {
     public sealed class Point {
         public long Ms, Idle, Total, MiB, BytesPerSecond, CpuUs, SampleUs;
         public int Started, Exited;
+        public long VmRead = -1, VmWritten = -1;
         public string Categories;
         public override string ToString() {
             return String.Join(" ", Ms, Idle, Total, MiB, BytesPerSecond, Started, Exited,
@@ -65,14 +73,24 @@ public sealed class HostLoad {
         p.MiB = (long)(m.Available >> 20);
         var categories = new SortedSet<string>(StringComparer.Ordinal);
         var current = new HashSet<int>();
+        bool found = expectedVm == 0;
         foreach (Process proc in Process.GetProcesses()) {
             using (proc) {
                 current.Add(proc.Id);
                 string kind = Category(proc.ProcessName);
-                if (kind != null && proc.Id != child && !(kind == "vm" && proc.Id == expectedVm))
-                    categories.Add(kind);
+                if (kind == "vm" && proc.Id == expectedVm) {
+                    found = true;
+                    IoTotals io;
+                    try {
+                        if (GetProcessIoCounters(proc.Handle, out io)) {
+                            p.VmRead = (long)io.ReadBytes;
+                            p.VmWritten = (long)io.WrittenBytes;
+                        }
+                    } catch (System.ComponentModel.Win32Exception) { } // Optional VM counters.
+                } else if (kind != null && proc.Id != child) categories.Add(kind);
             }
         }
+        if (!found) throw new InvalidOperationException("Observed VM missing");
         if (previous != null) {
             foreach (int id in current) if (!previous.Contains(id)) p.Started++;
             foreach (int id in previous) if (!current.Contains(id)) p.Exited++;

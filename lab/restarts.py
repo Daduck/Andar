@@ -97,7 +97,9 @@ def recount(path, report, reference):
                           "independent recount")
 
 
-def study(root, prior, number, *, archive=None, host=None, lock=None):
+def study(root, prior, number, *, archive=None, host=None, lock=None, window_sha=None):
+    if window_sha is not None:
+        e.require(re.fullmatch("[0-9a-f]{64}", window_sha), "window digest")
     e.require((archive is None) != (host is None) and 1 <= number <= 6, "capture or replay")
     e.require((number > 4) == (lock is not None), "validation lock")
     decision = pressure.read(lock) if lock else None
@@ -125,6 +127,8 @@ def study(root, prior, number, *, archive=None, host=None, lock=None):
     nonce = uuid.uuid4().hex if archive else previous["nonce"]
     request = dict(build=build, reference=e.digest(reference), nonce=nonce, arm=arm,
                    number=number, unit=unit, decision=decision)
+    if window_sha is not None:
+        request["window"] = window_sha
     path = root/"sync-8"
     if archive:
         pressure.save(file, request)
@@ -145,11 +149,13 @@ if __name__ == "__main__":
     cli.add_argument("prior", type=Path)
     cli.add_argument("number", type=int)
     cli.add_argument("--lock", type=Path)
+    cli.add_argument("--window-sha256")
     source = cli.add_mutually_exclusive_group(required=True)
     source.add_argument("--run", type=Path)
     source.add_argument("--host-log", type=Path)
     args = cli.parse_args()
     with slot.exclusive():
-        result = study(args.root, args.prior, args.number, archive=args.run, host=args.host_log, lock=args.lock)
+        result = study(args.root, args.prior, args.number, archive=args.run, host=args.host_log,
+                       lock=args.lock, window_sha=args.window_sha256)
         if args.host_log:
             print(e.encode(result))

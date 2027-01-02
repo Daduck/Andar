@@ -42,11 +42,11 @@ def summarize(report):
     return result
 
 
-def verify(path, prior, number, lock):
+def verify(path, prior, number, lock, window_sha=None):
     runs = path/"runs"
     host = path/"host.log"
     e.require(host.read_bytes() == (runs/"host.log").read_bytes(), "changed transcript")
-    report = restarts.study(runs/"trial", prior, number, host=host, lock=lock)
+    report = restarts.study(runs/"trial", prior, number, host=host, lock=lock, window_sha=window_sha)
     raw = e.encode(report).encode()+b"\n"
     e.require(all((runs/f"review-{i}.json").read_bytes() == raw for i in "ab"), "guest replay")
     return report
@@ -88,7 +88,7 @@ def stopped_history(reports, identities, history):
                 groups=[summarize(r) for r in reports])
 
 
-def replay(root, lock=None, *, stopped=False):
+def replay(root, lock=None, *, stopped=False, idle_minutes=None):
     e.require(not (stopped and lock), "calibration only")
     count = len(list(root.iterdir())) if stopped else (6 if lock else 4)
     e.require(not stopped or 1 <= count <= 4, "calibration length")
@@ -107,6 +107,19 @@ def replay(root, lock=None, *, stopped=False):
                       "missing probe")
             speeds = frequencies((path/"host.log").read_text(), (path/"host.log.mhz").read_text())
             check = dict(number=n, attempt=attempt, mhz=speeds, request=e.digest(identity))
+            window_sha = None
+            if idle_minutes is not None:
+                from . import window
+                observation = window.audit((path/"window.log").read_bytes(), idle_minutes)
+                window_sha = observation["sha256"]
+                e.require(observation["passed"] and window_sha == identity.get("window"), "unqualified boot")
+                check["window"] = observation
+                check["load"] = window.observed((path/"host.log").read_bytes(),
+                                                (path/"host.log.load").read_bytes(), idle_minutes)
+                if history and "stop" in history[-1]:
+                    e.require(window_sha not in {h["window"]["sha256"] for h in history}, "refused window")
+            else:
+                e.require("window" not in identity, "use the registered idle threshold")
             if attempt < len(entries) or (stopped and n == count):
                 from . import exposure, range_cost
                 trial = path/"runs/trial"
@@ -121,11 +134,15 @@ def replay(root, lock=None, *, stopped=False):
                 if n <= 4:
                     e.require(identity["arm"] == restarts.ORDER[n-1] and identity["decision"] is None,
                               "refused arm")
+                else:
+                    decision = pressure.read(lock)
+                    e.require(identity["decision"] == decision and identity["arm"] == decision["arm"],
+                              "refused holdout choice")
                 if stopped and n == count:
                     e.require(len(entries) == 2, "missing refusal")
                 check["stop"] = forward_units.refusal(path, "sync-8", identity)
             else:
-                report = verify(path, path/"runs/prior", n, lock if n > 4 else None)
+                report = verify(path, path/"runs/prior", n, lock if n > 4 else None, window_sha)
                 e.require(len(speeds) == 72, "missing frequency observations")
                 reports.append(report)
             history.append(check)
@@ -139,6 +156,8 @@ if __name__ == "__main__":
     cli.add_argument("root", type=Path)
     cli.add_argument("--lock", type=Path)
     cli.add_argument("--stopped-calibration", action="store_true")
+    cli.add_argument("--idle-minutes", type=int, help="require a bound 7c.2b window and host counters")
     args = cli.parse_args()
     with slot.exclusive():
-        print(e.encode(replay(args.root, args.lock, stopped=args.stopped_calibration)))
+        print(e.encode(replay(args.root, args.lock, stopped=args.stopped_calibration,
+                              idle_minutes=args.idle_minutes)))
