@@ -4,6 +4,8 @@
 mod continuous;
 #[path = "map.rs"]
 mod map;
+#[path = "reference.rs"]
+mod reference;
 use super::{load, scheduled::owner};
 use andar_core::PAGE;
 use continuous::{GAP, RATE, Window, last_due};
@@ -482,6 +484,24 @@ pub(super) fn run(args: &[String]) {
     );
     let count = if records == 0 { COUNT } else { records };
     let gate = &m.gate.0;
+    // Dedicated reference mappings cannot enter the page protocol.
+    if m.config[3].load(Relaxed) == 800 {
+        let bit = match action.as_str() {
+            "ping" => 1,
+            "pong" => 2,
+            "local" => 4,
+            _ => refuse(),
+        };
+        if gate.fetch_or(bit, AcqRel) & bit != 0 {
+            refuse();
+        }
+        match bit {
+            1 => reference::ping(&m.start.0, "process"),
+            2 => reference::pong(&m.start.0),
+            _ => reference::local(),
+        }
+        return;
+    }
     match action.as_str() {
         "retire" => {
             if gate.fetch_or(CLOSED, AcqRel) & SEALED != 0 {
