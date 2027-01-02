@@ -92,3 +92,42 @@ to turn a failed run into a pass. Before considering live bytes, review
 the pinned PostgreSQL 19.0 paths, source invalidation, coverage and cost
 separately. Require a new affirmative decision for a specified disposable
 fixture, an off switch and peer-loss controls. PostgreSQL owns all answers.
+
+## Selection before holdout
+
+At `1102f85` run `python -m lab.shadow_capacity runs/confirmation.json runs/forward-matrix`
+on the private 7c.3 evidence. Windows x86-64 and ARM64 macOS verified the
+same screen (SHA-256 with LF, `a245e4107871412e025fe5a55a6f13901a033a2c25a3cf8a5139332508411d3e`).
+Only the final CRLF on Windows differed. All 40 ordered width digests
+and the original batch and page checks passed.
+
+| Payload | Fixed losses at 8 / 64 | Exact losses at 8 / 64 | Exact peak at 64 | Exact mean at 64 |
+|---|---:|---:|---:|---:|
+| 256 KiB | 3,994,770 / 5,159,610 | 0 / 3,576,840 | 32 | 31.51 |
+| 1 MiB | 0 / 4,659,960 | 0 / 913,490 | 128 | 79.49 |
+| 4 MiB | 0 / 2,662,400 | 0 / 0 | 192 | 95.93 |
+| 16 MiB | 0 / 0 | 0 / 0 | 192 | 95.93 |
+
+All entries count pages. **Lock exact reservation at 512 pages (4 MiB)**.
+This is the smallest tested zero-loss option across both horizons. The
+peak was only 192 pages. This result cannot establish an optimal budget.
+The next workload includes much wider reads. No substitution on failure.
+
+For model validation use 4,096 arrivals per seed, depth and mix. Each
+512-position cycle begins with 128 single pages and 64 full-width
+ranges followed by 320 uniform widths. In the skew case send three
+out of four requests to producer zero before random assignment of
+the remaining quarter. Give each producer an equal partition for the
+split sensitivity. Compare the reference, locked choice, split choice
+and 16 MiB shared exact control on every input.
+
+For native diagnostics use 4,096 total offers per invocation divided
+equally between producers. Rotate deterministic widths 1 to 16 using
+the seed. Precede each series by warmup. No pacing in normal service.
+Hold a consumer for 100 microseconds per item in the slow control and
+gate all consumption until producer stop in the stalled control.
+Both are separate stress cases. Add one uninstrumented diagnostic
+per depth with per-request latency sampling disabled. Collect process
+peak working set and per-role thread CPU including their bookkeeping.
+No comparisons across hardware. Fail the live gate on unresolved
+generation or callback safety even if every synthetic operation passes.
