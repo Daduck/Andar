@@ -131,9 +131,9 @@ def replay(case, text, rss):
                 cycles=[writer_cycles, reader_cycles])
 
 
-def capture(case):
+def capture(case, command="load"):
     exe = e.ROOT/"target/release/examples/page_queue.exe"
-    cmd = [exe, "load", *map(str, case[1:])]
+    cmd = [exe, command, *map(str, case[1:])]
     with tempfile.TemporaryDirectory() as root, (Path(root)/"out").open("xb") as sink, \
             (Path(root)/"out").open("rb", buffering=0) as output:
         start = time.monotonic()

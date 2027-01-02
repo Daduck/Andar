@@ -63,6 +63,13 @@ pub struct Lease<'a> {
     copied: usize,
 }
 
+#[derive(Default)]
+pub struct Scan {
+    pub probes: usize,
+    pub failed: usize,
+    pub skipped: usize,
+}
+
 impl Pool {
     pub fn new(pages: usize, fixed: bool) -> Self {
         assert!(matches!(pages, 32 | 128 | 512 | 2048));
@@ -82,6 +89,10 @@ impl Pool {
     }
 
     pub fn reserve(&self, key: Key) -> Result<Lease<'_>, Reject> {
+        self.scanned(key, false, &mut Scan::default())
+    }
+
+    pub fn scanned(&self, key: Key, precheck: bool, scan: &mut Scan) -> Result<Lease<'_>, Reject> {
         if !(1..=WIDTH).contains(&key.pages)
             || key
                 .address
@@ -102,6 +113,15 @@ impl Pool {
         // A bounded scan may refuse a racing offer. No waiting for capacity.
         for j in 0..self.pages.len() {
             let i = (id as usize * WIDTH + j) % self.pages.len();
+            scan.probes += 1;
+            if precheck
+                && self.pages[i]
+                    .taken
+                    .load(std::sync::atomic::Ordering::Relaxed)
+            {
+                scan.skipped += 1;
+                continue;
+            }
             if self.pages[i]
                 .taken
                 .compare_exchange(false, true, SeqCst, SeqCst)
@@ -112,6 +132,8 @@ impl Pool {
                 if found == count {
                     break;
                 }
+            } else {
+                scan.failed += 1;
             }
         }
         if found != count {

@@ -3,6 +3,8 @@
 mod load;
 #[path = "page_queue/pool.rs"]
 mod pool;
+#[path = "page_queue/scheduled.rs"]
+mod scheduled;
 use andar_core::{PAGE, segments::Address};
 use pool::{Key, Pool, Reject};
 use std::{
@@ -211,6 +213,7 @@ fn faults() {
 fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("faults") => faults(),
+        Some("scheduled") => scheduled::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("load") => load::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("crash") => {
             let p = Pool::new(32, false);
@@ -218,6 +221,6 @@ fn main() {
             assert_eq!(p.used(), 16);
             std::process::exit(73)
         }
-        _ => panic!("expected faults, crash or load"),
+        _ => panic!("expected faults, crash, scheduled or load"),
     }
 }

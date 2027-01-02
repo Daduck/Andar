@@ -14,7 +14,7 @@ const TOTAL: usize = 4096;
 
 // Windows worker only. Query the calling thread, never a peer or foreign process.
 #[cfg(windows)]
-fn cpu_ticks() -> (i64, i64) {
+pub(super) fn cpu_ticks() -> (i64, i64) {
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn GetCurrentThread() -> isize;
@@ -50,7 +50,7 @@ fn cpu_ticks() -> (i64, i64) {
 }
 
 #[cfg(not(windows))]
-fn cpu_ticks() -> (i64, i64) {
+pub(super) fn cpu_ticks() -> (i64, i64) {
     (-1, -1)
 }
 
@@ -60,7 +60,7 @@ struct Work<'a> {
     enqueued: u64,
 }
 
-fn pattern(bytes: &mut [u8], owner: usize, seq: usize) {
+pub(super) fn pattern(bytes: &mut [u8], owner: usize, seq: usize) {
     for (i, page) in bytes.as_chunks_mut::<PAGE>().0.iter_mut().enumerate() {
         page.fill((i + owner * 17 + seq) as u8);
         page[..8].copy_from_slice(&((seq * 256 + owner) as u64).to_le_bytes());
@@ -186,6 +186,10 @@ pub(super) fn run(args: &[String]) {
             println!("match {owner} {seq} {start} {queued} {received} {done}");
         }
     }
+    sample_rss();
+}
+
+pub(super) fn sample_rss() {
     // Hold the process while the external reviewer samples peak working set.
     if std::env::var_os("ANDAR_SAMPLE_RSS").is_some() {
         use std::io::Write;
