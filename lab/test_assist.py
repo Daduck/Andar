@@ -38,8 +38,27 @@ class AssistTests(unittest.TestCase):
     def test_workloads(self):
         rows = [bytes(a.width(i,s) for i in range(2048))
                 for base in (1201,1301) for s in range(base,base+5)]
+        previous = [bytes(1+(5*i+(((i//16%16)^((i//16%16)>>1))+i//256)*(2*s+1)+s)%16
+                          for i in range(2048)) for s in range(1101,1106)]
+        self.assertTrue(set(previous).isdisjoint(rows))
         self.assertEqual(len(set(rows)),10)
         for widths in rows:
             self.assertEqual([widths.count(n) for n in range(1,17)],[128]*16)
             for i in range(16):
                 self.assertEqual(sum(widths[i::16]),1088)
+
+    def test_decision(self):
+        from .assist_result import decision
+        rows = [dict(case=c,scheduled=[0,0,500],pages_s=1000,cycles=[1,1],
+                     passed=True,peak=32,bound=500,
+                     lost=int(c[0]=="all" and c[5]=="legacy")) for c in a.confirmation()]
+        self.assertEqual(len(rows),248)
+        self.assertTrue(decision(rows)["eligible_for_review"])
+        rows[-1]["peak"]=512
+        self.assertFalse(decision(rows)["eligible_for_review"])
+        for r in rows:
+            if r["case"][0]=="all":
+                r["lost"]=0
+        self.assertFalse(decision(rows)["gates"]["burst"])
+        with self.assertRaises(ValueError):
+            decision(rows[:-1])

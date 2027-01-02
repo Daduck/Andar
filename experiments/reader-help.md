@@ -114,3 +114,35 @@ one-producer losses, fewer races on every normal pair, fewer simultaneous
 losses in aggregate and no >5% normal median p99 or throughput harm.
 Keep this last screen distinct from fresh qualification. No additional
 selection using holdouts. Same budgets as above.
+
+## Holdout registration
+
+The `25c77f4` primary screen reduced normal median claim races from
+884 to zero but backlog lost 1,296 pages against rotating's 1,139
+and legacy's 1,026 on simultaneous release. Reader-pause p99 rose
+from 336.6 to 958 us (medians of five). Retain rotating for the
+registered confirmation. An inspection timed out before launch.
+No child started. A new fully admitted job supplied all 65 cases.
+
+Freeze the private-head grouped legacy path against rotating with the
+original comparison, slot search and shared reporting. No production
+change. Primary host only. At 16/2/50 warm each path per condition,
+then run five alternating A/A pairs on 1201, and five alternating
+pairs per independent seed 1301-1305, reference first on odd seed
+plus repeat. Use normal, one producer, one reader and simultaneous
+producers. Keep 8 ms stalls. Reverse within each block. Total 248
+observations. Same budgets. Require every normal member of both
+paths to meet the normal gate. Require the candidate to pass every
+single-actor interruption with no loss or saturation. Reject corruption,
+incomplete evidence and unexplained loss. For scheduled p99 and
+pages/s, reduce five repetitions by median per seed and arm. Require
+absolute normal A/A median drift <=5% and the lower inclusive quartile
+of paired signed gains >= -5%. No timing win unless Q1 exceeds +5%.
+For simultaneous release use fewer lost pages, not survivor speed.
+Compare mean losses per repetition within each seed. Require lower
+total and Q1 of paired absolute improvements above both zero and the
+larger absolute A/A quartile in pages. Record saturation and refusal
+context independently. Unresolved saturation blocks continuous use
+even on a statistical gain. Report both roles' cost separately. Retain
+the [remaining gates](../docs/7d8b-plan.md#6-qualification). No extension
+for noise and no second look at the holdouts.

@@ -192,6 +192,19 @@ def screen():
                 yield ("reduced",16,2,50,seed,"fixed",0,0,0,True)
 
 
+def confirmation():
+    for name,w,r in (("normal",0,0),("one",1,0),("reader",0,1),("all",16,0)):
+        for policy in ("legacy","rotate"):
+            yield ("warm-"+name,16,2,50,1201,policy,w,r,8 if w+r else 0,False)
+        for seed in (1201,*range(1301,1306)):
+            for repeat in range(5):
+                pair = ("legacy","legacy" if seed==1201 else "rotate")
+                if (seed+repeat)%2 == 0:
+                    pair = pair[::-1]
+                for policy in pair:
+                    yield (name,16,2,50,seed,policy,w,r,8 if w+r else 0,False)
+
+
 def contention():
     variants = ("legacy","rotate","backlog")
     for policy in (*variants,"legacy","legacy"):
@@ -249,6 +262,7 @@ if __name__ == "__main__":
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--diagnostics",dest="series",action="store_const",const=diagnostics)
     mode.add_argument("--contention",dest="series",action="store_const",const=contention)
+    mode.add_argument("--confirm",dest="series",action="store_const",const=confirmation)
     cli.set_defaults(series=screen)
     args = cli.parse_args()
     print(e.encode(study(args.journal,args.series(),args.capture)))
