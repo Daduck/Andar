@@ -33,8 +33,13 @@ def routes(root):
         if prefix+name in checks:
             d.require(checks[prefix+name] == checks[prefix+"index.html"])
     if prefix:
-        for path, data in edition.split_site({}).items():
-            d.require(checks[path] == edition.digest(data))
+        fixed = edition.split_site({})
+        d.require(checks["index.html"] == edition.digest(fixed["index.html"]))
+        # Retain exact pre-no-transform editions for replay and rollback.
+        d.require(checks["_headers"] in {
+            edition.digest(fixed["_headers"]),
+            "7c014eb0ad0af8b1e2e63a77d109db4d6ddf060c2198cd90faf2d33a3c972923",
+        })
     return result
 
 

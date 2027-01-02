@@ -14,7 +14,7 @@ HEADERS = """/*
   X-Fresh: 1
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  Cache-Control: private, no-store
+  Cache-Control: private, no-store, no-transform
   X-Robots-Tag: noindex, nofollow
   Content-Security-Policy: default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
 """
@@ -287,7 +287,7 @@ def split_site(files):
     page = asset("public.html")
     headers = ("/\n  Content-Security-Policy: " + d.public_policy(page) +
                "\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n"
-               "  Cache-Control: no-cache\n\n/dashboard" + HEADERS)
+               "  Cache-Control: no-cache, no-transform\n\n/dashboard" + HEADERS)
     site = {"index.html":page, "_headers":headers.encode()}
     for path, data in files.items():
         if path == "_headers":

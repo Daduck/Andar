@@ -48,6 +48,12 @@ class AccessTests(unittest.TestCase):
                    for f in self.site.rglob("*") if f.is_file()}
         split = edition.split_site(private)
         site = edition.install(split, self.site.parent)
+        self.assertIn(b"Cache-Control: no-cache, no-transform\n", split["_headers"])
+        self.assertIn(b"Cache-Control: private, no-store, no-transform\n", split["_headers"])
+        legacy = dict(split, _headers=split["_headers"].replace(b", no-transform", b""))
+        check.preview.routes(edition.install(legacy, self.site.parent))
+        with self.assertRaises(ValueError):
+            check.preview.routes(edition.install(dict(split, _headers=b""), self.site.parent))
         routes = check.preview.routes(site)
         self.assertTrue(all(path == "/" or path.startswith("/dashboard/") for path in routes))
         extra_pages = {"dashboard"+p+"index.html":routes["/dashboard/"] for p in dashboard.SECTIONS}
