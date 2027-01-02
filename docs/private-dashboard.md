@@ -553,3 +553,22 @@ including headers. The controller verified the public introduction
 and all 53 anonymous challenges after each change. The ARM64 check
 also passed after both changes. A version allocation check cannot
 substitute for a signed-in receipt during the interruption.
+
+### Forwarding results edition
+
+On 2027-01-02 the reviewed edition at `a86e1ab` added the new
+forwarding results and live shadow decision to the existing overview
+and experiment pages. The public introduction, route set, history
+and status writer stayed unchanged. The production version received
+100% of traffic. The controller verified the public page and all 53
+anonymous challenges. ARM64 independently obtained the public page
+and login redirects for both dashboard entry points, the restart
+study, history and status. Two consecutive object reads matched
+the controller. The loopback roadmap and history matched the release.
+
+The local browser rejected a stale status receipt and verified all
+52 static files with status excluded. A real authenticated archive
+receipt during a controller interruption remains outstanding. The
+earlier two 53-file owner receipts include live status and cannot
+replace that evidence. Keep the release and the time of each exercise
+together when comparing hashes.

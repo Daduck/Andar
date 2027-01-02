@@ -132,8 +132,9 @@ watcher applied only in controller mode. The remote invocation used
 the activity script instead and even recorded a clear end at 86% in
 the first refused attempt. CPU is a correlate, not the recorded cause.
 Neither had a completion receipt. Preserve
-both, exclude both, never combine fragments. No later calibration,
-selection, holdout, [7c.3](forward-units.md) or live byte run.
+both, exclude both, never combine fragments. No selection or holdout
+followed in this study. [7c.2b](quiet-window.md#validation) and
+[7c.3](forward-confirmation.md#physical-result) used entirely new boots.
 
 The complete A boot executed 768 timed queries. Its six cold drifts
 were 2.17%, 1.18%, 0.52%, 1.68%, 0.80% and 0.01%. Stream drifts

@@ -538,6 +538,14 @@ come from all eight verified comparisons. Do not infer the result from
 the color of a machine card. Local journal progress can describe a
 different attempt or a rehearsal.
 
+The [six-boot review](../experiments/quiet-window.md#validation) separates
+four calibration boots from two holdouts. The [7c.3 table](../experiments/forward-confirmation.md#sql-decision)
+shows both dates' control drift alongside the new signed medians and
+quartiles. Six medians were negative even though all eight comparisons
+passed. Keep the 7d page explicit about the [rejected release rule](decisions/0020-shadow-admission.md).
+The 40.63 GiB figure is modeled cumulative traffic. The 2,856 KiB
+figure covers the pages ending in one recorded batch.
+
 Review [each handle comparison](../experiments/handle-study.md) on its
 own platform. The 128 MiB selector uses the [file counters](../experiments/tier-study.md#results).
 The separate capacity selector holds a [25 GiB simulated workload](../experiments/tier-study.md#fixed-workload-results)
