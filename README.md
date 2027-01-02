@@ -30,7 +30,9 @@ stopped after two refusals. The [new stock study](experiments/quiet-window.md#va
 passed both holdouts with a two-second pause. The [new matrix](experiments/forward-confirmation.md#physical-result)
 passed all eight metadata comparisons. Six median SQL times increased.
 [Offline fault checks](experiments/forwarding.md#offline-fault-result)
-covered 268 synthetic pages. Live page checks remain blocked.
+covered 268 synthetic pages. [Batch replay](experiments/forwarding.md#retention-result)
+ruled out retaining copies until each metadata acknowledgement
+within 256 KiB. [Live page checks remain on hold](docs/decisions/0020-shadow-admission.md).
 
 [Shared file guards](experiments/handle-contention.md#results) reduced
 observed lock waits without meeting the two-host tail and throughput

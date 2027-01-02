@@ -81,7 +81,8 @@ and next check here when evidence changes.
 | Storage | 7c.2 | Blocked | One of four calibration slots complete. Two refusals stopped the study |
 | Storage | 7c.2b | Verified | Both holdouts passed. Worst required drift was 3.502% |
 | Storage | 7c.3 | Verified | All eight SQL cost checks passed. Six medians showed extra cost |
-| Storage | 7d–e | Blocked | Offline faults verified. No live bytes or read substitution |
+| Storage | 7d | Planned | Test independent page release offline. Waiting for the metadata echo exceeds 256 KiB |
+| Storage | 7d live / 7e | Blocked | No verified live copy and generation boundary. PostgreSQL supplies all answers |
 | Platform | E1–3 | Verified | Local recovery and private pool |
 | Platform | E4–5 | Verified | Bounded search and replication |
 | Platform | E6 | Verified | Sustained campaigns |
@@ -157,7 +158,9 @@ verified bytes against the export only. Two early 7c trials stopped on
 host activity. After [stock validation](experiments/quiet-window.md#validation),
 [7c.3](experiments/forward-confirmation.md#physical-result) qualified
 metadata forwarding. The [closed export exercise](experiments/observer-publication.md)
-covered known changes only. Live shadow reads remain blocked.
+covered known changes only. [The live review](docs/decisions/0020-shadow-admission.md)
+rejected retention until metadata acknowledgement. Test an independent
+bounded queue and generation checks offline.
 Keep the [dashboard](docs/progress-website.md#research-dashboard)
 on one address and review its milestone text after each decision.
 Keep [tier accounting](experiments/tier-study.md) separate from SQL

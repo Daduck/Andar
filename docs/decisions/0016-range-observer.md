@@ -265,3 +265,6 @@ metadata-only pass-through on that exact fixture with schedule B.
 Keep all earlier verdicts. Treat the two positive worker-8 medians
 as scheduling observations. No storage path was replaced. Evaluate
 page copying and generation invalidation separately.
+
+[0020](0020-shadow-admission.md) records the separate decision on
+live shadow reads after the full metadata pass.

@@ -391,8 +391,12 @@ Any replacement still needs the [4g qualification criteria](experiments/scale-la
       Reject stale replies across rollback and account for partial completions.
 - [x] 7d preparation · [Reject stale and failed responses](experiments/forwarding.md#offline-fault-result)
       on synthetic publications and compare the two native reports.
-- [ ] 7d · After 7c.3 and a separate decision, test [live shadow reads](experiments/forwarding.md) with
-      generation and mutation accounting.
+- [x] 7d preparation · Recount [timed page volume and batch retention](experiments/forwarding.md#retention-result)
+      and record the [live decision](docs/decisions/0020-shadow-admission.md).
+- [ ] 7d · Replay preallocated, independently released page copies and
+      terminal outcomes offline. Test ordering, loss, stalls and rollback.
+- [ ] 7d · Demonstrate verified copy points and enforceable publication
+      boundaries. Review before any isolated [live comparison](experiments/forwarding.md).
 - [ ] 7e · Review the evidence for a frozen subset. Keep PostgreSQL authoritative
       unless a separate decision changes that boundary.
 

@@ -289,3 +289,27 @@ Use the same verified report and unit tree. The recount checks the
 report's unit digests, original journal checksums, publication tickets,
 relay progress, scan markers, completion histograms and batch totals.
 Each row reports `peak` in pages and `above_32` in batches.
+
+### Retention result
+
+At `b9ce501` the controller and ARM64 verifier reproduced the same
+LF-terminated report, SHA-256
+`32c98b21f62baeb126b9c87d5d5922975012f0468f5ac03620cf62f8a0ab2dd5`.
+
+| Unit | Profile | Batches | Above 32 pages | Maximum pages |
+|---|---|---:|---:|---:|
+| sync-8 | stream | 6,774 | 6,347 | 128 |
+| sync-8 | cold | 7,759 | 7,281 | 128 |
+| sync-128 | stream | 5,835 | 5,473 | 348 |
+| sync-128 | cold | 6,484 | 6,095 | 357 |
+| worker-8 | stream | 9,213 | 8,664 | 129 |
+| worker-8 | cold | 10,648 | 10,045 | 130 |
+| worker-128 | stream | 14,565 | 13,342 | 72 |
+| worker-128 | cold | 16,073 | 14,761 | 87 |
+
+All eight profiles exceeded the budget. The peak was 357 pages
+(2,856 KiB). Of 77,351 batches, 72,008 (93.09%) held more than
+32 pages under this rule. Reject retaining payload until the metadata
+echo. This models one release rule on the observed batch boundaries.
+It estimates neither lost pages nor observed memory use. See
+[the live decision](../docs/decisions/0020-shadow-admission.md).
