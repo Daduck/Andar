@@ -25,13 +25,31 @@ class ContinuousTests(unittest.TestCase):
     def setUp(self):
         self.data = dict(seconds=2, peak=1, logs=[fixture(16), fixture(2)], memory=[])
 
+    def delayed(self, n):
+        record = copy.deepcopy(self.data)
+        for k, count in enumerate((1250, 10000)):
+            record["logs"][k] = record["logs"][k].replace(
+                f"[{count},0,0,0,0,0,0]", f"[{count-n},0,0,0,0,{n},0]", 1)
+        return record
+
+    def test_reader_cannot_finish_before_publication(self):
+        for i in (0, 1):
+            record = self.delayed(1)
+            if i == 0:
+                record["logs"][1] = self.data["logs"][1]
+            else:
+                lines = record["logs"][0].splitlines()
+                row = json.loads(lines[1])
+                row[6] = c.SECOND - 1
+                lines[1] = e.encode(row)
+                record["logs"][0] = "\n".join(lines)
+            with self.assertRaisesRegex(ValueError, "reader timing"):
+                c.replay(record)
+
     def test_limit(self):
         self.assertTrue(c.replay(self.data)["passed"])
         for n in (200, 201):
-            record = copy.deepcopy(self.data)
-            record["logs"][0] = record["logs"][0].replace(
-                "[1250,0,0,0,0,0,0]", f"[{1250-n},0,0,0,0,{n},0]", 1)
-            self.assertEqual(c.replay(record)["passed"], n == 200)
+            self.assertEqual(c.replay(self.delayed(n))["passed"], n == 200)
 
     def test_reject(self):
         for old, new in (("actor 0", "actor 1"), ("[0,0,19984", "[0,0,19985"),
@@ -45,10 +63,7 @@ class ContinuousTests(unittest.TestCase):
             c.replay(self.data)
 
     def test_summary_separates_drain(self):
-        record = copy.deepcopy(self.data)
-        record["logs"][0] = record["logs"][0].replace(
-            "[1250,0,0,0,0,0,0]", "[1049,0,0,0,0,201,0]", 1)
-        overview = c.summary(c.replay(record))
+        overview = c.summary(c.replay(self.delayed(201)))
         self.assertEqual((overview["measured"], overview["drain"]), (1, 1))
         self.assertEqual(overview["minutes"][0][0], 201)
         self.assertFalse(overview["passed"])

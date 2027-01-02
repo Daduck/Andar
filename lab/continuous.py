@@ -145,6 +145,19 @@ def memory(samples, elapsed, seconds):
     return peak, final-first
 
 
+def audit_timing(producers, reader):
+    # All actors use the same monotonic epoch. A range counted as complete
+    # by any latency cutoff must also have started by that cutoff. Its
+    # reservation and read durations cannot exceed the total latency.
+    e.require(reader[6] >= max(row[6] for row in producers) and
+              reader[7] >= sum(row[7] for row in producers), "reader timing")
+    for cutoff in range(1, 7):
+        done = sum(reader[12][:cutoff])
+        e.require(done <= sum(reader[13][:cutoff]) and
+                  all(done <= sum(sum(row[field][:cutoff]) for row in producers)
+                      for field in (12, 13)), "reader timing")
+
+
 def replay(record):
     e.require(set(record) == {"seconds", "peak", "memory", "logs"})
     seconds = record["seconds"]
@@ -165,7 +178,9 @@ def replay(record):
         # Actor parity determines the destination. A global total could hide
         # a missing acknowledgement on one lane and an extra one on another.
         for lane, actor in enumerate(dst):
-            e.require(totals(src[lane::2]) == totals([actor]), "unexplained work")
+            producers = src[lane::2]
+            e.require(totals(producers) == totals([actor]), "unexplained work")
+            audit_timing(producers, actor)
         count, pages, _, rejected, lost, _ = totals(src)
         late = sum(sum(r[12][5:]) for r in src)
         tail = max(r[6] for r in src+dst)-((w+1)*SECOND-50000)
