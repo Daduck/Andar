@@ -18,12 +18,19 @@ and three machine signals. The milestone strip records decisions without
 inferring a percentage or delivery date. Use the same entry point across
 studies. Dedicated run monitors are diagnostic tools.
 
+The roadmap highlights active milestones from the [plan](../PLAN.md#dashboard-milestones).
+When none are active, it shows the first planned step with its state.
+An offline test can be planned while the corresponding live test is blocked.
+
 | Private address | Contents |
 | --- | --- |
 | `/dashboard/roadmap/` | Storage and platform tracks from the plan, acceptance checks and remaining migration work |
 | `/dashboard/machines/` | Last contact, availability and reported work |
 | `/dashboard/experiments/` | Current findings, historical changes and eight saved studies |
 | `/dashboard/experiments/7c.2/` | Restart calibration and why it stopped |
+| `/dashboard/experiments/7c.2b/` | Stock calibration and independent validation |
+| `/dashboard/experiments/7c.3/` | SQL costs of forwarding metadata |
+| `/dashboard/experiments/7d/` | Page retention budget and live comparison decision |
 
 The loopback reader serves these same views without the `/dashboard`
 prefix. For example, start it with all eight reviewed studies and a

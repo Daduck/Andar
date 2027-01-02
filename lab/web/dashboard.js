@@ -146,8 +146,10 @@ function links(target,items,root) {
 }
 async function milestones() {
   const rows=await read(dashboardRoot+"roadmap.json");
-  $("milestone").textContent=rows.filter(r=>r[2]==="Active")
-    .map(([track,id,,detail])=>track+" · "+id+" · "+detail).join(" · ");
+  const active=rows.filter(r=>r[2]==="Active");
+  const focus=active.length ? active : rows.filter(r=>r[2]==="Planned").slice(0,1);
+  $("milestone").textContent=focus.map(([track,id,state,detail])=>
+    [state,track,phaseTitle(id),detail].join(" · ")).join(" · ");
   for (const track of ["Storage","Platform"]) {
     const ul=el("ol",undefined,"track");
     for(const [,id,state,detail] of rows.filter(r=>r[0]===track)) {

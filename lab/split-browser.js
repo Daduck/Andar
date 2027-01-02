@@ -35,6 +35,17 @@ async page => {
   await page.waitForSelector("#fleet .machine");
   await page.locator('nav [href="/dashboard/roadmap/"]').click();
   await page.waitForSelector("#tracks .blocked");
+  const roadmap=base+"/dashboard/roadmap.json";
+  const focus=page.locator("#milestone");
+  for (const active of [true,false]) {
+    const rows=[["Platform","E8",active?"Active":"Verified","Archive"],
+      ["Storage","7d","Planned","Replay"],["Storage","7d live","Blocked","Hold"]];
+    await page.route(roadmap,route=>route.fulfill({json:rows}),{times:1});
+    await page.reload();
+    await page.waitForSelector("#tracks .blocked");
+    const expected=active?"Active · Platform · E8 · Archive":"Planned · Storage · 7d offline · Replay";
+    if (await focus.textContent()!==expected) throw Error("Roadmap focus");
+  }
   await page.locator("nav .brand").click();
   await page.locator("#check-edition summary").click();
   const check = page.getByRole("button",{name:"Check served files"});
