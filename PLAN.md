@@ -89,7 +89,8 @@ and next check here when evidence changes.
 | Storage | 7d.6 | Blocked | Offline cleanup and prefixes reproduced. Process load passed 10 of 15 checks |
 | Storage | 7d.7 | Blocked | Fresh arrivals passed 15/15. Two endurance stages passed. At second 764 the hour trial missed 468 pages |
 | Storage | 7d.7b | Verified | Restricted metadata decisions survived rollback controls. Live source protection remains open |
-| Storage | 7d.8 | Planned | Test whether delayed producers or a stalled reader can reproduce saturation offline at 4 MiB |
+| Storage | 7d.8 | Verified | Independent reader progress prevented single-producer loss. Simultaneous release and stalled readers still overflowed |
+| Storage | 7d.8b | Planned | Test safe reader assistance and burst recovery offline at the same 4 MiB |
 | Storage | 7d.5 | Blocked | Require continuous source protection, verified bytes and sustained coverage before live copies |
 | Storage | 7e | Blocked | PostgreSQL supplies all answers |
 | Platform | E1–3 | Verified | Local recovery and private pool |
@@ -175,6 +176,8 @@ threaded load. [7d.6](experiments/process-shadow.md) retained every normal
 page across processes but missed the issue deadline at 16 producers.
 [7d.7](experiments/transaction-seal.md) passed 15 fresh short cells
 and two endurance stages. The hour trial filled the pool after 764 seconds.
+[7d.8](experiments/lane-pressure.md) isolated head-of-line blocking and
+reduced finite page verification time. Sustained coverage remains open.
 [Live admission](docs/decisions/0024-endurance-admission.md) still requires
 database-owned protection of actual verified bytes and sustained coverage.
 Keep the [dashboard](docs/progress-website.md#research-dashboard)

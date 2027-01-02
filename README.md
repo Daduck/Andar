@@ -44,6 +44,8 @@ all normal pages matched but only 10 of 15 runs met the timing bounds.
 [Fresh paced arrivals](experiments/transaction-seal.md) passed 15/15
 and sustained 20,000 ranges/s for 5 and 15 minutes. The hour trial
 filled its 4 MiB pool in second 764 and missed 468 synthetic pages.
+[Finite queue controls](experiments/lane-pressure.md) eliminated misses
+from one delayed producer. A stalled reader still filled the same pool.
 [Live copies remain on hold](docs/decisions/0024-endurance-admission.md).
 
 [Shared file guards](experiments/handle-contention.md#results) reduced
