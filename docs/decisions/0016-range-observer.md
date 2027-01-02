@@ -245,3 +245,14 @@ lower quartile at least -10%. Only a separate decision after that
 gate could allow shadow comparison. [Synthetic session tests](../../experiments/forwarding.md#offline-fault-result)
 exercise attribution and failure handling without establishing live
 eligibility.
+
+## After the locked validation
+
+[All required holdout pairs passed](../../experiments/quiet-window.md#validation).
+Apply the selected two-second pause to both sides of every pair
+in [7c.3](../../experiments/forward-confirmation.md). This preserves
+the comparison order and separates startup from the SQL clock.
+The earlier synchronous control failure still counts against its
+own matrix. A single substitution or reuse of the other seven
+results would mix two schedules. Require all eight fresh comparisons
+and keep live bytes disabled pending a separate decision.

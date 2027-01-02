@@ -147,3 +147,54 @@ The controller and ARM64 reproduced the canonical report SHA-256
 `76803e1f54a449650d612acc4e826b211076a9f19540084a7f3b7e2b71b9f09f`.
 The independent choice file binding all four reports has SHA-256
 `c9129b061383cdece6431a1101deb0821d323699704c9f847347b1fa18770989`.
+
+## Validation
+
+| Boot | Profile | Drift by pair in order (%) | First pair SQL ms, scans 1–8 / 9–32 | CPU ms | Queue ms |
+|---:|---|---|---:|---:|---:|
+| 1 | stream | 0.395, 0.631, 0.507, 1.414, 0.394, 0.852 | -4.990 / -1.189 | -6.508 | +1.001 |
+| 1 | cold | 0.860, 0.482, 0.844, 0.367, 2.411, 0.050 | +3.464 / +10.320 | +13.823 | -0.108 |
+| 2 | stream | 0.246, 1.084, 0.034, 0.239, 1.781, 0.774 | -13.069 / +16.930 | +3.850 | +0.059 |
+| 2 | cold | 0.485, 1.629, 1.152, 0.134, 1.322, 1.614 | -5.977 / -1.964 | -8.447 | +0.730 |
+| 3 | stream | 1.119, 0.130, 1.588, 2.918, 0.117, 0.102 | +11.395 / +6.069 | +17.493 | +0.067 |
+| 3 | cold | 0.306, 0.268, 1.548, 0.337, 1.537, 1.647 | +1.993 / -7.029 | -6.174 | +1.094 |
+| 4 | stream | 1.351, 3.053, 0.109, 0.451, 1.223, 4.599 | -13.718 / -7.768 | -19.517 | -3.317 |
+| 4 | cold | 2.268, 3.199, 0.628, 1.417, 1.618, 2.331 | +6.692 / +29.888 | +36.383 | -0.176 |
+| 5 | stream | 0.614, 1.778, 0.144, 1.410, 0.633, 0.792 | +4.331 / +5.302 | +9.748 | -0.018 |
+| 5 | cold | 1.395, 3.502, 0.022, 1.112, 0.562, 2.526 | +0.404 / +22.292 | +23.014 | +0.268 |
+| 6 | stream | 2.999, 0.568, 0.601, 0.060, 0.730, 1.760 | -6.255 / -42.086 | -48.376 | -0.060 |
+| 6 | cold | 0.121, 0.737, 2.665, 1.846, 1.215, 1.880 | -0.008 / -1.964 | -1.723 | -0.285 |
+
+| Boot | Samples | Maximum gap ms | Min free MiB | Observer % of one core | Starts / exits | VM read / written KiB |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 342 | 181 | 15806 | 8.80 | 19 / 18 | 168 / 58440 |
+| 2 | 627 | 204 | 15977 | 7.40 | 72 / 67 | 176 / 59624 |
+| 3 | 624 | 208 | 15895 | 7.85 | 41 / 38 | 112 / 56952 |
+| 4 | 347 | 189 | 16027 | 8.71 | 55 / 57 | 112 / 56708 |
+| 5 | 627 | 203 | 16055 | 7.67 | 57 / 50 | 112 / 57788 |
+| 6 | 630 | 209 | 16059 | 7.77 | 41 / 40 | 180 / 57492 |
+
+Boots 5 and 6 used B after the choice in `3e667b0`. All 12 cold
+pairs and both first stream pairs passed the unchanged 5% limit.
+The other ten stream pairs are diagnostic. SQL, scheduled backend CPU
+and run queue deltas are for pair zero only, second minus first.
+On boot 5, scans 9–32 account for 22.292 of 22.696 ms of cold drift.
+The CPU delta was +23.014 ms and the queue delta +0.268 ms.
+The data neither isolate a restart effect nor explain the earlier
+14.13% outlier. Both schedules also passed all calibration controls.
+
+All 144 members, 4,608 measured queries and 432 receipts passed.
+All answers and page profiles matched. No I/O worker birth or
+throttling was recorded. Cold backend read counters spanned
+141,622–141,623 calls, a difference of 8,192 returned bytes.
+Stream had 124,704 calls per member. Host frequency readings were
+constant at 4,008 MHz. Physical disk rates remained unavailable.
+The table reports VM process logical I/O and includes each opening
+sample. No competing work triggered a refusal. Each VM shut down.
+
+Two guest replays per boot matched capture. The independent recount
+passed. Windows x86-64 and macOS ARM64 reproduced the same canonical
+six-boot report, SHA-256 without a trailing newline
+`152db1315b1171f13b4d5c0327344bac0b837175ee0f5680220f528135863563`.
+Qualify B only for a [new forwarding study](forward-confirmation.md).
+These controls concern stock sync-8 on this placement.

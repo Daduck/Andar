@@ -79,8 +79,8 @@ and next check here when evidence changes.
 | Storage | 7c | Open | Metadata forwarding implemented. Two interrupted trials excluded |
 | Storage | 7c.1 | Blocked | All 288 receipts verified. 7/8 SQL comparisons passed. Investigate stock drift |
 | Storage | 7c.2 | Blocked | One of four calibration slots complete. Two refusals stopped the study |
-| Storage | 7c.2b | Active | Four boots verified. Validate the locked two-second pause on two fresh boots |
-| Storage | 7c.3 | Blocked | No validated schedule. A fresh matrix must pass all eight comparisons |
+| Storage | 7c.2b | Verified | Both holdouts passed. Worst required drift was 3.502% |
+| Storage | 7c.3 | Active | Repeat all eight SQL comparisons with a two-second pause on both sides |
 | Storage | 7d–e | Blocked | Offline faults verified. No live bytes or read substitution |
 | Platform | E1–3 | Verified | Local recovery and private pool |
 | Platform | E4–5 | Verified | Bounded search and replication |
