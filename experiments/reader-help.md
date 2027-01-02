@@ -57,3 +57,37 @@ single-reader and single-producer policies by fewest simultaneous
 release losses, then normal p99. Require fresh confirmation. Keep
 the same job and journal budgets. All three native roles may execute
 short synthetic controls. Primary timings belong to the Windows worker.
+
+## First screen and follow-up registration
+
+At `348763d` both native workers produced 91 reconciled observations
+each. At primary depth all five Windows normal and one-writer trials
+per policy passed. A single reader pause lost 1,862 pages with fixed
+assignment and none under any helper. Across the simultaneous releases,
+fixed, earliest, local and rotating lost 1,163, 969, 1,640 and 935.
+Select rotating by the registered rule. ARM64 separately lost 1,835
+with one reader parked and zero with help, but simultaneous totals were
+311, 940, 245 and 1,272. ARM64 normal arrival lag already exceeded the
+1 ms gate. No portable performance claim.
+
+In rotating Windows controls median per-cell p99 queue time rose
+from 3.3 to 100.1 us during simultaneous release. Worst cell scanned
+64,611 slots instead of 17,408. Test the cost of unsuccessful ownership
+operations by checking a slot before CAS. Separately test a whole-block
+eight-accumulator comparison to reduce pressure on registers. Use
+identical grouped rotation with private heads as the legacy reference
+at depth 16, charging all arms for the same reporting and refusal checks.
+Repeat the alternating five development inputs with normal and 8 ms
+simultaneous release, two warm arms or more, and A/A. Retain a change
+only for a clear reduction in losses and no normal regression. Keep the
+original rotating helper for confirmation otherwise. No timing victory
+from unmatched completions.
+
+Map the reference and rotating helper at 1/4/16 producers, 1/2/4 readers
+and 200/50/10/2 us intervals. At 16/2/50 inject one, four or sixteen
+writers, one or both readers, and simultaneous reader/writer stalls,
+for 1/2/4/8 ms. Use one paired development input per point (1201),
+diagnostic only. Keep the original job budgets and exclusion rules.
+Replay each Windows series on both other hosts. Exercise forced claim
+competition, stale ownership, invalid references, death and retirement
+in separate, untimed runs before interpreting results.
