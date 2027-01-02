@@ -313,3 +313,33 @@ All eight profiles exceeded the budget. The peak was 357 pages
 echo. This models one release rule on the observed batch boundaries.
 It estimates neither lost pages nor observed memory use. See
 [the live decision](../docs/decisions/0020-shadow-admission.md).
+
+## Offline independent release protocol
+
+Can a producer reserve capacity before copying and release a completed
+range while an older range is still waiting? The [first handoff](#offline-handoff-result)
+copied four pages that never entered the queue. The [live decision](../docs/decisions/0020-shadow-admission.md)
+also rules out using the metadata echo to release a page.
+
+Use the same disposable fixture, build, deadlines and two native
+reviewers as the [fault exercise](#offline-fault-result). Model a
+single owner of two preallocated 16-page slots (256 KiB payload).
+Permit no file access, allocation or waiting on the prefix copy path.
+Keep the source and allocating synthetic reader outside the slot
+budget. Do not start SQL or claim a live buffer lifetime.
+
+Bind each event to its publication, session, increasing request number,
+handle generation and physical range. Check both arrival orders for a
+verified prefix and a successful terminal count. Require exact agreement
+before comparing. Overwrite source buffers immediately. Fill both slots,
+refuse a third range without copying, release the newer range and reuse
+its slot while the first is stalled. Check short reads and the retry
+at the next block. Drop a stalled session explicitly on disconnect.
+
+Reject duplicate or unrelated events, stale replies after reuse,
+contradictory counts, failure, unverified bytes, mutation, expiry,
+rollback and missing publication evidence. Require zero false matches,
+no leaked reservations and identical deterministic reports. Count peak
+reserved payload, refusals, copied pages, losses and matches separately.
+Report process CPU for the whole example including setup as a diagnostic
+on each machine. It cannot measure callback CPU or qualify a live queue.
