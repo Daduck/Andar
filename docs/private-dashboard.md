@@ -488,7 +488,13 @@ historical experiments, bracketed by matching no-store reads of the
 same expired sample. Check the same static hashes in two complete
 receipts with increasing fresh samples. A changed edition or sample
 during a check fails the exercise. Navigating away discards the
-results. A complete watch adds at most five status requests and
+results. Hiding the page after the stale check begins stops the watch.
+If interrupted, save any complete lines before starting another check.
+Keep a verified archive receipt and collect missing recovery receipts
+with **Check served files** on consecutive fresh uploads of the same
+edition. Report that the watch stopped and verify each line separately.
+
+A complete watch adds at most five status requests and
 three passes over the static inventory, with no new polling loop.
 
 Compare the displayed stale sample and archive read interval with

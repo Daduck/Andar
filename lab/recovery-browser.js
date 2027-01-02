@@ -32,6 +32,11 @@ async page => {
     await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
     await seen;
   };
+  const hide = ()=>page.evaluate(()=>{
+    Object.defineProperty(document,"hidden",{value:true,configurable:true});
+    document.dispatchEvent(new Event("visibilitychange"));
+    delete document.hidden;
+  });
   const begin = async()=>{
     sample=start;
     await time(0);
@@ -43,11 +48,7 @@ async page => {
   await wait("Incomplete.");
   if (archives) throw Error("Archive traffic before expiry");
   await begin();
-  await page.evaluate(()=>{
-    Object.defineProperty(document,"hidden",{value:true,configurable:true});
-    document.dispatchEvent(new Event("visibilitychange"));
-    delete document.hidden;
-  });
+  await hide();
   await time(179);
   await refresh();
   await time(180);
@@ -69,6 +70,16 @@ async page => {
       ![181,241].every(n=>lines.includes("files · sample "+(start+n)+" · SHA-256 ")) ||
       await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))
     throw Error("Missing receipts or overflow");
+  await begin();
+  await time(180);
+  await refresh();
+  await wait("Waiting for recovery sample 1");
+  await hide();
+  await wait("Incomplete. Page hidden.");
+  const partial=await output.innerText();
+  if (!partial.includes("static files · status excluded") ||
+      !partial.includes("Save the receipts") || partial.includes("files · sample") ||
+      partial.includes("Compare these receipts")) throw Error("Invalid partial receipt");
   await begin();
   await time(180);
   recoverDuringRead=true;

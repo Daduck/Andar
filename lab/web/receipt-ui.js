@@ -46,7 +46,7 @@ if (location.pathname === "/dashboard/") {
     const {signal} = stop;
     const now = () => Math.floor(Date.now()/1000);
     const limit = now()+900;
-    const timeout = setTimeout(()=>stop.abort(), 900000);
+    const timeout = setTimeout(()=>stop.abort("Watch timed out."), 900000);
     const progress = el("span");
     output.replaceChildren(progress);
     button.disabled = archive.disabled = true;
@@ -82,7 +82,9 @@ if (location.pathname === "/dashboard/") {
         if (observed < stamp) throw Error("Sample moved backwards");
         stamp = observed;
       }
-      document.addEventListener("visibilitychange",()=>{if (document.hidden) stop.abort();},{signal});
+      document.addEventListener("visibilitychange",()=>{
+        if (document.hidden) stop.abort("Page hidden. The watch stopped.");
+      },{signal});
       progress.textContent = "Checking the archive during stale status…";
       const before = await readFiles(status);
       const start = now();
@@ -108,7 +110,10 @@ if (location.pathname === "/dashboard/") {
       }
       progress.textContent = "Compare these receipts with the controller.";
     } catch (error) {
-      progress.textContent = "Incomplete. "+(signal.aborted?"Check stopped.":error.message);
+      const reason = typeof signal.reason==="string" ? signal.reason : "Check stopped.";
+      const next = output.firstChild===progress ? "" :
+        " Save the receipts above before checking again. Once connected, use Check served files for a separate receipt.";
+      progress.textContent = "Incomplete. "+(signal.aborted?reason:error.message)+next;
     } finally {
       clearTimeout(timeout);
       stop.abort();
