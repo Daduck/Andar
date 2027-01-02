@@ -8,7 +8,7 @@ import time
 
 from . import activity, evidence as e, telemetry
 
-PHASES = ("6a.2", "6b.1", "7c.2", "7c.3", "7d")
+PHASES = ("6a.2", "6b.1", "7c.2", "7c.2b", "7c.3", "7d", "E8.1")
 NODES = ("north", "west", "south")
 STATES = ("waiting", "running", "paused", "failed", "finished", "recorded", "interrupted")
 FIELDS = ("node", "study", "state", "since", "at", "done", "total", "wait", "disk", "reads", "writes")
@@ -84,6 +84,17 @@ def read(path):
     return row
 
 
+def project_job(row, cause=None):
+    """Emit one bounded status card. Never copy a supervisor record wholesale."""
+    from . import dashboard
+    validate(row)
+    e.require(row["study"] in dashboard.JOB_PHASES and (cause is None or cause in dashboard.JOB_CAUSES),
+              "unreviewed job or reason")
+    e.require(row["total"] <= 10**7, "status count limit")
+    card = {k:row[k] for k in ("study", "since", "at", "state", "done", "total", "wait")}
+    return dict(card, cause=cause)
+
+
 def history(folder):
     rows = []
     for path in folder.iterdir():
@@ -103,8 +114,12 @@ if __name__ == "__main__":
     src.add_argument("--restart", type=Path)
     cli.add_argument("--since", type=int)
     cli.add_argument("--wait", type=int)
+    cli.add_argument("--signal", type=Path, help="write the reviewed job fields for private telemetry")
+    cli.add_argument("--cause", help="fixed category for a deferral or interruption")
     cli.add_argument("--follow", action="store_true", help="observe a local copy until a terminal event")
     args = cli.parse_args()
+    if args.cause and not args.signal:
+        cli.error("--cause requires --signal")
     previous = None
     while True:
         if args.manager:
@@ -113,10 +128,13 @@ if __name__ == "__main__":
             e.require(len(raw) <= 4096, "manager record size")
             observation = manager(json.loads(raw), int(args.manager.stat().st_mtime))
         else:
-            e.require(args.study == "7c.2" and args.since is not None, "missing boot time")
+            e.require(args.study in ("7c.2", "7c.2b") and args.since is not None, "missing boot time")
             observation = restart(args.restart, args.since)
         if previous != observation:
             record(args.folder, args.node, args.study, observation, wait=args.wait)
+            if args.signal:
+                row = read(args.folder/f"{args.node}-{observation[0]}.json")
+                telemetry.write(args.signal, project_job(row, args.cause))
             previous = observation
         if not args.follow or observation[2] != "running":
             break

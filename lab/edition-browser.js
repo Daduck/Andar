@@ -25,6 +25,11 @@ async page => {
   await ready();
   expect((await flags.allTextContents()).join()==="Online,Offline,Unknown","network states");
   expect((await page.locator("#fleet").innerText()).includes("5/7"),"work report");
+  sample.job={study:"7c.2b",since:now-120,at:now,wait:60,state:"interrupted",cause:"build",done:5,total:24};
+  await ready();
+  const report=await page.locator("#fleet").innerText();
+  expect(report.includes("7C.2B · interrupted · 5/24") && report.includes("Reported reason · Build") &&
+    report.includes("Observed wait 1m 0s"),"bounded interruption");
   state.checked=now-300;
   await ready();
   expect((await flags.allTextContents()).join()==="Stale,Stale,Unknown","old reports");

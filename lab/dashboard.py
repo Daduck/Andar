@@ -102,6 +102,12 @@ def require(valid):
         raise ValueError("invalid fleet signal")
 
 
+# Public-to-owner labels only. Raw supervisor observations remain on loopback.
+JOB_PHASES = {"6a.2", "6b.1", "7c.2b", "7c.3", "7d", "E8.1"}
+JOB_CAUSES = {"activity", "cpu", "display", "memory", "disk", "power", "unknown", "gap",
+              "runner", "andar", "build", "install", "media", "python", "vm", "review", "window"}
+
+
 def validate_sample(row):
     require(type(row) is dict and set(row)-{"vm_check"} == {
         "at", "cpu", "total", "free", "reason", "gate", "tools", "job"})
@@ -124,14 +130,24 @@ def validate_sample(row):
     require(all(v in ("unknown", "available", "missing", "denied", "unavailable") for v in tools.values()))
     job = row["job"]
     if job is not None:
-        require(type(job) is dict and set(job) == {"study", "done", "total", "state", "at"})
-        require(job["study"] in STUDIES and job["state"] in
-                ("running", "paused", "waiting", "failed", "finished"))
+        fields = {"study", "done", "total", "state", "at"}
+        require(type(job) is dict and set(job) in (fields, fields | {"since", "wait", "cause"}))
+        if "since" in job:
+            require(job["study"] in JOB_PHASES and job["state"] in
+                    ("running", "paused", "waiting", "interrupted", "recorded", "failed", "finished"))
+            require(type(job["since"]) is type(job["at"]) is int and 0 < job["since"] <= job["at"])
+            require(job["wait"] is None or type(job["wait"]) is int
+                    and 0 <= job["wait"] <= job["at"]-job["since"])
+            require(job["cause"] is None or job["cause"] in JOB_CAUSES)
+            require(job["state"] != "recorded" or job["done"] == job["total"])
+        else:
+            require(job["study"] in STUDIES and job["state"] in
+                    ("running", "paused", "waiting", "failed", "finished"))
         require(type(job["done"]) is type(job["total"]) is int and
                 0 <= job["done"] <= job["total"] <= 10**7 and job["total"] > 0)
         require(type(job["at"]) is int and 0 < job["at"] <= row["at"])
         require(job["state"] != "finished" or job["done"] == job["total"])
-        require(job["state"] in ("finished", "failed") or row["gate"] is not True)
+        require(job["state"] in ("finished", "failed", "interrupted", "recorded") or row["gate"] is not True)
 
 
 def validate_status(data):

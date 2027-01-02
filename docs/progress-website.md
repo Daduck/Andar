@@ -575,3 +575,21 @@ MiB when supplied by the controller from checked reports. It does
 not estimate OS or device I/O. Invalid records make the panel
 unavailable. The local signal and history endpoints are unavailable
 on LAN and split-edition listeners. Keep raw records outside Git.
+
+### Private job cards
+
+Set an optional per-node file path under `jobs` in the private collector
+settings. Use JSON null for an empty slot. For a registered 7c.2b
+capture, project the current report separately from the local history.
+
+```sh
+python -m lab.operations runs/observations west 7c.2b --restart runs/host.log --since 1800000000 --signal runs/west.json
+```
+
+Supply the actual start time in Unix seconds. Add `--wait` only for
+observed seconds. Use `--cause` only for a verified category such as
+`build`, `activity` or `cpu`. A stale running report makes current job
+availability unknown. The collector accepts only bounded counts, phase,
+state, timing and a fixed reason code. Keep node identity in the
+collector mapping. Raw receipt files, process identity, device counters
+and paths stay local. A recorded capture still needs independent review.

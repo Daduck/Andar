@@ -27,6 +27,34 @@ class TelemetryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 t.alias(bad)
 
+    def test_bounded_observation_keeps_evidence_local(self):
+        from pathlib import Path
+        import tempfile
+        from . import operations as ops
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            ops.record(folder, "west", "7c.2b", (10, 90, "interrupted", 10, 24), wait=5, disk=555, reads=12)
+            row = ops.read(folder/"west-10.json")
+            job = ops.project_job(row, "build")
+            self.assertEqual(job, dict(study="7c.2b", state="interrupted", at=90, since=10,
+                                       done=10, total=24, wait=5, cause="build"))
+            dashboard.validate_sample(dict(self.row(), job=job))
+            for bad in [dict(cause="private.exe"), dict(wait=81), dict(since=False),
+                        dict(node="west"), dict(state="recorded"), dict(study="private")]:
+                with self.assertRaises(ValueError):
+                    dashboard.validate_sample(dict(self.row(), job=dict(job, **bad)))
+            path = folder/"job.json"
+            settings = dict(jobs={"west":str(path)})
+            with patch.object(t, "probe", side_effect=lambda *a: dict(self.row(), at=300)):
+                t.write(path, dict(job, state="running", cause=None))
+                stale = t.collect(settings, {}, 300)["machines"]["west"]["sample"]
+                self.assertEqual(stale["reason"], "unknown")
+                self.assertIsNone(stale["gate"])
+                t.write(path, None)
+                clear = t.collect(settings, {}, 300)["machines"]["west"]["sample"]
+                self.assertIsNone(clear["job"])
+                self.assertTrue(clear["gate"])
+
     def test_work_and_unknown(self):
         row = self.row()
         row.update(reason="busy", gate=False, job=dict(study="5a", done=2, total=3,

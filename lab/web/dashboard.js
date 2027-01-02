@@ -27,7 +27,10 @@ const studies = [
 const roles = [["North","Windows · Coordinator"],["West","Windows · Worker"],["South","macOS · ARM64"]];
 const reasons = {activity:"Household activity",cpu:"CPU load",display:"Display in use",
   disk:"Disk space",memory:"Memory pressure",power:"Power or lid",controller:"Serving",
-  unknown:"Activity unknown",busy:"Work detected",idle:"Idle check passed"};
+  unknown:"Activity unknown",busy:"Work detected",idle:"Idle check passed",
+  gap:"Sampling gap",runner:"CI job",andar:"Benchmark",build:"Build",install:"Installation",
+  media:"Media playback or encoding",python:"Python process",vm:"Other virtual machine",
+  review:"Independent review",window:"Waiting for a quiet window"};
 const age = at => Math.floor(Date.now()/1000)-at;
 const fresh = at => Number.isInteger(at) && age(at)>=-5 && age(at)<180;
 const when = at => new Date(at*1000).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",second:"2-digit"});
@@ -96,6 +99,13 @@ function machines(data, current, tasks, observations) {
       const ended=["failed","finished","recorded","interrupted"].includes(job.state);
       const state=ended||live&&fresh(job.at)?job.state:"last reported";
       body.append(el("small",phaseTitle(job.study).toUpperCase()+" · "+state+" · "+job.done+"/"+job.total+" · "+when(job.at)));
+      if(job.cause) body.append(el("small","Reported reason · "+reasons[job.cause]));
+      if(job===row?.job && job.since) {
+        body.append(el("small",job.wait==null?"Wait unmeasured":"Observed wait "+duration(job.wait)));
+        if(job.state==="recorded") body.append(el("small","Capture complete · Verdict pending"));
+        const note=live && job.wait!=null ? estimate(job) : "";
+        if(note) body.append(el("small",note));
+      }
       if(job===observed) {
         const note=live?estimate(job):"";
         body.append(el("small","Job observation only"));

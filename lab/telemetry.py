@@ -170,9 +170,16 @@ def collect(settings, previous, now=None, *, diagnostics=False):
                 job = settings.get("jobs", {}).get(name)
                 if job:
                     try:
-                        report = dict(row, job=json.loads(Path(job).read_bytes()))
-                        if report["job"]["state"] in ("running", "waiting", "paused"):
-                            report.update(reason="busy", gate=False)
+                        with Path(job).open("rb") as stream:
+                            raw = stream.read(4097)
+                        if len(raw) > 4096:
+                            raise ValueError("job size")
+                        report = dict(row, job=json.loads(raw))
+                        if report["job"] is not None and report["job"]["state"] in ("running", "waiting", "paused"):
+                            if row["at"]-report["job"]["at"] >= 180:
+                                report.update(reason="unknown", gate=None)
+                            else:
+                                report.update(reason="busy", gate=False)
                         dashboard.validate_sample(report)
                         row = report
                     except (ValueError, KeyError, TypeError, OSError):
