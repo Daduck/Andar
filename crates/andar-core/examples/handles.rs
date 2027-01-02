@@ -26,6 +26,7 @@ struct Case {
     hot: bool,
     seed: usize,
     contention: bool,
+    schedule: Option<&'static str>,
 }
 
 impl Case {
@@ -42,7 +43,13 @@ impl Case {
 
     fn pass(&self, source: &Source, profile: bool) -> io::Result<(Sample, u128)> {
         let n = self.width;
-        let count = if n == 1 { 512 } else { 256 };
+        let count = if self.schedule.is_some() {
+            2048
+        } else if n == 1 {
+            512
+        } else {
+            256
+        };
         let barrier = Barrier::new(self.depth);
         thread::scope(|scope| {
             let workers: Vec<_> = (0..self.depth)
@@ -54,9 +61,14 @@ impl Case {
                             ..Sample::default()
                         };
                         let mut returned = Vec::with_capacity(count / self.depth);
+                        let (first, stride) = if self.schedule == Some("chunks") {
+                            (id * (count / self.depth), 1)
+                        } else {
+                            (id, self.depth)
+                        };
                         barrier.wait();
                         let begin = Instant::now();
-                        for i in (id..count).step_by(self.depth) {
+                        for i in (first..count).step_by(stride).take(count / self.depth) {
                             let start = self.start(i);
                             let t = Instant::now();
                             let (bytes, calls) = match source {
@@ -160,10 +172,12 @@ impl Case {
 }
 fn main() -> io::Result<()> {
     let path = std::env::args_os().nth(1).expect("fresh directory");
-    let contention = match std::env::args_os().nth(2) {
+    let mode = std::env::args_os().nth(2);
+    let schedule = mode.as_deref() == Some(std::ffi::OsStr::new("--schedule"));
+    let contention = match mode {
         None => false,
-        Some(arg) if arg == "--contention" => true,
-        _ => return Err(io::Error::other("expected --contention")),
+        Some(arg) if arg == "--contention" || schedule => true,
+        _ => return Err(io::Error::other("expected --contention or --schedule")),
     };
     let dir = Path::new(&path);
     fs::create_dir(dir)?;
@@ -179,6 +193,27 @@ fn main() -> io::Result<()> {
         Ok(page((k.relation - 1) * HALF + k.block))
     })?;
     segments::publish(dir, VERSION, None)?;
+    if schedule {
+        for seed in 66..=71 {
+            let order = match seed {
+                66 => ["stripe", "stripe"],
+                _ if seed % 2 == 1 => ["stripe", "chunks"],
+                _ => ["chunks", "stripe"],
+            };
+            for label in order {
+                Case {
+                    width: 16,
+                    depth: 16,
+                    hot: true,
+                    seed,
+                    contention,
+                    schedule: Some(label),
+                }
+                .trial(dir, layout, label, "2-64")?;
+            }
+        }
+        return Ok(());
+    }
     for width in [1, 16] {
         let src = vec![42u8; PAGE * width];
         let mut dst = vec![0; src.len()];
@@ -196,6 +231,7 @@ fn main() -> io::Result<()> {
                     hot,
                     seed: 42,
                     contention,
+                    schedule: None,
                 };
                 if contention {
                     for cap in ["8", "64"] {

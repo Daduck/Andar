@@ -9,11 +9,11 @@ from . import evidence as e
 SIZES = ("1", "8", "64", "v1")
 
 
-def recount(width, hot, seed, slots, ways=1):
+def recount(width, hot, seed, slots, ways=1, *, count=None):
     """Simulate both passes in issuance order. Parallel misses are schedule dependent."""
     opened = {}
     starts = []
-    for i in range(512 if width == 1 else 256):
+    for i in range(count if count is not None else (512 if width == 1 else 256)):
         block = 127 if i < 2 else (i//2 * 7919 + seed) % ((256 if hot else 4112)-width+1)
         first = (i % 2)*4112+block
         starts.extend(range(first//128, (first+width-1)//128+1))

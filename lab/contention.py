@@ -17,11 +17,11 @@ def sample(line, case, seed, group, variant):
     e.require(identity == list(map(str, expected)), "trial order")
     elapsed, calls, opened = map(int, (elapsed, calls, opened))
     phases, times = json.loads("["+payload.replace("] [", "], [")+"]")
-    n = 512 if width == 1 else 256
+    n = 2048 if group in ('stripe', 'chunks') else (512 if width == 1 else 256)
     e.require(len(phases) == 8 and len(times) == n and elapsed > 0
               and all(type(t) is int and t >= 0 for t in phases+times)
               and 0 < max(times) <= elapsed and sum(times) <= depth*elapsed, "invalid samples")
-    count, misses = handles.recount(width, hot, seed, cap, 2 if "2-" in variant else 1)
+    count, misses = handles.recount(width, hot, seed, cap, 2 if "2-" in variant else 1, count=n)
     e.require(calls == count, "request count")
     timed = variant.startswith("t")
     if timed:
@@ -82,20 +82,43 @@ def audit(lines):
     return dict(cells=cells, decisions=decisions)
 
 
-def replay(root):
+def schedule(lines):
+    def read(seed, group):
+        return sample(next(lines, ""), (16, 16, 1, 64), seed, group, "2-64")
+
+    a, b = read(66, "stripe"), read(66, "stripe")
+    aa = handles.change(a["p50"], b["p50"])
+    pairs = []
+    for seed in range(67, 72):
+        order = ("stripe", "chunks") if seed % 2 else ("chunks", "stripe")
+        rows = {group:read(seed, group) for group in order}
+        pairs.append((rows["stripe"], rows["chunks"]))
+    e.require(next(lines, None) is None, "trailing data")
+    results = {m:handles.band(pairs, m) for m in METRICS}
+    low, mid, high = results["p99"]["quartiles"]
+    losses = [m for m in METRICS if results[m]["quartiles"][1] < -5]
+    verdict = ("inconclusive" if abs(aa) > 5 or low <= 0 <= high else
+               "gain" if mid > 5 and low > 0 else "no gain")
+    return dict(controls=[a, b], aa_pct=aa, results=results, losses=losses,
+                verdict=verdict, eligible=verdict == "gain" and not losses)
+
+
+def replay(root, *, longer=False):
     meta = pressure.read(root/"cpu.json")
     path = root/"samples.txt"
     e.require(0 < path.stat().st_size <= 16*1024**2, "sample budget")
     raw = path.read_bytes()
     e.require(hashlib.sha256(raw).hexdigest() == meta["sha256"]
-              and 0 < meta["cpu_seconds"] < 1200*16, "capture metadata")
-    return dict(meta=meta, **audit(iter(raw.decode("ascii").splitlines())))
+              and 0 < meta["cpu_seconds"] < (180 if longer else 1200)*16, "capture metadata")
+    evaluate = schedule if longer else audit
+    return dict(meta=meta, **evaluate(iter(raw.decode("ascii").splitlines())))
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("root", type=Path)
     cli.add_argument("--capture", action="store_true")
+    cli.add_argument("--schedule", action="store_true", help="long hot-range assignment diagnostic")
     args = cli.parse_args()
     root = args.root
     if args.capture:
@@ -103,9 +126,10 @@ if __name__ == "__main__":
             root.mkdir(parents=True)
             pressure.resources(root)
             binary = frozen.BINARY.with_name("handles"+frozen.BINARY.suffix)
-            raw, cpu = segment_study.capture([binary, root/"fixture", "--contention"], 1200)
+            flag, seconds = ("--schedule", 180) if args.schedule else ("--contention", 1200)
+            raw, cpu = segment_study.capture([binary, root/"fixture", flag], seconds)
             (root/"samples.txt").write_bytes(raw)
             e.require(sum(f.stat().st_size for f in root.rglob("*") if f.is_file()) < 2**30,
                       "file budget")
             pressure.save(root/"cpu.json", dict(cpu_seconds=cpu, sha256=hashlib.sha256(raw).hexdigest()))
-    print(e.encode(replay(root)))
+    print(e.encode(replay(root, longer=args.schedule)))
