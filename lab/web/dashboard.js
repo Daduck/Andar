@@ -363,6 +363,7 @@ async function overview() {
       const data=await read("/status.json");
       if (!Array.isArray(data.studies)) throw Error();
       latest=data;
+      if (!document.hidden) $("check-edition")?.dispatchEvent(new CustomEvent("sample",{detail:data.checked}));
       seen=Date.now();
       failures=0;
       if (!data.machines) catalog(data.studies);

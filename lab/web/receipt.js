@@ -1,5 +1,5 @@
 // Shared by the signed-in overview and the independent Playwright reader.
-async function readFiles({origin, paths}) {
+async function readFiles({origin, paths, signal}) {
   if (location.origin !== origin) throw Error("Unexpected reader origin");
   async function digest(bytes) {
     const hash = await crypto.subtle.digest("SHA-256", bytes);
@@ -8,8 +8,10 @@ async function readFiles({origin, paths}) {
   const hashes = {};
   let checked;
   for (const path of Object.keys(paths).sort()) {
+    const timeout = AbortSignal.timeout(8000);
     const res = await fetch(path, {
-      mode:"same-origin", redirect:"error", cache:"no-store", signal:AbortSignal.timeout(8000)
+      mode:"same-origin", redirect:"error", cache:"no-store",
+      signal:signal ? AbortSignal.any([signal, timeout]) : timeout
     });
     const type = (res.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
     const cache = (res.headers.get("Cache-Control") || "").toLowerCase().split(",").map(s => s.trim());

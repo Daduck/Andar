@@ -470,6 +470,43 @@ It excludes the separate status object and cannot prove freshness.
 two consecutive fresh receipts after recovery. Keep the last reviewed
 split release available during rollback, including its access controls.
 
+### Watch recovery on the owner device
+
+For a planned exercise, the owner can collect the same files in
+one foreground session. Open the private overview on a second
+physical device while the status is fresh. Expand **Check this
+edition** and choose **Watch recovery**. Wait for **Ready**, notify
+the controller operator and return to the page. Keep it visible
+and awake through the stale period and both recovery checks. The
+owner can stop watching at any time. No browser action can schedule
+an outage, change a job or send a receipt to the controller.
+
+Use the existing status refreshes as triggers. A watch lasts at most
+15 minutes. A missing or invalid response cannot count as stale
+evidence. Read all static routes including overview, roadmap and
+historical experiments, bracketed by matching no-store reads of the
+same expired sample. Check the same static hashes in two complete
+receipts with increasing fresh samples. A changed edition or sample
+during a check fails the exercise. Navigating away discards the
+results. A complete watch adds at most five status requests and
+three passes over the static inventory, with no new polling loop.
+
+Compare the displayed stale sample and archive read interval with
+the actual controller stop log. Compare the archive line with
+`lab.access_check` in archive mode. Preserve the two corresponding
+published samples privately before rotation. Recompute both full
+receipts as above. Verify the pair is consecutive in the controller
+record. A watch by itself cannot establish physical separation,
+controller shutdown, the approved release or consecutive writes.
+
+For a local rehearsal, use `lab/recovery-browser.js` against the
+loopback split preview in a fresh Playwright browser. The browser
+substitutes status and advances its clock. Exercise cancellation,
+a temporary switch to another app while waiting, status recovery
+during the archive read, changed static content and expiry. Compare
+the resulting archive digest with the offline edition. Never use
+this simulated clock for live evidence.
+
 ### Independent reader
 
 In a separate owner browser session opened with Playwright CLI, sign in
