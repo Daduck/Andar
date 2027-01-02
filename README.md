@@ -34,7 +34,9 @@ covered 268 synthetic pages. [Batch replay](experiments/forwarding.md#retention-
 ruled out retaining copies until each metadata acknowledgement
 within 256 KiB. [Two reserved slots](experiments/forwarding.md#independent-release-result)
 released copies independently in an offline replay.
-[Live page checks remain on hold](docs/decisions/0020-shadow-admission.md).
+[Concurrent copies](experiments/concurrent-shadow.md#native-result) passed
+offline ownership checks but missed 119,688 of 174,080 pages with 16
+producers at 4 MiB. [Live page checks remain on hold](docs/decisions/0021-live-shadow-review.md).
 
 [Shared file guards](experiments/handle-contention.md#results) reduced
 observed lock waits without meeting the two-host tail and throughput

@@ -59,3 +59,6 @@ path and an enforceable immutable source or complete invalidation
 mechanism. Define coverage, memory and SQL budgets for that exact
 isolated fixture. Require a separate build, an off switch and proof
 that loss of the peer leaves PostgreSQL answers unchanged.
+
+[Decision 0021](0021-live-shadow-review.md) records the follow-up review.
+Concurrent ownership passed offline. Live eligibility remains denied.

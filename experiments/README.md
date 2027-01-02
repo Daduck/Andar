@@ -291,7 +291,9 @@ includes collecting and merging records but excludes CSV output and replay.
   metadata comparisons. The [retention replay](forwarding.md#retention-result)
   exceeded 256 KiB in 93.09% of batches under the proposed release rule.
   Keep [live shadow reads on hold](../docs/decisions/0020-shadow-admission.md).
-- [7d.1 and 7d.2](concurrent-shadow.md) test ownership and capacity offline.
+- [7d.1 and 7d.2](concurrent-shadow.md#native-result) verified ownership offline.
+  Neither the locked 4 MiB strategy nor a 16 MiB control covered the
+  full load. [7d.3](../docs/decisions/0021-live-shadow-review.md) remains blocked.
 - [6a.2](handle-contention.md#results) compares shared guards at fixed caps.
 - [6b.1](adaptive-tiers.md#simulation-result) scores online admission in a
   fixed model. [Sharded files](adaptive-files.md#results) check logical
