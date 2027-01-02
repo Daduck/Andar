@@ -233,3 +233,21 @@ internals, allocator overhead, scratch buffers and primary pages.
 A nonblocking enqueue can still pay for allocation and a full copy.
 A live design would need measured CPU, memory, drop rates and SQL
 impact. This fixture cannot establish any of them.
+
+## Shadow copy volume
+
+Use `python -m bench.observer.shadow_volume runs/confirmation.json`
+on an independently verified, complete forwarding report. This
+post hoc calculation does not change any cost verdict. It asks how
+many bytes a design would handle if it copied every timed mapped
+heap completion exactly once. Count completed pages from width
+histograms and reconcile them with the executor's reads. Count
+repeat reads again, exclude shared hits, and separate scans 1–8.
+Exclude stock, planning, warmup, final answer checks and fault probes.
+Keep the largest actual completion separate from the configured limit.
+
+The result gives the payload for one proposed copy. It cannot
+establish eligibility, physical device I/O, concurrent queue demand,
+bandwidth achieved, byte equality or latency. A live implementation
+also needs space for identity, pending outcomes, replies and loss
+accounting.
