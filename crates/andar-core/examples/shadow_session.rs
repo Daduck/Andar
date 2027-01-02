@@ -1,4 +1,7 @@
 //! Offline ANDARP02 exercise. The primary buffer is borrowed, never replaced.
+#[path = "shadow_session/slots.rs"]
+mod slots;
+
 use andar_core::{
     PAGE,
     segments::{self, Address, Publication, Snapshot, Version},
@@ -333,8 +336,12 @@ fn run(root: &Path) -> io::Result<()> {
         address: address(31),
         pages: 4,
     };
-    if std::env::args_os().nth(2).as_deref() == Some(std::ffi::OsStr::new("--handoff")) {
-        handoff(root, &snapshot, base, deadline);
+    if let Some(mode) = std::env::args_os().nth(2) {
+        match mode.to_str() {
+            Some("--slots") => return slots::exercise(root, &snapshot, base, deadline),
+            Some("--handoff") => handoff(root, &snapshot, base, deadline),
+            _ => return Err(io::Error::other("expected --handoff or --slots")),
+        }
     }
     let barrier = Barrier::new(16);
     thread::scope(|s| {
