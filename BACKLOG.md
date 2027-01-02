@@ -402,9 +402,9 @@ Any replacement still needs the [4g qualification criteria](experiments/scale-la
 - [x] 7d.2 · [Freeze the capacity choice](experiments/concurrent-shadow.md#selection-before-holdout) and test wider synthetic ranges.
 - [x] 7d.2 · Bound pending metadata and [reconcile native loss](experiments/concurrent-shadow.md#native-result).
 - [x] 7d.3 · [Review live eligibility](docs/decisions/0021-live-shadow-review.md). No live trial qualified.
-- [ ] 7d follow-up · Replay fixed arrivals with independent service delays.
+- [ ] 7d.4a–b · [Replay fixed arrivals](experiments/scheduled-shadow.md) with independent service delays.
       Check coverage by width and reader. Require equal completed work before timing.
-- [ ] 7d · Demonstrate verified copy points and enforceable publication
+- [ ] 7d.4c–d · Demonstrate verified copy points and enforceable publication
       boundaries. Review before any isolated [live comparison](experiments/forwarding.md).
 - [ ] 7e · Review the evidence for a frozen subset. Keep PostgreSQL authoritative
       unless a separate decision changes that boundary.

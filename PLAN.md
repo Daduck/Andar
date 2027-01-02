@@ -85,7 +85,8 @@ and next check here when evidence changes.
 | Storage | 7d.1 | Verified | Concurrent ownership and cancellation passed offline on two architectures |
 | Storage | 7d.2 | Verified | Coverage failed at 4 MiB. Timing inconclusive. All 54 runs reconciled |
 | Storage | 7d.3 | Blocked | Live observation needs a safe copy, enforceable source identity and coverage |
-| Storage | 7d follow-up | Planned | Fix arrival times and check service by width and producer offline |
+| Storage | 7d.4 | Active | Test fixed arrivals, queue fairness, verified copy points and source identity |
+| Storage | 7d.5 | Blocked | Require a new affirmative decision for a disposable live comparison |
 | Storage | 7e | Blocked | PostgreSQL supplies all answers |
 | Platform | E1–3 | Verified | Local recovery and private pool |
 | Platform | E4–5 | Verified | Bounded search and replication |
